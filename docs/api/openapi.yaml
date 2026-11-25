@@ -24,6 +24,82 @@ tags:
   - name: notification
 
 paths:
+  /groups/{groupId}/closure-readiness:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      tags: [group]
+      operationId: getClosureReadiness
+      summary: Explain closure blockers; the close command always revalidates
+      responses:
+        '200':
+          description: Authorized active-member preview, including the current revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureReadiness'
+              example: { revision: 0, canClose: true, pendingPayments: 0, blockers: [] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: NOT_A_MEMBER
+        '404':
+          description: GROUP_NOT_FOUND
+  /groups/{groupId}/archive-summaries:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      tags: [group]
+      operationId: listArchiveSummaries
+      summary: Read archive metadata without transferring snapshots
+      responses:
+        '200':
+          description: Ascending archive versions, active members only
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ArchiveSummary' }
+              example: []
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: NOT_A_MEMBER
+        '404':
+          description: GROUP_NOT_FOUND
+  /groups/{groupId}/archives/{version}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+      - in: path
+        name: version
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [group]
+      operationId: getArchive
+      summary: Read one immutable archive as an active member
+      responses:
+        '200':
+          description: Complete authorized snapshot; private response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupArchive' }
+              example:
+                version: 1
+                closedBy: 00000000-0000-4000-8000-000000000001
+                closedAt: '2026-11-25T12:00:00Z'
+                snapshot:
+                  schemaVersion: 1
+                  groupId: 00000000-0000-4000-8000-000000000002
+                  name: Trip
+                  currency: EUR
+                  members: []
+                  finances: { expenses: [], payments: [], balances: [] }
+        '400':
+          description: BAD_REQUEST
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: NOT_A_MEMBER
+        '404':
+          description: GROUP_NOT_FOUND or ARCHIVE_NOT_FOUND
   /groups/{groupId}/close:
     parameters:
     - $ref: '#/components/parameters/GroupId'
@@ -1003,6 +1079,25 @@ components:
           example: { type: "about:blank", title: Forbidden, status: 403, code: NOT_THE_CREDITOR, detail: "Only the creditor can resolve this payment" }
 
   schemas:
+    ClosureReadiness:
+      type: object
+      required: [revision, canClose, pendingPayments, blockers]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        canClose: { type: boolean }
+        pendingPayments: { type: integer, minimum: 0 }
+        blockers:
+          type: array
+          items:
+            type: string
+            enum: [NOT_AN_ADMIN, GROUP_NOT_OPEN, BALANCES_NOT_ZERO, PAYMENTS_PENDING, FINANCIAL_PROCESSING_PENDING]
+    ArchiveSummary:
+      type: object
+      required: [version, closedBy, closedAt]
+      properties:
+        version: { type: integer, minimum: 1 }
+        closedBy: { type: string, format: uuid }
+        closedAt: { type: string, format: date-time }
     LifecycleRequest:
       type: object
       required:
@@ -1081,6 +1176,11 @@ components:
       - members
       - finances
       properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+          default: 1
+          description: Stored format version. Older snapshots without this field use version 1.
         groupId: *id002
         name: *id004
         currency: *id004
