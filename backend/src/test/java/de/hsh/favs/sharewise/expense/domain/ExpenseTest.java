@@ -130,9 +130,13 @@ class ExpenseTest {
 	void sharesThatDoNotAddUpToTheTotalAreRefusedWithSharesNotTotal() {
 		List<ExpenseShare> wrong = List.of(new ExpenseShare(ALICE, Money.eur("4.99")));
 
-		assertRefusedWith(() -> Expense.record(new ExpenseFixture().groupView(), new ExpenseTitle("x"), ALICE, ALICE,
-				Money.eur("5.00"), LocalDate.parse("2027-06-01"), wrong, SplitStrategy.EQUAL, MutableClock.START),
-				ErrorCode.SHARES_NOT_TOTAL);
+		// when / then: the message reaches the API as the problem detail, so it is a
+		// sentence, not a toString (03 s3)
+		assertThatThrownBy(() -> Expense.record(new ExpenseFixture().groupView(), new ExpenseTitle("x"), ALICE, ALICE,
+				Money.eur("5.00"), LocalDate.parse("2027-06-01"), wrong, SplitStrategy.EQUAL, MutableClock.START))
+			.isInstanceOfSatisfying(DomainException.class,
+					e -> assertThat(e.code()).isEqualTo(ErrorCode.SHARES_NOT_TOTAL))
+			.hasMessage("The shares add up to 4.99, not to 5.00");
 	}
 
 	@Test

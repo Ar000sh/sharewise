@@ -136,7 +136,7 @@ public class Expense {
 			.reduce(Money.zero(totalAmount.currency()), Money::plus);
 		if (!sum.equals(totalAmount)) {
 			throw new DomainException(ErrorCode.SHARES_NOT_TOTAL,
-					"The shares add up to " + sum + ", not to " + totalAmount);
+					"The shares add up to " + sum.amount() + ", not to " + totalAmount.amount());
 		}
 
 		Expense expense = new Expense();
