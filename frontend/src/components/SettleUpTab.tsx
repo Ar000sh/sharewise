@@ -381,35 +381,32 @@ export function SettleUpTab({ groupId }: { groupId: string }) {
   const others = plan.filter(
     (edge) => edge.fromDebtor !== me.userId && edge.toCreditor !== me.userId,
   );
+  const incomingPayments = Array.isArray(pendingPayments)
+    ? pendingPayments.filter(
+        (payment) =>
+          payment.groupId === groupId && payment.status === "PENDING",
+      )
+    : [];
 
   return (
     <div className="flex flex-col gap-4">
       <ErrorBanner error={error} />
       <ErrorBanner error={pendingError} />
-      {pendingPayments &&
-        pendingPayments.filter(
-          (payment) =>
-            payment.groupId === groupId && payment.status === "PENDING",
-        ).length > 0 && (
-          <Section title="Payments waiting for your answer">
-            {pendingPayments
-              .filter(
-                (payment) =>
-                  payment.groupId === groupId && payment.status === "PENDING",
-              )
-              .map((payment) => (
-                <IncomingPaymentRow
-                  key={payment.id}
-                  payment={payment}
-                  onAnswered={(message) => {
-                    markChanged();
-                    void reloadPending();
-                    setNotice(message);
-                  }}
-                />
-              ))}
-          </Section>
-        )}
+      {incomingPayments.length > 0 && (
+        <Section title="Payments waiting for your answer">
+          {incomingPayments.map((payment) => (
+            <IncomingPaymentRow
+              key={payment.id}
+              payment={payment}
+              onAnswered={(message) => {
+                markChanged();
+                void reloadPending();
+                setNotice(message);
+              }}
+            />
+          ))}
+        </Section>
+      )}
       {plan.length === 0 && <p>Everybody is settled.</p>}
       {owedByMe.length > 0 && (
         <Section title="You owe">
