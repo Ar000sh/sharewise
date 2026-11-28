@@ -431,6 +431,25 @@ describe("ExpenseList", () => {
     expect(taxi).toHaveTextContent("your part -3,33 €");
   });
 
+  it("namesTheSplitStrategyTheExpenseWasRecordedWith", () => {
+    // when Bob looks at one expense of each strategy
+    const taxi = expense("e1", "Taxi", "10.00", "2027-07-19", "u1");
+    render(
+      <ExpenseList
+        members={members}
+        currentUserId="u2"
+        expenses={[taxi, { ...taxi, id: "e2", splitStrategy: "EXACT" }, { ...taxi, id: "e3", splitStrategy: "PERCENTAGE" }]}
+      />,
+    );
+
+    // then each row says how it was split, not "equally" for all
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Alice paid · equally between 3"),
+      expect.stringContaining("Alice paid · exact amounts between 3"),
+      expect.stringContaining("Alice paid · by percentages between 3"),
+    ]);
+  });
+
   it("showsEmptyState", () => {
     render(<ExpenseList members={members} currentUserId="u2" expenses={[]} />);
 
