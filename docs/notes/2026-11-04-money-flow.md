@@ -1,6 +1,6 @@
 # How money moves in ShareWise: expenses, balances, the plan and settlement payments
 
-**Date:** 04.11.26, sections 12 to 14 added 05.11.26, section 15 added 29.11.26 · **Audience:** the team, for P2 (17.11) and P3 (15.12) · **Status:** describes the code of `feature/settlements` plus the decisions of `2026-11-04-settlements-inbox-design.md` (marked *new*) · **Numbers** in sections 4 to 8 are computed by a script (integer cents), not by hand.
+**Date:** 04.11.26, sections 12 to 14 added 05.11.26, section 15 added 29.11.26 · **Audience:** the team, for P2 (17.11) and P3 (15.12) · **Status:** checked against the code on 29.11.26 (settlements, the notification inbox, all three split strategies); the items marked *new* were decisions of `2026-11-04-settlements-inbox-design.md` and are all built now · **Numbers** in sections 4 to 8 are computed by a script (integer cents), not by hand.
 
 This is the core of the application. If a statement here and the code disagree, one of them is a defect.
 
@@ -51,8 +51,9 @@ flowchart LR
   SPS -- SettlementPaymentConfirmed / DebtWaived --> L
   GLS -- MemberBalanceStatusChanged / AllBalancesSettled --> GL2
   SPS -- Confirmed / Rejected / DebtWaived --> N
+  ES -- ExpenseRecorded --> N
 ```
-Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. The arrows into `notification` are *new*.
+Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. `notification` also listens to group events (`MemberJoined`, `InvitationDeclined`, `MemberPromoted`); they move no money, so they are left out here.
 
 ## 4. Flow 1: recording an expense
 Example: Alice, Bob and Carol are in "Mallorca". Alice pays the hotel, 900.00, split equally between all three. Then Bob pays the dinner, 180.00, split equally.
@@ -66,7 +67,7 @@ sequenceDiagram
   participant GLS as GroupLedgerService
   participant G as Group (listener)
   U->>ES: POST /groups/{id}/expenses (900.00, paidBy Alice, 3 participants)
-  ES->>ES: caller is a member? split supported? Expense.record (shares add up, R4)
+  ES->>ES: caller is a member? split into shares (EQUAL, EXACT or PERCENTAGE), Expense.record (shares add up, R4)
   ES->>DB: save Expense  [transaction 1]
   ES-->>DB: publish ExpenseRecorded (same transaction, outbox row)
   ES-->>U: 201 (the expense exists, balances not yet updated)
@@ -219,7 +220,7 @@ Once Alice answers, the picture clears: confirmed gives Alice −50.00, Bob 0.00
 ### 12.2 Who gets the leftover cents: the options
 | Option | Rule | For | Against |
 |---|---|---|---|
-| **A. First participants (today, our call)** | the order given in the request | simplest; deterministic; one line of integer arithmetic; easy to test (`remainderCentsGoToFirstParticipants`) | the same person gets the extra cent on every expense if the form always lists people in the same order. Harmless in size (at most n − 1 cents per expense) but not even |
+| **A. First participants (today, our call)** | the order given in the request | simplest; deterministic; one line of integer arithmetic; easy to test (`EqualSplitTest.theLeftoverCentsGoOneEachToTheFirstParticipantsInTheOrderGiven`) | the same person gets the extra cent on every expense if the form always lists people in the same order. Harmless in size (at most n − 1 cents per expense) but not even |
 | **B. Rotate by expense** | e.g. start at index `hash(expenseId) mod n` | evens out over many expenses; still deterministic for one expense | the order stops being readable ("why did Carol pay more?"); a hash rule has to be explained and tested |
 | **C. The payer absorbs it** | everybody else gets `base`, the payer gets `base + remainder` | the person who is paid back loses the cents, nobody who owes is surprised | a group where one person pays everything always loses cents; special case in the rule (payer may not be a participant) |
 | **D. Random** | pick who gets the cents | fair on average | not repeatable, so tests, support and audits cannot reproduce a share. Rejected |
@@ -292,21 +293,22 @@ Bits are written E D C B A (A is the rightmost). Rows where `best` is 1 or more 
 
 ```
 mask  set            sum   best last      mask  set            sum   best last
-00001 {A}            3000  0    A         10001 {A,E}         -2000  0    A
-00010 {B}            3000  0    B         10010 {B,E}         -2000  0    B
-00011 {A,B}          6000  0    A         10011 {A,B,E}        1000  0    A
-00100 {C}           -6000  0    C         10100 {C,E}        -11000  0    C
-00101 {A,C}         -3000  0    A         10101 {A,C,E}       -8000  0    A
-00110 {B,C}         -3000  0    B         10110 {B,C,E}       -8000  0    B
-00111 {A,B,C}           0  1    A         10111 {A,B,C,E}     -5000  1    E
-01000 {D}            5000  0    D         11000 {D,E}            0  1    D
-01001 {A,D}          8000  0    A         11001 {A,D,E}       3000  1    A
-01010 {B,D}          8000  0    B         11010 {B,D,E}       3000  1    B
-01011 {A,B,D}       11000  0    A         11011 {A,B,D,E}     6000  1    A
-01100 {C,D}         -1000  0    C         11100 {C,D,E}      -6000  1    C
-01101 {A,C,D}        2000  0    A         11101 {A,C,D,E}    -3000  1    A
-01110 {B,C,D}        2000  0    B         11110 {B,C,D,E}    -3000  1    B
-01111 {A,B,C,D}      5000  1    D         11111 {A,B,C,D,E}      0  2    A
+00001 {A}            3000  0    A         10000 {E}           -5000  0    E
+00010 {B}            3000  0    B         10001 {A,E}         -2000  0    A
+00011 {A,B}          6000  0    A         10010 {B,E}         -2000  0    B
+00100 {C}           -6000  0    C         10011 {A,B,E}        1000  0    A
+00101 {A,C}         -3000  0    A         10100 {C,E}        -11000  0    C
+00110 {B,C}         -3000  0    B         10101 {A,C,E}       -8000  0    A
+00111 {A,B,C}           0  1    A         10110 {B,C,E}       -8000  0    B
+01000 {D}            5000  0    D         10111 {A,B,C,E}     -5000  1    E
+01001 {A,D}          8000  0    A         11000 {D,E}            0  1    D
+01010 {B,D}          8000  0    B         11001 {A,D,E}       3000  1    A
+01011 {A,B,D}       11000  0    A         11010 {B,D,E}       3000  1    B
+01100 {C,D}         -1000  0    C         11011 {A,B,D,E}     6000  1    A
+01101 {A,C,D}        2000  0    A         11100 {C,D,E}      -6000  1    C
+01110 {B,C,D}        2000  0    B         11101 {A,C,D,E}    -3000  1    A
+01111 {A,B,C,D}      5000  1    D         11110 {B,C,D,E}    -3000  1    B
+                                          11111 {A,B,C,D,E}      0  2    A
 ```
 </details>
 
