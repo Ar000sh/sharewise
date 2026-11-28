@@ -161,11 +161,21 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
           <input type="date" className="font-normal" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
-      <fieldset className="flex flex-wrap gap-x-5">
+      {/* Pills like the group tabs, but real radios underneath, so keyboard and screen readers get a radio group. */}
+      <fieldset className="flex flex-wrap gap-2">
         <legend className="pb-2 font-bold">Split</legend>
         {SPLIT_OPTIONS.map(([value, label]) => (
-          <label key={value} className="flex min-h-12 items-center gap-3">
-            <input type="radio" name="splitStrategy" checked={splitStrategy === value} onChange={() => chooseStrategy(value)} />
+          <label
+            key={value}
+            className="flex min-h-11 cursor-pointer items-center rounded-full border-2 bg-surface px-4 font-bold has-checked:border-foreground has-checked:bg-foreground has-checked:text-background has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus"
+          >
+            <input
+              type="radio"
+              name="splitStrategy"
+              className="sr-only"
+              checked={splitStrategy === value}
+              onChange={() => chooseStrategy(value)}
+            />
             {label}
           </label>
         ))}
@@ -191,14 +201,20 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
               {m.displayName}
             </label>
             {splitStrategy !== "EQUAL" && included.includes(m.userId) && (
-              <input
-                className="w-28 text-right tabular-nums"
-                aria-label={`${splitStrategy === "EXACT" ? "Amount" : "Percentage"} for ${m.displayName}`}
-                inputMode="decimal"
-                required
-                value={typed[m.userId] ?? ""}
-                onChange={(e) => setTyped((t) => ({ ...t, [m.userId]: e.target.value }))}
-              />
+              <span className="flex items-center gap-2">
+                <input
+                  className="w-28 text-right tabular-nums"
+                  aria-label={`${splitStrategy === "EXACT" ? "Amount" : "Percentage"} for ${m.displayName}`}
+                  inputMode="decimal"
+                  required
+                  value={typed[m.userId] ?? ""}
+                  onChange={(e) => setTyped((t) => ({ ...t, [m.userId]: e.target.value }))}
+                />
+                {/* the label already names the unit for screen readers */}
+                <span aria-hidden="true" className="w-4 text-muted">
+                  {splitStrategy === "EXACT" ? "€" : "%"}
+                </span>
+              </span>
             )}
           </div>
         ))}
