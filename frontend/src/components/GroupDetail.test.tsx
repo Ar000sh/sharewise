@@ -42,6 +42,8 @@ function serve(me: Promise<unknown> | unknown) {
     if (path === "/groups/g1/balances") return [];
     if (path === "/groups/g1/settlement-plan") return [];
     if (path === "/groups/g1/settlement-payments") return [];
+    if (path === "/groups/g1/lifecycle") return { status: "OPEN", revision: 0, archiveCount: 0, history: [] };
+    if (path === "/groups/g1/archive-summaries") return [];
     if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
     throw new Error(`unexpected call ${path}`);
   });
@@ -228,6 +230,8 @@ describe("GroupDetail", () => {
       if (path === "/groups/g1" && offline) throw new ApiError(0, "NETWORK_ERROR", "Could not reach the server");
       if (path === "/groups/g1") return group;
       if (path === "/groups/g1/expenses" || path === "/groups/g1/balances") return [];
+      if (path === "/groups/g1/lifecycle") return { status: "OPEN", revision: 0, archiveCount: 0, history: [] };
+      if (path === "/groups/g1/archive-summaries") return [];
       throw new Error(`unexpected call ${path}`);
     });
     renderPage();

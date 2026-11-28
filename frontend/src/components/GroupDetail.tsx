@@ -6,6 +6,7 @@ import { BalancesTab } from "@/components/BalancesTab";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExpenseList } from "@/components/ExpenseList";
 import { GroupHero } from "@/components/GroupHero";
+import { GroupLifecycle } from "@/components/GroupLifecycle";
 import { InviteForm } from "@/components/InviteForm";
 import { MemberList } from "@/components/MemberList";
 import { SettleUpTab } from "@/components/SettleUpTab";
@@ -43,6 +44,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
   return (
     <div className="flex flex-col gap-6 pb-20 sm:pb-0">
       <GroupHero group={group} currentUserId={me?.userId} waiting={waiting} onOpenSettleUp={() => setTab("Settle up")} />
+      <GroupLifecycle groupId={group.id} isAdmin={isAdmin} />
       <ErrorBanner error={error} />
       <div role="tablist" aria-label="Group sections" className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => (
@@ -69,7 +71,16 @@ export function GroupDetail({ groupId }: { groupId: string }) {
         <div className="flex flex-col gap-4">
           <ErrorBanner error={expensesError} />
           {expenses && me ? (
-            <ExpenseList expenses={expenses} members={group.members} currentUserId={me.userId} />
+            <ExpenseList
+              expenses={expenses}
+              members={group.members}
+              currentUserId={me.userId}
+              correction={
+                group.status === "OPEN"
+                  ? { groupId: group.id, caller: me.userId, isAdmin, onCorrected: markChanged }
+                  : undefined
+              }
+            />
           ) : (
             <p>Loading…</p>
           )}

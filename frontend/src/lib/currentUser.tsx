@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { components } from "@/api/schema";
 import { api } from "@/lib/api";
+import { ErrorBanner } from "@/components/ErrorBanner";
 
 type User = components["schemas"]["User"];
 
@@ -24,16 +25,22 @@ const CurrentUserContext = createContext<CurrentUserContextValue>({
  */
 export function CurrentUserProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User>();
+  const [error, setError] = useState<unknown>();
 
   useEffect(() => {
     if (PUBLIC_PATHS.includes(window.location.pathname)) return;
     // A 401 has already sent the visitor to sign in (in api()); after any other failure the user stays unknown.
     api<User>("/me")
       .then(setUser)
-      .catch(() => {});
+      .catch(setError);
   }, []);
 
-  return <CurrentUserContext value={{ user, setUser }}>{children}</CurrentUserContext>;
+  return <CurrentUserContext value={{ user, setUser }}>
+    {error ? <main className="mx-auto flex max-w-lg flex-col gap-5 p-6">
+      <h1 className="text-2xl">We could not load your account</h1>
+      <ErrorBanner error={error} onRetry={() => window.location.reload()} />
+    </main> : children}
+  </CurrentUserContext>;
 }
 
 /** The signed-in user, or undefined while the answer is on its way (or on the sign-in pages). */

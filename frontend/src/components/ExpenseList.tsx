@@ -1,7 +1,10 @@
+import { CorrectExpenseForm } from "@/components/CorrectExpenseForm";
+import { RemoveExpenseForm } from "@/components/RemoveExpenseForm";
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { formatDay } from "@/lib/dates";
 import { amountToCents, formatEuro, formatSignedEuro, yourPartCents } from "@/lib/money";
+import { RecordBrowser } from "@/components/RecordBrowser";
 
 type Expense = components["schemas"]["Expense"];
 type Member = components["schemas"]["Member"];
@@ -25,10 +28,12 @@ export function ExpenseList({
   expenses,
   members,
   currentUserId,
+  correction,
 }: {
   expenses: Expense[];
   members: Member[];
   currentUserId: string;
+  correction?: { groupId: string; caller: string; isAdmin: boolean; onCorrected: () => void };
 }) {
   if (expenses.length === 0) {
     return (
@@ -42,8 +47,17 @@ export function ExpenseList({
   const nameOf = (id: string) => members.find((m) => m.userId === id)?.displayName ?? "Former member";
 
   return (
-    <div className="flex flex-col gap-2">
-      {byDay(expenses).map((day) => (
+    <RecordBrowser
+      label="Expenses"
+      records={expenses.map((expense) => ({
+        ...expense,
+        personId: expense.paidBy,
+        person: nameOf(expense.paidBy),
+        cents: amountToCents(expense.totalAmount),
+      }))}
+    >
+      {(visible) => <div className="flex flex-col gap-2">
+      {byDay(visible).map((day) => (
         <section key={day.date} aria-label={formatDay(day.date)}>
           <h2 className="px-1 pt-3 pb-1 font-sans text-sm font-bold tracking-normal text-muted">{formatDay(day.date)}</h2>
           <ul className="card divide-y">
@@ -57,6 +71,14 @@ export function ExpenseList({
                     <span className="text-sm text-muted">
                       {e.paidBy === currentUserId ? "You" : nameOf(e.paidBy)} paid · equally between {e.shares.length}
                     </span>
+                    {e.status !== "ACTIVE" && <span className="text-sm text-muted">{e.status}</span>}
+                    {correction && e.status === "ACTIVE" &&
+                      (correction.isAdmin || correction.caller === e.paidBy || correction.caller === e.recordedBy) && (
+                        <div className="mt-2 flex flex-col gap-2">
+                          <CorrectExpenseForm groupId={correction.groupId} expense={e} onCorrected={correction.onCorrected} />
+                          <RemoveExpenseForm groupId={correction.groupId} expense={e} onRemoved={correction.onCorrected} />
+                        </div>
+                      )}
                   </div>
                   <div className="flex flex-col items-end">
                     <span className="font-bold whitespace-nowrap tabular-nums">{formatEuro(amountToCents(e.totalAmount))}</span>
@@ -72,6 +94,7 @@ export function ExpenseList({
           </ul>
         </section>
       ))}
-    </div>
+    </div>}
+    </RecordBrowser>
   );
 }

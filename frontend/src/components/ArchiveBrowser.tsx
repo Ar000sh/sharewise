@@ -22,7 +22,7 @@ export function ArchiveBrowser({ archives, groupId }: { archives: components["sc
         {[...archives].reverse().map(a => <option key={a.version} value={a.version}>Version {a.version} · {new Date(a.closedAt).toLocaleString()}{a.version === archives.at(-1)?.version ? " · Latest" : ""}</option>)}
       </select>
     </label>
-    <button type="button" className="button-secondary" aria-expanded={opened} onClick={() => setOpened(!opened)}>{opened ? "Hide archive" : "View archive"}</button>
+    <button type="button" className="btn-secondary" aria-expanded={opened} onClick={() => setOpened(!opened)}>{opened ? "Hide archive" : "View archive"}</button>
     {opened && <ArchiveLoader key={selected.version} groupId={groupId} version={selected.version} baselineVersion={archives.filter(a => a.version < selected.version).at(-1)?.version} />}
   </div>;
 }
@@ -32,7 +32,7 @@ function ArchiveLoader({ groupId, version, baselineVersion }: { groupId: string;
   const baselinePath = `/groups/${groupId}/archives/${baselineVersion}`;
   const current = useQuery({ queryKey: queryKeyOf(path), queryFn: () => api<Archive>(path), staleTime: Infinity });
   const baseline = useQuery({ queryKey: queryKeyOf(baselinePath), queryFn: () => api<Archive>(baselinePath), enabled: baselineVersion !== undefined, staleTime: Infinity });
-  if (current.error || baseline.error) return <div><ErrorBanner error={current.error ?? baseline.error} /><button className="button-secondary" onClick={() => { void current.refetch(); if (baselineVersion !== undefined) void baseline.refetch(); }}>Retry archive</button></div>;
+  if (current.error || baseline.error) return <div><ErrorBanner error={current.error ?? baseline.error} /><button className="btn-secondary" onClick={() => { void current.refetch(); if (baselineVersion !== undefined) void baseline.refetch(); }}>Retry archive</button></div>;
   if (!current.data || (baselineVersion !== undefined && !baseline.data)) return <p role="status">Loading archive and comparison…</p>;
   return <ArchiveDetails archive={current.data} baseline={baseline.data} />;
 }
@@ -59,12 +59,12 @@ function ArchiveDetails({ archive, baseline }: { archive: Archive; baseline?: Ar
       <h3 className="font-semibold">{snapshot.name} · Archive {archive.version}</h3>
       <p className="text-sm">Closed by {name(archive.closedBy)} · {new Date(archive.closedAt).toLocaleString()}</p>
       <p className="text-sm">{active.length} active expense records · {formatEuro(active.reduce((sum, e) => sum + amountToCents(e.totalAmount), 0))} total expenses · {snapshot.finances.payments.length} payment records</p>
-      <button type="button" className="button-primary" disabled={busy} onClick={() => void download()}>{busy ? "Preparing PDF…" : "Download PDF"}</button>
+      <button type="button" className="btn-primary" disabled={busy} onClick={() => void download()}>{busy ? "Preparing PDF…" : "Download PDF"}</button>
       <p className="text-xs text-muted">Downloads this complete archive, including history. Search and filters do not affect the PDF.</p>
       {error && <p role="alert">{error}</p>}
     </div>
     <div className="flex flex-wrap gap-2 p-4" role="group" aria-label="Archive sections">
-      {[['expenses', 'Expenses'], ['changes', 'Changes and revisions'], ['payments', 'Payments'], ['members', 'Members and balances']].map(([value, label]) => <button type="button" key={value} className={tab === value ? "button-primary" : "button-secondary"} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      {[['expenses', 'Expenses'], ['changes', 'Changes and revisions'], ['payments', 'Payments'], ['members', 'Members and balances']].map(([value, label]) => <button type="button" key={value} className={tab === value ? "btn-primary" : "btn-secondary"} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </div>
     {tab === "changes" && <ArchiveChanges archive={archive} baseline={baseline} />}
     {tab === "expenses" && <RecordBrowser label="Archive expenses" records={snapshot.finances.expenses.map(e => ({ ...e, personId: e.paidBy, person: name(e.paidBy), cents: amountToCents(e.totalAmount) }))}>

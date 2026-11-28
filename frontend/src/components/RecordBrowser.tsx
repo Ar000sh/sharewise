@@ -32,7 +32,9 @@ export function RecordBrowser<T extends BrowsableRecord>({ records, label, perso
     const order = sort === "oldest" ? a.date.localeCompare(b.date) :
       sort === "title" ? a.title.localeCompare(b.title) :
       sort === "largest" ? b.cents - a.cents : sort === "smallest" ? a.cents - b.cents : b.date.localeCompare(a.date);
-    return order || a.id.localeCompare(b.id);
+    // Modern engines keep a stable sort. For equal dates this retains the server's order,
+    // which is the timeline order users already see in the expense list.
+    return order;
   });
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
@@ -57,14 +59,14 @@ export function RecordBrowser<T extends BrowsableRecord>({ records, label, perso
       <label className="text-sm">Sort by<select className={field} value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>
         <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option><option value="largest">Amount: highest first</option><option value="smallest">Amount: lowest first</option>
       </select></label>
-      <button type="button" className="button-secondary justify-self-start" onClick={reset}>Clear filters</button>
+      <button type="button" className="btn-secondary justify-self-start" onClick={reset}>Clear filters</button>
       {invalidDates && <p role="alert" className="text-sm">From date must be on or before through date.</p>}
     </div>
     <p role="status" className="px-4 py-3 text-sm text-muted">{filtered.length ? `${start + 1}–${Math.min(start + size, filtered.length)}` : "0"} of {filtered.length} matching records · {records.length} total</p>
     {filtered.length ? children(filtered.slice(start, start + size)) : <p className="p-5 text-sm">{records.length ? "No records match these filters. Try clearing them." : `No ${label.toLowerCase()} yet.`}</p>}
     <nav aria-label={`${label} pages`} className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 text-sm">
       <label>Rows per page <select className="rounded border border-line bg-surface p-2" value={size} onChange={e => { setSize(Number(e.target.value)); setPage(1); }}>{[10, 25, 50].map(n => <option key={n}>{n}</option>)}</select></label>
-      <div className="flex items-center gap-3"><button type="button" className="button-secondary" disabled={current === 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {pages}</span><button type="button" className="button-secondary" disabled={current === pages} onClick={() => setPage(current + 1)}>Next</button></div>
+      <div className="flex items-center gap-3"><button type="button" className="btn-secondary" disabled={current === 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {pages}</span><button type="button" className="btn-secondary" disabled={current === pages} onClick={() => setPage(current + 1)}>Next</button></div>
     </nav>
   </section>;
 }

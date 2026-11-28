@@ -77,7 +77,7 @@ export function RemoveExpenseForm({
         <button
           type="submit"
           disabled={busy || !reason.trim()}
-          className="button-secondary"
+          className="btn-secondary"
         >
           Confirm removal
         </button>
@@ -85,7 +85,7 @@ export function RemoveExpenseForm({
           type="button"
           disabled={busy}
           onClick={() => setRemoving(false)}
-          className="button-secondary"
+          className="btn-secondary"
         >
           Cancel
         </button>

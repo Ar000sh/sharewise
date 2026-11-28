@@ -33,6 +33,14 @@ function describe(entry: Notification): string {
       return `${who} waived part of your debt in ${group}`;
     case "EXPENSE_RECORDED":
       return `${who} recorded an expense in ${group}`;
+    case "EXPENSE_CORRECTED":
+      return `${who} corrected an expense in ${group}`;
+    case "EXPENSE_REMOVED":
+      return `${who} removed an expense in ${group}`;
+    case "GROUP_CLOSED":
+      return `${who} closed ${group}`;
+    case "GROUP_REOPENED":
+      return `${who} reopened ${group} for corrections`;
   }
 }
 
