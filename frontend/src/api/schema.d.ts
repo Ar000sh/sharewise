@@ -510,7 +510,7 @@ export interface components {
         };
         SplitParticipant: {
             /** Format: uuid */
-            userId: string;
+            participantId: string;
             /**
              * @description Amount (EXACT) or percentage (PERCENTAGE), point as separator, at most two decimals. Absent for EQUAL.
              * @example 50.00
@@ -1434,23 +1434,23 @@ export interface operations {
                  *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000001",
                  *       "participants": [
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000001",
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
                  *           "value": "50.00"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000002",
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
                  *           "value": "50.00"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000003",
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
                  *           "value": "40.00"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000004",
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
                  *           "value": "60.00"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000005",
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000005",
                  *           "value": "50.00"
                  *         }
                  *       ],

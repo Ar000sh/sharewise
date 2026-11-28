@@ -106,7 +106,9 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
           date,
           paidBy,
           participants: participants.map((m, i) =>
-            splitStrategy === "EQUAL" ? { userId: m.userId } : { userId: m.userId, value: centsToAmount(parsed[i] ?? 0) },
+            splitStrategy === "EQUAL"
+              ? { participantId: m.userId }
+              : { participantId: m.userId, value: centsToAmount(parsed[i] ?? 0) },
           ),
           splitStrategy,
         }),

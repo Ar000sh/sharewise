@@ -149,7 +149,7 @@ describe("ExpenseForm", () => {
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
     // toEqual, not toMatchObject: an EQUAL entry must carry no value at all
-    expect(postedBody().participants).toEqual([{ userId: "u1" }, { userId: "u2" }]);
+    expect(postedBody().participants).toEqual([{ participantId: "u1" }, { participantId: "u2" }]);
     expect(onRecorded).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText(/what was it for/i)).toHaveValue("");
   });
@@ -198,8 +198,8 @@ describe("ExpenseForm", () => {
     const body = postedBody();
     expect(body.splitStrategy).toBe("EXACT");
     expect(body.participants).toEqual([
-      { userId: "u1", value: "6.00" },
-      { userId: "u2", value: "4.00" },
+      { participantId: "u1", value: "6.00" },
+      { participantId: "u2", value: "4.00" },
     ]);
   });
 
@@ -324,7 +324,7 @@ describe("ExpenseForm", () => {
     expect(screen.getByText("Remaining: 0,00 €")).toBeInTheDocument();
     expect(screen.queryByLabelText("Amount for Alice")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /save expense/i }));
-    expect(postedBody().participants).toEqual([{ userId: "u2", value: "10.00" }]);
+    expect(postedBody().participants).toEqual([{ participantId: "u2", value: "10.00" }]);
   });
 
   it("switchingTheModeClearsTheTypedValues", async () => {
