@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { Icon } from "@/components/Icon";
 import { api } from "@/lib/api";
 
 type Invitation = components["schemas"]["Invitation"];
@@ -22,14 +21,11 @@ export function InviteForm({ groupId }: { groupId: string }) {
     if (!value) return;
     setBusy(true);
     try {
-      const invitation = await api<Invitation>(
-        `/groups/${groupId}/invitations`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ identifier: value, role }),
-        },
-      );
+      const invitation = await api<Invitation>(`/groups/${groupId}/invitations`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ identifier: value, role }),
+      });
       setInvited(invitation.invitee.username);
       setError(undefined);
       setIdentifier("");
@@ -42,46 +38,38 @@ export function InviteForm({ groupId }: { groupId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <label className="field-label">
-        Username or email
-        <input
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          className="field"
-          placeholder="Their username or email"
-          aria-describedby="invite-help"
-          autoComplete="off"
-        />
-      </label>
-      <p id="invite-help" className="text-xs leading-relaxed text-muted">
-        They need to have signed in to ShareWise once. Their invitation will
-        appear in their inbox.
+    <form onSubmit={submit} aria-label="Invite someone" className="card flex flex-col gap-4 p-6">
+      <h2 className="text-2xl">Invite someone</h2>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <label className="flex flex-1 flex-col gap-1 font-bold">
+          Username or email
+          <input
+            className="font-normal"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+        <label className="flex flex-col gap-1 font-bold">
+          Joins as
+          <select
+            className="font-normal"
+            value={role}
+            onChange={(e) => setRole(e.target.value as "MEMBER" | "ADMIN")}
+          >
+            <option value="MEMBER">Member</option>
+            <option value="ADMIN">Admin</option>
+          </select>
+        </label>
+      </div>
+      <p className="text-sm text-muted">
+        {/* R10: a late joiner shares only in later expenses; R9: invitations expire after 7 days. */}
+        Someone who joins later only shares in expenses recorded after joining. Invitations last 7 days.
       </p>
-      <label className="flex flex-col gap-1 text-sm">
-        Joins as
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as "MEMBER" | "ADMIN")}
-          className="rounded border bg-background px-2 py-2"
-        >
-          <option value="MEMBER">Member</option>
-          <option value="ADMIN">Admin</option>
-        </select>
-      </label>
-      <button
-        type="submit"
-        disabled={busy}
-        className="button-primary self-start"
-      >
-        <Icon name="plus" />
-        Invite
+      <button type="submit" disabled={busy} className="btn-primary self-start">
+        Send invitation
       </button>
-      {invited && (
-        <p role="status" className="rounded-xl bg-soft p-3 text-sm text-accent">
-          Invitation sent to @{invited}
-        </p>
-      )}
+      {invited && <p role="status">Invitation sent to @{invited}</p>}
       <ErrorBanner error={error} />
     </form>
   );

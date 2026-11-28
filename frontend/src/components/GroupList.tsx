@@ -3,41 +3,48 @@
 import Link from "next/link";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { Icon } from "@/components/Icon";
+import { GroupStatusBadge } from "@/components/GroupStatusBadge";
 import { useApi } from "@/lib/useApi";
+import { useInbox } from "@/lib/useInbox";
 
 type Group = components["schemas"]["Group"];
 
 export function GroupList() {
-  const { data: groups, error } = useApi<Group[]>("/groups");
+  const { data: groups, error, reload } = useApi<Group[]>("/groups");
+  // Read from the one inbox query (design 2026-11-23, F3), never a second request for the same payments.
+  const { inbox } = useInbox();
+  const waitingIn = (groupId: string) => (inbox?.payments ?? []).filter((p) => p.groupId === groupId).length;
 
-  if (error) return <ErrorBanner error={error} />;
-  if (!groups) return <p className="loading-state">Loading…</p>;
+  if (error) return <ErrorBanner error={error} onRetry={reload} />;
+  if (!groups) return <p>Loading…</p>;
   if (groups.length === 0) {
     return (
-      <div className="panel empty-state">
-        <span className="avatar mb-2 size-14"><Icon name="group" className="size-7" /></span>
-        <h2 className="text-xl font-semibold">No groups yet.</h2>
-        <p className="max-w-sm text-sm leading-relaxed text-muted">Start with a trip, your household, or your next night out. Invite your people and add your first expense.</p>
-        <Link href="/groups/new" className="button-primary mt-3">
+      <div className="card flex flex-col gap-2 p-6">
+        <h2 className="text-2xl">No groups yet</h2>
+        <p className="text-muted">Create a group for a trip or a flat, or accept an invitation from your inbox.</p>
+        <Link href="/groups/new" className="self-start font-bold underline">
           Create your first group
         </Link>
       </div>
     );
   }
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="card divide-y">
       {groups.map((g) => (
         <li key={g.id}>
-          <Link href={`/groups/${g.id}`} className="panel group flex h-full flex-col gap-6 p-6 transition hover:border-accent hover:shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="avatar rounded-xl"><Icon name="group" /></span>
-              <span className="rounded-full bg-soft px-2.5 py-1 text-xs font-medium text-accent">{g.status === "OPEN" ? "Open" : g.status.toLowerCase().replaceAll("_", " ")}</span>
-            </div>
-            <div className="min-w-0"><span className="block truncate text-lg font-semibold">{g.name}</span>
-              <span className="mt-1 block text-sm text-muted">{g.memberCount} {g.memberCount === 1 ? "member" : "members"}</span>
-            </div>
-            <span className="flex items-center justify-between border-t border-line pt-4 text-xs font-medium text-accent">Open group<Icon name="arrow-right" className="transition group-hover:translate-x-1" /></span>
+          <Link href={`/groups/${g.id}`} className="flex flex-col gap-2 px-6 py-5">
+            <span className="font-display text-2xl font-bold tracking-tight">{g.name}</span>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <GroupStatusBadge status={g.status} />
+              <span className="text-muted">
+                {g.memberCount} {g.memberCount === 1 ? "member" : "members"}
+              </span>
+              {waitingIn(g.id) > 0 && (
+                <span className="rounded-full bg-warning px-3 py-0.5 font-bold text-on-warning">
+                  {waitingIn(g.id)} waiting for you
+                </span>
+              )}
+            </span>
           </Link>
         </li>
       ))}

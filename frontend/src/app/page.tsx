@@ -1,23 +1,20 @@
 import Link from "next/link";
 import { GroupList } from "@/components/GroupList";
-import { Icon } from "@/components/Icon";
 
+/** My groups (board B-01): every group of the signed-in person, and the way to create one. */
 export default function Home() {
   return (
-    <main id="main-content" className="page-shell flex flex-col gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-5">
+    <main className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow mb-3">Overview</p>
-          <h1 className="page-title">Your groups</h1>
-          <p className="mt-3 text-sm text-muted">Manage shared expenses and balances for each of your groups.</p>
+          <h1 className="text-4xl sm:text-5xl">My groups</h1>
+          <p className="mt-2 text-muted">Your trips and flats. Everything is in euro.</p>
         </div>
-        <Link href="/groups/new" className="button-primary"><Icon name="plus" />New group</Link>
+        <Link href="/groups/new" className="btn-primary">
+          Create group
+        </Link>
       </div>
       <GroupList />
-      <aside className="flex items-start gap-4 rounded-2xl border border-dashed border-line p-5 text-sm text-muted">
-        <Icon name="bell" />
-        <p>Expecting an invitation? Open the inbox in the header to accept it and join your group.</p>
-      </aside>
     </main>
   );
 }

@@ -1,9 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { Icon } from "@/components/Icon";
 import { api } from "@/lib/api";
 import { centsToAmount, eurosToCents, formatEuro } from "@/lib/money";
 
@@ -26,25 +26,15 @@ function today(): string {
 function equalShares(totalCents: number, count: number): number[] {
   const base = Math.floor(totalCents / count);
   const remainder = totalCents - base * count;
-  return Array.from(
-    { length: count },
-    (_, i) => base + (i < remainder ? 1 : 0),
-  );
+  return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
 }
 
-export function ExpenseForm({
-  groupId,
-  members,
-  currentUserId,
-  onRecorded,
-}: Props) {
+export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Props) {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [paidBy, setPaidBy] = useState(
-    members.find((m) => m.userId === currentUserId)?.userId ??
-      members[0]?.userId ??
-      "",
+    members.find((m) => m.userId === currentUserId)?.userId ?? members[0]?.userId ?? "",
   );
   // Only the recorder is in the split at first (R18); everybody else is ticked on purpose. The group page hands this form
   // a new member list whenever somebody joins, and a person nobody ticked must never slip into the split (design
@@ -58,19 +48,14 @@ export function ExpenseForm({
   const shares = cents !== null ? equalShares(cents, participants.length) : [];
 
   function toggle(userId: string) {
-    setIncluded((ids) =>
-      ids.includes(userId)
-        ? ids.filter((id) => id !== userId)
-        : [...ids, userId],
-    );
+    setIncluded((ids) => (ids.includes(userId) ? ids.filter((id) => id !== userId) : [...ids, userId]));
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     if (!title.trim()) return setError("Please enter a title.");
-    if (cents === null)
-      return setError("Please enter a valid amount, e.g. 19,99.");
+    if (cents === null) return setError("Please enter a valid amount, e.g. 19,99.");
     setBusy(true);
     try {
       await api(`/groups/${groupId}/expenses`, {
@@ -97,106 +82,88 @@ export function ExpenseForm({
   }
 
   return (
-    <form onSubmit={submit} className="panel flex flex-col gap-5 p-6">
-      <div>
-        <h2 className="font-semibold">Add an expense</h2>
-        <p className="mt-1 text-xs text-muted">
-          Record who paid and how to share the cost.
+    <form onSubmit={submit} className="card flex flex-col gap-5 p-6">
+      <div className="flex flex-col gap-1">
+        <label htmlFor="expense-amount" className="font-bold">
+          Amount (EUR)
+        </label>
+        <input
+          id="expense-amount"
+          aria-describedby="expense-amount-hint"
+          inputMode="decimal"
+          className="font-display text-2xl font-bold"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <p id="expense-amount-hint" className="text-sm text-muted">
+          Comma or point, at most two decimals.
         </p>
       </div>
-      <label className="field-label">
-        Title
-        <input
-          className="field"
-          placeholder="Dinner, groceries, a place to stay…"
-          value={title}
-          maxLength={200}
-          onChange={(e) => setTitle(e.target.value)}
-        />
+      <label className="flex flex-col gap-1 font-bold">
+        What was it for?
+        <input className="font-normal" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <div className="flex gap-3">
-        <label className="field-label flex-1">
-          Amount (€)
-          <input
-            className="field"
-            inputMode="decimal"
-            placeholder="0,00"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
+      <div className="flex flex-col gap-5 sm:flex-row">
+        <label className="flex flex-1 flex-col gap-1 font-bold">
+          Paid by
+          <select className="font-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+            {members.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.displayName}
+              </option>
+            ))}
+          </select>
         </label>
-        <label className="field-label flex-1">
+        <label className="flex flex-1 flex-col gap-1 font-bold">
           Date
-          <input
-            type="date"
-            className="field"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-          />
+          <input type="date" className="font-normal" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
-      <label className="field-label">
-        Paid by
-        <select
-          className="field"
-          value={paidBy}
-          onChange={(e) => setPaidBy(e.target.value)}
-        >
-          {members.map((m) => (
-            <option key={m.userId} value={m.userId}>
-              {m.displayName}
-            </option>
-          ))}
-        </select>
-      </label>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-3 text-sm font-medium">
-          Split equally between
-        </legend>
+        <legend className="pb-2 font-bold">Split equally between</legend>
         <button
           type="button"
           onClick={() => setIncluded(members.map((m) => m.userId))}
-          className="self-start rounded border px-2 py-1 text-sm"
+          className="btn-secondary self-start"
         >
           Select everyone
         </button>
         {members.map((m) => (
-          <label
-            key={m.userId}
-            className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg bg-background px-3 py-2 text-sm"
-          >
+          <label key={m.userId} className="flex min-h-12 items-center gap-3">
             <input
               type="checkbox"
-              className="size-4 shrink-0"
               checked={included.includes(m.userId)}
-              disabled={m.userId === currentUserId}
+              disabled={m.userId === currentUserId} // the recorder always takes part (R18)
               onChange={() => toggle(m.userId)}
             />
             {m.displayName}
           </label>
         ))}
+        <p className="text-sm text-muted">You stay in the split because you record it.</p>
       </fieldset>
       {shares.length > 0 && (
-        <ul
-          aria-label="Shares"
-          className="flex flex-col gap-2 rounded-xl bg-soft p-4 text-sm text-foreground"
-        >
+        <ul aria-label="Shares" className="card divide-y bg-surface-2 text-sm">
           {participants.map((m, i) => (
-            <li key={m.userId} className="flex justify-between">
+            <li key={m.userId} className="flex justify-between px-4 py-2">
               <span>{m.displayName}</span>
-              <span className="font-medium tabular-nums">
-                {formatEuro(shares[i])}
-              </span>
+              <span className="font-bold tabular-nums">{formatEuro(shares[i])}</span>
             </li>
           ))}
         </ul>
       )}
       <ErrorBanner error={error} />
-      <button type="submit" disabled={busy} className="button-primary">
-        <Icon name="plus" />
-        Add expense
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={busy} className="btn-primary">
+          Save expense
+        </button>
+        <Link href={`/groups/${groupId}`} className="btn-secondary">
+          Cancel
+        </Link>
+      </div>
+      <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm">
+        <span className="font-bold">After you save,</span> it shows in the list at once. Balances show “Updating…” for a
+        moment, then catch up.
+      </p>
     </form>
   );
 }
