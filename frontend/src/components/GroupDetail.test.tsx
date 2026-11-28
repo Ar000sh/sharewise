@@ -38,7 +38,7 @@ const group = {
 function serve(me: Promise<unknown> | unknown) {
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/groups/g1/lifecycle") return {status:"OPEN",revision:0,archiveCount:0,history:[]};
-    if (path === "/groups/g1/archives") return [];
+    if (path === "/groups/g1/archive-summaries") return [];
     if (path === "/me") return me;
     if (path === "/groups/g1") return group;
     if (path === "/groups/g1/expenses") return [];
@@ -206,7 +206,7 @@ describe("GroupDetail", () => {
     let offline = false;
     apiMock.mockImplementation(async (path: string) => {
       if (path === "/groups/g1/lifecycle") return {status:"OPEN",revision:0,archiveCount:0,history:[]};
-    if (path === "/groups/g1/archives") return [];
+    if (path === "/groups/g1/archive-summaries") return [];
     if (path === "/me") return { userId: "u2", displayName: "Bob" };
       if (path === "/groups/g1" && offline)
         throw new ApiError(0, "NETWORK_ERROR", "Could not reach the server");

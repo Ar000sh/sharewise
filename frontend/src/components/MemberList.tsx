@@ -13,9 +13,10 @@ type Props = {
   currentUserId?: string;
   /** Set only for an admin: then every member who is not an admin yet gets a "Make admin" button. */
   promote?: { groupId: string; onPromoted: () => void };
+  leave?: { groupId: string; onLeft: () => void };
 };
 
-export function MemberList({ members, currentUserId, promote }: Props) {
+export function MemberList({ members, currentUserId, promote, leave }: Props) {
   const [busyId, setBusyId] = useState<string>();
   const [error, setError] = useState<unknown>();
 
@@ -35,8 +36,55 @@ export function MemberList({ members, currentUserId, promote }: Props) {
     }
   }
 
+  async function removeMember(member: Member) {
+    if (!promote) return;
+    setBusyId(member.userId);
+    try {
+      await api(`/groups/${promote.groupId}/members/${member.userId}/remove`, {
+        method: "POST",
+      });
+      setError(undefined);
+      promote.onPromoted();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  async function leaveGroup() {
+    if (!leave) return;
+    if (
+      !window.confirm(
+        "Leave this group? You can leave only when your balance is zero.",
+      )
+    )
+      return;
+    setBusyId(currentUserId ?? "self");
+    try {
+      await api(`/groups/${leave.groupId}/leave`, { method: "POST" });
+      setError(undefined);
+      leave.onLeft();
+      window.location.assign("/");
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
   return (
     <div>
+      {promote && currentUserId && (
+        <button
+          type="button"
+          onClick={() => void leaveGroup()}
+          disabled={busyId === currentUserId}
+          className="button-secondary mb-3"
+        >
+          Leave group
+        </button>
+      )}
       <ul className="divide-y divide-line">
         {members.map((m) => (
           <li
@@ -66,10 +114,32 @@ export function MemberList({ members, currentUserId, promote }: Props) {
                 Make admin
               </button>
             )}
+            {promote && m.userId !== currentUserId && (
+              <button
+                type="button"
+                onClick={() => void removeMember(m)}
+                disabled={busyId === m.userId}
+                aria-label={`Remove ${m.displayName} from the group`}
+                className="button-secondary min-h-9 px-3 py-2 text-xs"
+              >
+                Remove
+              </button>
+            )}
           </li>
         ))}
       </ul>
       <ErrorBanner error={error} />
+      {promote && (
+        <div className="mt-4 px-6">
+          <button
+            onClick={leaveGroup}
+            disabled={busyId === currentUserId}
+            className="button-danger w-full"
+          >
+            Leave group
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -41,7 +41,21 @@
         "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3100/*"
       },
       "defaultClientScopes": ["basic", "web-origins", "profile", "email", "roles"],
-      "optionalClientScopes": []
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "sharewise-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "sharewise-web",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ]
 }

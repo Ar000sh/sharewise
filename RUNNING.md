@@ -247,3 +247,15 @@ In an open group, settle every balance and answer pending payments. An admin can
 For a correction, an admin chooses **Reopen for corrections** and enters a reason. Use **Correct expense** to replace an equal-split title/amount; payer and participants stay unchanged, and original records and confirmed payments remain. Settle any resulting debt, then close again for the next archive version. Ordinary members cannot close or reopen.
 
 The V207 migration refuses unexpected old CLOSED_FOR_SETTLEMENT/ARCHIVED rows instead of silently reopening them. Review any manually populated legacy states before applying it. Fresh and previously OPEN-only databases migrate automatically.
+
+### Expense browsing and archive downloads
+
+Expense lists support title/person search, payer/status/date filters, date/title/amount sorting and 10/25/50 rows per page. Filters combine; Clear filters restores the whole list. Historical expense records remain distinguishable and are not new spending.
+
+In the group lifecycle panel, select an archive version and choose View archive. Browse expenses, payments, or members and balances. Download PDF exports the complete selected snapshot, not only the visible page or filtered results. Reopening does not change previously saved archives. PDF generation happens locally in the browser with bundled fonts.
+
+Choose **Changes and revisions** to compare the selected archive with its predecessor. Filter Status by Edited, Added or Removed; expand Revision history for intermediate records. The PDF has a linked contents list and change summary, bold change labels and before/after values. Archive 1 has no previous archive baseline.
+
+Closure confirmation now shows server-calculated blockers, including delayed financial booking. The preview is advisory: the close command rechecks the rules. The archive selector polls metadata only; opening a version fetches that snapshot and its comparison baseline. The earlier full-list endpoint remains compatible.
+
+The former-member departure view and registration invitation links remain coordinated work with their owners. Current archive access still requires active membership. See `docs/specs/2026-11-25-lifecycle-quality-review/implementation.md` for the precise implementation and handoffs.

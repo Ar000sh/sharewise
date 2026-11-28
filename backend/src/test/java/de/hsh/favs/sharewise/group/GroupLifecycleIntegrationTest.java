@@ -39,6 +39,95 @@ class GroupLifecycleIntegrationTest {
 	@Autowired
 	Balances balances;
 
+	@Autowired
+	org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+	@Test
+	void readinessAndSelectiveArchivesEnforceMembershipAndReadLegacySnapshots() throws Exception {
+		mvc.perform(get("/groups/" + group + "/closure-readiness").header("Authorization", alice.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.canClose").value(true));
+		mvc.perform(get("/groups/" + group + "/closure-readiness").header("Authorization", bob.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.blockers[0]").value("NOT_AN_ADMIN"));
+		command("close", alice, 0, "").andExpect(status().isOk());
+		mvc.perform(get("/groups/" + group + "/archive-summaries").header("Authorization", bob.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].version").value(1))
+			.andExpect(jsonPath("$[0].snapshot").doesNotExist());
+		jdbc.update("update group_archives set snapshot = (snapshot::jsonb - 'schemaVersion')::text where group_id = ?",
+				group);
+		mvc.perform(get("/groups/" + group + "/archives/1").header("Authorization", bob.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "private, no-store"))
+			.andExpect(jsonPath("$.snapshot.schemaVersion").value(1));
+		for (String path : List.of("closure-readiness", "archive-summaries", "archives/1"))
+			mvc.perform(get("/groups/" + group + "/" + path).header("Authorization", outsider.bearer()))
+				.andExpect(status().isForbidden());
+		mvc.perform(get("/groups/" + group + "/archives/99").header("Authorization", alice.bearer()))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("ARCHIVE_NOT_FOUND"));
+	}
+
+	@Test
+	void archivePersistenceFailureRollsBackTheEntireClosure() {
+		// A real database constraint injects a write failure, not a mocked transaction.
+		jdbc.execute(
+				"alter table group_archives add constraint reject_test_archive check (group_id <> '" + group + "')");
+		try {
+			assertThatThrownBy(() -> archives.closeGroup(new GroupId(group), alice.userId(), 0))
+				.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+			var lifecycle = archives.getLifecycle(new GroupId(group), alice.userId());
+			assertThat(lifecycle.status().name()).isEqualTo("OPEN");
+			assertThat(lifecycle.revision()).isZero();
+			assertThat(lifecycle.archiveCount()).isZero();
+			assertThat(lifecycle.history()).isEmpty();
+		}
+		finally {
+			jdbc.execute("alter table group_archives drop constraint reject_test_archive");
+		}
+	}
+
+	@Test
+	void concurrentExpenseIsEitherIncludedOrRejectedAfterClosure() throws Exception {
+		var pool = Executors.newFixedThreadPool(2);
+		var start = new CountDownLatch(1);
+		try {
+			var expense = pool.submit(() -> {
+				start.await();
+				return new ExpenseRequests(mvc, json).inGroup(group)
+					.withTotalAmount("10.00")
+					.splitBetween(alice)
+					.record(alice)
+					.andReturn()
+					.getResponse()
+					.getStatus();
+			});
+			var close = pool.submit(() -> {
+				start.await();
+				return command("close", alice, 0, "").andReturn().getResponse();
+			});
+			start.countDown();
+			int recorded = expense.get(30, TimeUnit.SECONDS);
+			var response = close.get(30, TimeUnit.SECONDS);
+			assertThat(recorded).isIn(201, 422);
+			if (response.getStatus() == 409) {
+				assertThat(json.readTree(response.getContentAsString()).get("code").asString())
+					.isEqualTo("FINANCIAL_PROCESSING_PENDING");
+				await().atMost(Duration.ofSeconds(15))
+					.until(() -> archives.readiness(new GroupId(group), alice.userId()).canClose());
+				command("close", alice, 0, "").andExpect(status().isOk());
+			}
+			else
+				assertThat(response.getStatus()).isEqualTo(200);
+			assertThat(archives.archive(new GroupId(group), alice.userId(), 1).snapshot().finances().expenses())
+				.hasSize(recorded == 201 ? 1 : 0);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+	}
+
 	AccountFixture alice, bob, outsider;
 
 	UUID group;
@@ -91,12 +180,16 @@ class GroupLifecycleIntegrationTest {
 			.getContentAsString();
 		String expense = json.readTree(body).get("id").asString();
 		waitForBalance(bob.userId(), "-50.00");
+		assertThat(archives.readiness(id, alice.userId()).blockers()).contains(ErrorCode.BALANCES_NOT_ZERO);
 		command("close", alice, 0, "").andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("BALANCES_NOT_ZERO"));
 		var p = payments
 			.record(new RecordSettlementPaymentCommand(id, bob.userId(), alice.userId(), Money.eur("50.00"), null));
 		command("close", alice, 0, "").andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("PAYMENTS_PENDING"));
+		var readiness = archives.readiness(id, alice.userId());
+		assertThat(readiness.pendingPayments()).isEqualTo(1);
+		assertThat(readiness.blockers()).contains(ErrorCode.PAYMENTS_PENDING);
 		payments.confirm(alice.userId(), p.paymentId());
 		waitForBalance(bob.userId(), "0.00");
 		assertThat(archives.getLifecycle(id, alice.userId()).status().name()).isEqualTo("OPEN");

@@ -10,6 +10,8 @@ import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
+import de.hsh.favs.sharewise.group.api.MemberRemoved;
+import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
@@ -333,6 +335,46 @@ public class Group {
 
 	public int memberCount() {
 		return activeMemberships().size();
+	}
+
+	/**
+	 * A member leaves only after its balance is zero and, if it is the last admin,
+	 * another member must exist.
+	 */
+	public de.hsh.favs.sharewise.group.api.MemberLeft leaveGroup(UserId member, Instant now) {
+		requireOpen();
+		Membership membership = activeMemberships().stream()
+			.filter(m -> m.userId().equals(member))
+			.findFirst()
+			.orElseThrow(() -> new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group"));
+		if (!membership.hasZeroBalance()) {
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO,
+					"Settle all of this member's balance before leaving");
+		}
+		if (membership.role() == GroupRole.ADMIN && activeMemberships().size() > 1
+				&& activeMemberships().stream().filter(m -> m.role() == GroupRole.ADMIN).count() == 1) {
+			throw new DomainException(ErrorCode.NOT_AN_ADMIN,
+					"Promote another member before leaving as the last admin");
+		}
+		membership.leave();
+		return new de.hsh.favs.sharewise.group.api.MemberLeft(groupId(), member, now);
+	}
+
+	/** An admin removes an active member only at zero balance. */
+	public de.hsh.favs.sharewise.group.api.MemberRemoved removeMember(UserId caller, UserId member, Instant now) {
+		requireOpen();
+		requireAdmin(caller);
+		Membership membership = activeMemberships().stream()
+			.filter(m -> m.userId().equals(member))
+			.findFirst()
+			.orElseThrow(
+					() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND, "This person is not a member of this group"));
+		if (!membership.hasZeroBalance()) {
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO,
+					"Settle all of this member's balance before removal");
+		}
+		membership.leave();
+		return new de.hsh.favs.sharewise.group.api.MemberRemoved(groupId(), member, caller, now);
 	}
 
 }

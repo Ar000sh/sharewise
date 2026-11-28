@@ -1,6 +1,7 @@
 package de.hsh.favs.sharewise.notification.application;
 
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
@@ -68,6 +69,11 @@ class NotificationListener {
 	@ApplicationModuleListener
 	void on(DebtWaived event) {
 		notifications.recordDebtWaived(event);
+	}
+
+	@ApplicationModuleListener
+	void on(ExpenseRemoved event) {
+		notifications.recordExpenseRemoved(event);
 	}
 
 }

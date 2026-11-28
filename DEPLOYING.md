@@ -27,9 +27,7 @@ consistently (not `127.0.0.1` in the browser): the OIDC redirects and origin che
 use this exact address. Keycloak is at http://localhost:8180. Both ports must be
 free; do not stop other projects to free them without checking first.
 
-The frontend is built with `npm ci` and `next build`, then runs as the non-root
-`node` user with production dependencies. The backend's existing Dockerfile
-builds its JAR. Image builds are not a replacement for running the test suite.
+The frontend is built with `npm ci` and `next build`, then runs as the non-root `node` user with production dependencies. The backend's existing Dockerfile builds its JAR. Image builds are not a replacement for running the test suite.
 The Next.js build downloads its configured Google fonts and needs network access.
 Services have memory limits (frontend 512 MB, backend/Keycloak 768 MB each,
 PostgreSQL 256 MB). Leave additional RAM for builds and the Docker host.
@@ -130,10 +128,8 @@ After the first successful default-branch run:
 
 This implements CI and image delivery; it does not remotely execute commands on
 the university VM. On 20 November 2026 a runner service was installed on docker-01
-for the separate private `JoiningwithMattheus/sharewise-deploy` repository. Its
-deployment workflow now polls successful main publications every five minutes
-and supports manual runs. A forced deployment of the verified version passed
-with a database backup and service health checks. See sections
+for the separate private `JoiningwithMattheus/sharewise-deploy` repository. Its deployment workflow now polls successful main publications every five minutes
+and supports manual runs. A forced deployment of the verified version passed with a database backup and service health checks. See sections
 11 and 12 of [the team guide](docs/TEAM_DEPLOYMENT_GUIDE.md) for setup, service logs
 and the remaining steps.
 

@@ -81,6 +81,12 @@ public class GroupLedgerService {
 		book(waiver.groupId(), waiver.paymentId().value(), (ledger, now) -> ledger.appendDebtWaiver(waiver, now));
 	}
 
+	/** Books a removal reversal once, like a correction reversal. */
+	@Transactional
+	public void bookRemoval(de.hsh.favs.sharewise.expense.api.ExpenseRemoved event) {
+		book(event.groupId(), event.reversalId(), (ledger, now) -> ledger.appendRemovalReversal(event, now));
+	}
+
 	/**
 	 * Lock, check, append, save; then compare every person's net balance before and after
 	 * and publish the zero-state flips. A redelivery books nothing and so publishes

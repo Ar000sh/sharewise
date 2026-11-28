@@ -5,6 +5,12 @@ Updated: 21 November 2026
 
 Status: **Implemented on `feature/group-lifecycle-archives`.** This document preserves the business reasoning and distinguishes confirmed decisions from supporting proposals. The implemented scope, selected defaults, consistency guarantees and limitations are described in [the implementation design](../specs/2026-11-21-group-lifecycle/design.md). Requirements and domain terminology have been updated with the implementation.
 
+## Latest clarification: 25 November 2026
+
+The [consolidated quality and presentation proposal](../specs/2026-11-25-lifecycle-quality-review/design.md) records newer requirements separately from the implementation described below. All active admins are equal. Former members retain a view limited to information available up to departure and, after closure, a download limited to that same history; later activity must not leak through a full archive or comparison. This former-member policy is not implemented by the current active-member-only archive guard.
+
+The proposal also covers invitation links as another owner's handoff, local security findings, transactional failure recovery, archive schema compatibility, and PDF change summaries with bold Edited labels and before/after values. It includes the requested modular-monolith demonstration and a detailed future microservices transformation plan. Those proposals are not claims of completed application changes.
+
 ## 1. The agreed model
 
 > Only an admin can close a group, and only after every balance is zero. Closing automatically creates an archive version. Only an admin can reopen the group for corrections. Closing it again creates a new archive version while preserving the previous one.
@@ -365,3 +371,7 @@ Implementation reference points:
 - [Architecture conventions](../conventions/01_ARCHITECTURE_AND_NAMING.md)
 
 Only this discussion document is updated. It describes intended behavior and remaining design questions, not completed functionality.
+
+## UI follow-up and ownership (23 November 2026)
+
+The archive/expense-browser follow-up adds presentation controls and PDF export; it does not alter the agreed closure/reopening rules. See [ownership boundaries](../specs/2026-11-23-archive-browser/design.md). General expense revision/removal, payment confirmation controls, tags, identity management and deployment consolidation are separate tasks.

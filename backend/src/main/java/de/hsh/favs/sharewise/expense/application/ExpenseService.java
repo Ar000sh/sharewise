@@ -84,4 +84,22 @@ public class ExpenseService {
 		return expenses.findByGroupIdOrderByDateDescCreatedAtDesc(groupId.value());
 	}
 
+	/**
+	 * Removes an active expense by retaining the row and publishing an authoritative
+	 * reversal.
+	 */
+	@Transactional
+	public Expense removeExpense(GroupId groupId, de.hsh.favs.sharewise.expense.api.ExpenseId id, UserId caller,
+			String reason) {
+		groups.lockOpen(groupId);
+		groups.requireMember(groupId, caller);
+		Expense original = expenses.findById(id.value())
+			.filter(e -> e.groupId().equals(groupId))
+			.orElseThrow(() -> new DomainException(ErrorCode.EXPENSE_NOT_FOUND, "Expense not found"));
+		var removal = original.remove(groups.view(groupId), caller, reason, clock.instant());
+		expenses.save(original);
+		events.publishEvent(removal.event());
+		return original;
+	}
+
 }

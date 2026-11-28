@@ -139,7 +139,20 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             </div>
             <ErrorBanner error={expensesError} />
             {expenses ? (
-              <ExpenseList expenses={expenses} members={group.members} correction={group.status === "OPEN" && me ? { groupId: group.id, caller: me.userId, isAdmin, onCorrected: markChanged } : undefined} />
+              <ExpenseList
+                expenses={expenses}
+                members={group.members}
+                correction={
+                  group.status === "OPEN" && me
+                    ? {
+                        groupId: group.id,
+                        caller: me.userId,
+                        isAdmin,
+                        onCorrected: markChanged,
+                      }
+                    : undefined
+                }
+              />
             ) : (
               !expensesError && (
                 <p className="p-6 text-sm text-muted">Loading…</p>
@@ -147,7 +160,12 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             )}
           </section>
           {/* Only once we know who is asking: the "Paid by" default is chosen when the form first appears. */}
-          {group.status !== "OPEN" ? <p className="text-sm text-muted">This group is closed. An admin must reopen it before expenses can change.</p> : me ? (
+          {group.status !== "OPEN" ? (
+            <p className="text-sm text-muted">
+              This group is closed. An admin must reopen it before expenses can
+              change.
+            </p>
+          ) : me ? (
             <ExpenseForm
               groupId={group.id}
               members={group.members}
@@ -190,6 +208,11 @@ export function GroupDetail({ groupId }: { groupId: string }) {
                   ? { groupId: group.id, onPromoted: markChanged }
                   : undefined
               }
+              leave={
+                me && group.status === "OPEN"
+                  ? { groupId: group.id, onLeft: markChanged }
+                  : undefined
+              }
             />
           </div>
           {isAdmin && group.status === "OPEN" && (
@@ -209,7 +232,14 @@ export function GroupDetail({ groupId }: { groupId: string }) {
           role="tabpanel"
           aria-labelledby="tab-Settle up"
         >
-          {group.status === "OPEN" ? <SettleUpTab groupId={group.id} /> : <p className="text-sm text-muted">This group is closed. Payment history is preserved in its archives.</p>}
+          {group.status === "OPEN" ? (
+            <SettleUpTab groupId={group.id} />
+          ) : (
+            <p className="text-sm text-muted">
+              This group is closed. Payment history is preserved in its
+              archives.
+            </p>
+          )}
         </section>
       )}
       {notice && <Toast message={notice} onDismiss={dismissNotice} />}

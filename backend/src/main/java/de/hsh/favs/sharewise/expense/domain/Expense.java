@@ -4,6 +4,7 @@ import de.hsh.favs.sharewise.expense.api.ExpenseId;
 import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
@@ -91,6 +92,12 @@ public class Expense {
 
 	@Column(name = "corrected_from")
 	private UUID correctedFrom;
+
+	@Column(name = "removal_reason")
+	private String removalReason;
+
+	@Column(name = "removed_at")
+	private Instant removedAt;
 
 	public UUID reversalId() {
 		return reversalId;
@@ -244,6 +251,38 @@ public class Expense {
 
 	private Currency currency() {
 		return Currency.getInstance(currency);
+	}
+
+	public record Removal(ExpenseRemoved event) {
+	}
+
+	/**
+	 * Retains the expense and status it REMOVED while publishing an authoritative ledger
+	 * reversal.
+	 */
+	public Removal remove(GroupMembershipView view, UserId caller, String reason, Instant now) {
+		String trimmed = reason == null ? "" : reason.trim();
+		if (trimmed.isEmpty()) {
+			throw new DomainException(ErrorCode.BAD_REQUEST, "Removal reason is required");
+		}
+		if (trimmed.length() > 500) {
+			throw new DomainException(ErrorCode.BAD_REQUEST, "Removal reason must be at most 500 characters");
+		}
+		if (!view.isOpen()) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "An admin must reopen this group first.");
+		}
+		if (status != ExpenseStatus.ACTIVE
+				|| !(caller.equals(recordedBy()) || caller.equals(paidBy()) || view.isAdmin(caller))) {
+			throw new DomainException(ErrorCode.EXPENSE_NOT_EDITABLE,
+					"Only the recorder, payer or an admin may remove an active expense.");
+		}
+		status = ExpenseStatus.REMOVED;
+		removalReason = trimmed;
+		removedAt = now;
+		UUID reference = UUID.randomUUID();
+		reversalId = reference;
+		return new Removal(new ExpenseRemoved(reference, expenseId(), groupId(), paidBy(), totalAmount(), shares(),
+				caller, trimmed, now));
 	}
 
 }

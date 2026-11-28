@@ -15,7 +15,8 @@ function serve(status: "OPEN" | "CLOSED" = "OPEN", reject = false) {
       if (reject) throw new ApiError(422, "BALANCES_NOT_ZERO");
       return { status: status === "OPEN" ? "CLOSED" : "OPEN", revision: 1, archiveCount: 1, history: [] };
     }
-    if (path.endsWith("/archives") || path.endsWith("/balances") || path.endsWith("/settlement-payments")) return [];
+    if (path.endsWith("/archive-summaries")) return [];
+    if (path.endsWith("/closure-readiness")) return { revision: 0, canClose: !reject, pendingPayments: 0, blockers: reject ? ["BALANCES_NOT_ZERO"] : [] };
     return { status, revision: 0, archiveCount: 0, history: [] };
   });
 }
@@ -24,6 +25,7 @@ it("warns before closing and sends the revision only after confirmation", async 
   serve(); const user = userEvent.setup();
   renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin />);
   await user.click(await screen.findByRole("button", { name: "Close group" }));
+  expect(await screen.findByText(/All recorded balances are settled/)).toBeInTheDocument();
   expect(screen.getByText(/Only an admin can reopen/)).toBeInTheDocument();
   expect(mock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   await user.click(screen.getByRole("button", { name: "Confirm closure" }));
@@ -50,6 +52,7 @@ it("keeps the confirmation open and explains outstanding balances", async () => 
   serve("OPEN", true); const user = userEvent.setup();
   renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin />);
   await user.click(await screen.findByRole("button", { name: "Close group" }));
+  expect(await screen.findByText(/Some members still owe/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Confirm closure" }));
   expect(await screen.findByText("Every balance must be zero before closing the group.")).toBeInTheDocument();
 });

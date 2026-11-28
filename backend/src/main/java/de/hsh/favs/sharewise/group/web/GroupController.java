@@ -106,6 +106,18 @@ class GroupController {
 		groups.declineInvitation(new InvitationId(invitationId), caller());
 	}
 
+	@PostMapping("/groups/{groupId}/leave")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void leaveGroup(@PathVariable UUID groupId) {
+		groups.leaveGroup(new GroupId(groupId), caller());
+	}
+
+	@PostMapping("/groups/{groupId}/members/{userId}/remove")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeMember(@PathVariable UUID groupId, @PathVariable UUID userId) {
+		groups.removeMember(new GroupId(groupId), caller(), new UserId(userId));
+	}
+
 	private UserId caller() {
 		return currentUser.get().userId();
 	}

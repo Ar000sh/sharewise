@@ -211,6 +211,24 @@ public class GroupService {
 			.toList();
 	}
 
+	/** The caller leaves the group after the balance and last-admin checks pass. */
+	@Transactional
+	public void leaveGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var left = group.leaveGroup(caller, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(left);
+	}
+
+	/** An admin removes an active member after the balance check passes. */
+	@Transactional
+	public void removeMember(GroupId groupId, UserId caller, UserId member) {
+		Group group = lockedGroup(groupId.value());
+		var removed = group.removeMember(caller, member, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(removed);
+	}
+
 	private Group lockedGroup(UUID groupId) {
 		return groups.findByIdForUpdate(groupId)
 			.orElseThrow(() -> new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found"));

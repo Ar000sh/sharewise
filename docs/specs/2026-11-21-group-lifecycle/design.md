@@ -24,7 +24,7 @@ This check is intentionally explicit rather than a timer or an eventually consis
 
 Group owns `GroupArchive` and `GroupLifecycleEntry` child entities. Each close stores a JSON snapshot in TEXT within the same transaction as the status change and lifecycle entry. Serialization at this persistence boundary uses JsonMapper in the application service; controllers do not supply snapshot data. Snapshot fields are not updatable. There is no archive editing/deletion API. Archive version is unique per group.
 
-Snapshots preserve member names, expenses and original replaced records, shares, payment/waiver history, zero balances, and closure metadata. Viewing is restricted to active members, matching current group read authorization. A PDF/export is not required for this feature.
+Snapshots preserve member names, expenses and original replaced records, shares, payment/waiver history, zero balances, and closure metadata. Viewing is restricted to active members, matching current group read authorization. The later archive-browser work adds PDF export and comparison navigation; see [the quality implementation](../2026-11-25-lifecycle-quality-review/implementation.md). Schema 1 readers accept old unversioned JSON without modifying stored archives.
 
 Close/reopen requests carry `expectedRevision`. Each accepted transition increments it. A duplicate or stale request gets LIFECYCLE_CONFLICT and cannot create an extra archive or act on a later reopen cycle.
 
