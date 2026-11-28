@@ -19,7 +19,7 @@ record RecordExpenseRequest(@NotBlank String title, @NotBlank String totalAmount
 		@NotNull UUID paidBy, @NotNull @Size(min = 1) List<@NotNull @Valid Participant> participants,
 		@NotNull SplitStrategy splitStrategy) {
 
-	record Participant(@NotNull UUID userId, String value) {
+	record Participant(@NotNull UUID participantId, String value) {
 
 	}
 

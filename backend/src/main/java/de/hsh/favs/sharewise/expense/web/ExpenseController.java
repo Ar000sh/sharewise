@@ -47,7 +47,7 @@ class ExpenseController {
 	ExpenseResponse recordExpense(@PathVariable UUID groupId, @Valid @RequestBody RecordExpenseRequest request) {
 		var participants = request.participants()
 			.stream()
-			.map(participant -> new SplitEntry(new UserId(participant.userId()),
+			.map(participant -> new SplitEntry(new UserId(participant.participantId()),
 					typedValue(request.splitStrategy(), participant.value())))
 			.toList();
 		var command = new RecordExpenseCommand(new GroupId(groupId), caller(), new ExpenseTitle(request.title()),
