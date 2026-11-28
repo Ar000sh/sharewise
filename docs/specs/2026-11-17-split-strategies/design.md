@@ -51,7 +51,7 @@ Concept practised: the **aggregate keeps the one invariant** (R4: the shares add
 ## 5. Decisions
 | # | Decision | Why |
 |---|---|---|
-| D1 | **Wire shape (A).** `participants: [{ userId: uuid, value?: string }]`, at least one (`minItems: 1`: an empty list is a 400 at the HTTP layer, built that way in the contract); `splitStrategy` unchanged. `value` is an amount (`"50.00"`) for EXACT, a percentage (`"33.33"`, point, at most two decimals) for PERCENTAGE and **absent** for EQUAL. | One place per person. |
+| D1 | **Wire shape (A).** `participants: [{ participantId: uuid, value?: string }]` *(changed 29.11.26 in the branch review, user: first built as `userId`; renamed so the request names the person like `ExpenseShare` and `SplitEntry`)*, at least one (`minItems: 1`: an empty list is a 400 at the HTTP layer, built that way in the contract); `splitStrategy` unchanged. `value` is an amount (`"50.00"`) for EXACT, a percentage (`"33.33"`, point, at most two decimals) for PERCENTAGE and **absent** for EQUAL. | One place per person. |
 | D2 | **Inside the backend.** The controller turns the request into `RecordExpenseCommand(..., List<SplitEntry> participants, splitStrategy)` with `SplitEntry(UserId participantId, BigDecimal value)` (value null for EQUAL). The controller parses each value (an amount with `Money.eur`, a percentage with a two-decimal parse) and answers **400 `BAD_REQUEST`** for a value that is not a number, has more than two decimals, is missing for EXACT/PERCENTAGE or present for EQUAL. (call) | Shape errors are request validation (`03` section 3); the same place already parses `totalAmount`. |
 | D3 | **Strategies** are domain functions next to `EqualSplit`, picked by a `switch` in the service: `ExactSplit.split(total, entries)` checks every amount is positive (`AMOUNT_NOT_POSITIVE`; a 0.00 recorder would undo R18) and maps to shares, **without a sum check**. `PercentageSplit.split(total, entries)` checks every percentage is positive (`AMOUNT_NOT_POSITIVE`) and that they sum to 100 (`PERCENTAGES_NOT_100`), then rounds per D4 in `BigDecimal`. `EqualSplit` unchanged. (call) | Same shape as `EqualSplit`; no new abstraction (`03` section 7). |
 | D4 | **Rounding (R4, new wording).** Each exact share is `total × percentage / 100` in `BigDecimal` (no overflow), rounded down to cents. The leftover cents (always fewer than the participants) go one each to the participants whose exact share lost the most to rounding; on a tie, to the first in the order given. Verified by script: 10.00 at 33.33 / 33.33 / 33.34 gives **3.33 / 3.33 / 3.34**; at 33.34 / 33.33 / 33.33 gives 3.34 / 3.33 / 3.33; 200.00 at 50 / 30 / 20 gives 100.00 / 60.00 / 40.00; 10.00 at 12.5 / 87.5 gives 1.25 / 8.75; 0.50 at 99 / 1 gives 0.50 / 0.00 (D10). For EQUAL every fraction is the same, so this is today's rule. | Matches what the recorder typed (user, 17.11.). |
@@ -68,15 +68,15 @@ Concept practised: the **aggregate keeps the one invariant** (R4: the shares add
 ```json
 { "title": "Farewell dinner", "totalAmount": "250.00", "date": "2027-06-05", "paidBy": "<alice>",
   "splitStrategy": "EXACT",
-  "participants": [ {"userId": "<alice>", "value": "50.00"}, {"userId": "<bob>", "value": "50.00"},
-                    {"userId": "<carol>", "value": "40.00"}, {"userId": "<david>", "value": "60.00"},
-                    {"userId": "<eve>", "value": "50.00"} ] }
+  "participants": [ {"participantId": "<alice>", "value": "50.00"}, {"participantId": "<bob>", "value": "50.00"},
+                    {"participantId": "<carol>", "value": "40.00"}, {"participantId": "<david>", "value": "60.00"},
+                    {"participantId": "<eve>", "value": "50.00"} ] }
 ```
 ```json
 { "splitStrategy": "PERCENTAGE", "totalAmount": "200.00",
-  "participants": [ {"userId": "<alice>", "value": "50"}, {"userId": "<bob>", "value": "30"}, {"userId": "<carol>", "value": "20"} ] }
+  "participants": [ {"participantId": "<alice>", "value": "50"}, {"participantId": "<bob>", "value": "30"}, {"participantId": "<carol>", "value": "20"} ] }
 ```
-EQUAL: `"participants": [ {"userId": "<alice>"}, {"userId": "<bob>"} ]`.
+EQUAL: `"participants": [ {"participantId": "<alice>"}, {"participantId": "<bob>"} ]`.
 
 ## 7. Tests (each rule once, at the lowest level)
 | Rule | Level |
