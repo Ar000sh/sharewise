@@ -22,52 +22,59 @@ tags:
   - name: expense
   - name: settlement
   - name: notification
+    description: Inbox entries and notification lifecycle operations.
 
 paths:
   /groups/{groupId}/closure-readiness:
     parameters:
-      - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     get:
       tags: [group]
       operationId: getClosureReadiness
       summary: Explain closure blockers; the close command always revalidates
       responses:
-        '200':
+        "200":
           description: Authorized active-member preview, including the current revision
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ClosureReadiness'
-              example: { revision: 0, canClose: true, pendingPayments: 0, blockers: [] }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403':
+                $ref: "#/components/schemas/ClosureReadiness"
+              example:
+                {
+                  revision: 0,
+                  canClose: true,
+                  pendingPayments: 0,
+                  blockers: [],
+                }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
           description: NOT_A_MEMBER
-        '404':
+        "404":
           description: GROUP_NOT_FOUND
   /groups/{groupId}/archive-summaries:
     parameters:
-      - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     get:
       tags: [group]
       operationId: listArchiveSummaries
       summary: Read archive metadata without transferring snapshots
       responses:
-        '200':
+        "200":
           description: Ascending archive versions, active members only
           content:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/ArchiveSummary' }
+                items: { $ref: "#/components/schemas/ArchiveSummary" }
               example: []
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403':
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
           description: NOT_A_MEMBER
-        '404':
+        "404":
           description: GROUP_NOT_FOUND
   /groups/{groupId}/archives/{version}:
     parameters:
-      - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
       - in: path
         name: version
         required: true
@@ -77,15 +84,15 @@ paths:
       operationId: getArchive
       summary: Read one immutable archive as an active member
       responses:
-        '200':
+        "200":
           description: Complete authorized snapshot; private response
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GroupArchive' }
+              schema: { $ref: "#/components/schemas/GroupArchive" }
               example:
                 version: 1
                 closedBy: 00000000-0000-4000-8000-000000000001
-                closedAt: '2026-11-25T12:00:00Z'
+                closedAt: "2026-11-25T12:00:00Z"
                 snapshot:
                   schemaVersion: 1
                   groupId: 00000000-0000-4000-8000-000000000002
@@ -93,19 +100,19 @@ paths:
                   currency: EUR
                   members: []
                   finances: { expenses: [], payments: [], balances: [] }
-        '400':
+        "400":
           description: BAD_REQUEST
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403':
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
           description: NOT_A_MEMBER
-        '404':
+        "404":
           description: GROUP_NOT_FOUND or ARCHIVE_NOT_FOUND
   /groups/{groupId}/close:
     parameters:
-    - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     post:
       tags:
-      - group
+        - group
       operationId: closeGroup
       summary: Close at zero and atomically create an archive version
       requestBody:
@@ -113,64 +120,64 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LifecycleRequest'
+              $ref: "#/components/schemas/LifecycleRequest"
             example:
               expectedRevision: 0
-              reason: ''
+              reason: ""
       responses:
-        '200':
+        "200":
           description: Updated lifecycle. A stale revision is rejected, including a duplicate request.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lifecycle'
+                $ref: "#/components/schemas/Lifecycle"
               example: &id001
                 status: OPEN
                 revision: 0
                 archiveCount: 0
                 history: []
-        '400': &id002
-          description: 'BAD_REQUEST: malformed input or missing reopening reason'
+        "400": &id002
+          description: "BAD_REQUEST: malformed input or missing reopening reason"
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
-        '401': &id003
+                $ref: "#/components/schemas/Problem"
+        "401": &id003
           description: UNAUTHENTICATED
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
-        '403': &id004
+                $ref: "#/components/schemas/Problem"
+        "403": &id004
           description: NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
-        '404': &id005
+                $ref: "#/components/schemas/Problem"
+        "404": &id005
           description: GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
-        '409': &id006
+                $ref: "#/components/schemas/Problem"
+        "409": &id006
           description: LIFECYCLE_CONFLICT, EXPENSE_NOT_EDITABLE, PAYMENTS_PENDING or FINANCIAL_PROCESSING_PENDING
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
-        '422': &id007
+                $ref: "#/components/schemas/Problem"
+        "422": &id007
           description: BALANCES_NOT_ZERO or GROUP_NOT_OPEN
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: "#/components/schemas/Problem"
   /groups/{groupId}/reopen:
     parameters:
-    - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     post:
       tags:
-      - group
+        - group
       operationId: reopenGroup
       summary: Reopen for corrections; preserve every existing archive
       requestBody:
@@ -178,76 +185,76 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LifecycleRequest'
+              $ref: "#/components/schemas/LifecycleRequest"
             example:
               expectedRevision: 1
               reason: Correct receipt amount
       responses:
-        '200':
+        "200":
           description: Updated lifecycle. A stale revision is rejected, including a duplicate request.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lifecycle'
+                $ref: "#/components/schemas/Lifecycle"
               example: *id001
-        '400': *id002
-        '401': *id003
-        '403': *id004
-        '404': *id005
-        '409': *id006
-        '422': *id007
+        "400": *id002
+        "401": *id003
+        "403": *id004
+        "404": *id005
+        "409": *id006
+        "422": *id007
   /groups/{groupId}/lifecycle:
     parameters:
-    - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     get:
       tags:
-      - group
+        - group
       operationId: getLifecycle
       summary: Read lifecycle as an active member
       responses:
-        '200':
+        "200":
           description: Persisted history
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lifecycle'
+                $ref: "#/components/schemas/Lifecycle"
               example: *id001
-        '401': *id003
-        '403': *id004
-        '404': *id005
+        "401": *id003
+        "403": *id004
+        "404": *id005
   /groups/{groupId}/archives:
     parameters:
-    - $ref: '#/components/parameters/GroupId'
+      - $ref: "#/components/parameters/GroupId"
     get:
       tags:
-      - group
+        - group
       operationId: listArchives
       summary: Read archives as an active member
       responses:
-        '200':
+        "200":
           description: Persisted history
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/GroupArchive'
+                  $ref: "#/components/schemas/GroupArchive"
               example: []
-        '401': *id003
-        '403': *id004
-        '404': *id005
+        "401": *id003
+        "403": *id004
+        "404": *id005
   /groups/{groupId}/expenses/{expenseId}/correct:
     parameters:
-    - $ref: '#/components/parameters/GroupId'
-    - in: path
-      name: expenseId
-      required: true
-      schema:
-        type: string
-        format: uuid
+      - $ref: "#/components/parameters/GroupId"
+      - in: path
+        name: expenseId
+        required: true
+        schema:
+          type: string
+          format: uuid
     post:
       tags:
-      - expense
+        - expense
       operationId: correctExpense
       summary: Replace an equal-split expense title and amount, retaining payer, participants and history
       requestBody:
@@ -255,23 +262,62 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CorrectExpenseRequest'
+              $ref: "#/components/schemas/CorrectExpenseRequest"
             example:
               title: Corrected hotel receipt
-              totalAmount: '80.00'
+              totalAmount: "80.00"
       responses:
-        '200':
+        "200":
           description: Replacement expense; the original is retained as CORRECTED
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Expense'
-        '400': *id002
-        '401': *id003
-        '403': *id004
-        '404': *id005
-        '409': *id006
-        '422': *id007
+                $ref: "#/components/schemas/Expense"
+        "400": *id002
+        "401": *id003
+        "403": *id004
+        "404": *id005
+        "409": *id006
+        "422": *id007
+  /groups/{groupId}/expenses/{expenseId}/remove:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - in: path
+        name: expenseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - expense
+      operationId: removeExpense
+      summary: Soft-remove an active expense and reverse its ledger effect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveExpenseRequest"
+            example:
+              reason: Duplicate receipt
+      responses:
+        "200":
+          description: The retained expense with REMOVED status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Expense"
+        "400": *id002
+        "401": *id003
+        "403": *id004
+        "404": *id005
+        "409":
+          description: The expense is already changed or the group is not open
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /me:
     get:
       tags: [account]
@@ -283,7 +329,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, username: alice }
+              example:
+                {
+                  userId: "aaaaaaaa-0000-0000-0000-000000000001",
+                  displayName: Alice,
+                  username: alice,
+                }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
   /groups:
@@ -300,7 +351,12 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Group" }
               example:
-                - { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 4 }
+                - {
+                    id: "bbbbbbbb-0000-0000-0000-000000000001",
+                    name: "Mallorca 2027",
+                    status: OPEN,
+                    memberCount: 4,
+                  }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
       tags: [group]
@@ -318,7 +374,13 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 1 }
+              example:
+                {
+                  id: "bbbbbbbb-0000-0000-0000-000000000001",
+                  name: "Mallorca 2027",
+                  status: OPEN,
+                  memberCount: 1,
+                }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
@@ -341,8 +403,16 @@ paths:
                 status: OPEN
                 memberCount: 2
                 members:
-                  - { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, role: ADMIN }
-                  - { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, role: MEMBER }
+                  - {
+                      userId: "aaaaaaaa-0000-0000-0000-000000000001",
+                      displayName: Alice,
+                      role: ADMIN,
+                    }
+                  - {
+                      userId: "aaaaaaaa-0000-0000-0000-000000000002",
+                      displayName: Bob,
+                      role: MEMBER,
+                    }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAMember" }
@@ -377,7 +447,12 @@ paths:
               schema: { $ref: "#/components/schemas/Invitation" }
               example:
                 invitationId: "dddddddd-0000-0000-0000-000000000001"
-                invitee: { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, username: bob }
+                invitee:
+                  {
+                    userId: "aaaaaaaa-0000-0000-0000-000000000002",
+                    displayName: Bob,
+                    username: bob,
+                  }
                 expiresAt: "2027-06-08T10:00:00Z"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -388,9 +463,23 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 notAMember:
-                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Forbidden,
+                      status: 403,
+                      code: NOT_A_MEMBER,
+                      detail: "You are not a member of this group",
+                    }
                 notAnAdmin:
-                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Forbidden,
+                      status: 403,
+                      code: NOT_AN_ADMIN,
+                      detail: "Only an admin can do this",
+                    }
         "404":
           description: Unknown group, or no account for the username or email
           content:
@@ -398,9 +487,23 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 groupNotFound:
-                  value: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Not Found,
+                      status: 404,
+                      code: GROUP_NOT_FOUND,
+                      detail: "Group not found",
+                    }
                 accountNotFound:
-                  value: { type: "about:blank", title: Not Found, status: 404, code: ACCOUNT_NOT_FOUND, detail: "No account found" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Not Found,
+                      status: 404,
+                      code: ACCOUNT_NOT_FOUND,
+                      detail: "No account found",
+                    }
         "409":
           description: The person is already a member, or already has an open invitation to this group
           content:
@@ -408,9 +511,23 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 alreadyMember:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: ALREADY_MEMBER, detail: "This person is already a member of this group" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Conflict,
+                      status: 409,
+                      code: ALREADY_MEMBER,
+                      detail: "This person is already a member of this group",
+                    }
                 alreadyInvited:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: ALREADY_INVITED, detail: "This person already has an open invitation" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Conflict,
+                      status: 409,
+                      code: ALREADY_INVITED,
+                      detail: "This person already has an open invitation",
+                    }
 
   /groups/{groupId}/members/{userId}/promote:
     parameters:
@@ -433,7 +550,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Member" }
-              example: { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, role: ADMIN }
+              example:
+                {
+                  userId: "aaaaaaaa-0000-0000-0000-000000000002",
+                  displayName: Bob,
+                  role: ADMIN,
+                }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
           description: The caller is not a member of the group, or is a member but not an admin
@@ -442,9 +564,23 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 notAMember:
-                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Forbidden,
+                      status: 403,
+                      code: NOT_A_MEMBER,
+                      detail: "You are not a member of this group",
+                    }
                 notAnAdmin:
-                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Forbidden,
+                      status: 403,
+                      code: NOT_AN_ADMIN,
+                      detail: "Only an admin can do this",
+                    }
         "404":
           description: Unknown group, or the person is not an active member of it
           content:
@@ -452,15 +588,84 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 groupNotFound:
-                  value: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Not Found,
+                      status: 404,
+                      code: GROUP_NOT_FOUND,
+                      detail: "Group not found",
+                    }
                 memberNotFound:
-                  value: { type: "about:blank", title: Not Found, status: 404, code: MEMBER_NOT_FOUND, detail: "This person is not a member of this group" }
+                  value:
+                    {
+                      type: "about:blank",
+                      title: Not Found,
+                      status: 404,
+                      code: MEMBER_NOT_FOUND,
+                      detail: "This person is not a member of this group",
+                    }
         "409":
           description: The member already is an admin
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              example: { type: "about:blank", title: Conflict, status: 409, code: ALREADY_ADMIN, detail: "This member is already an admin" }
+              example:
+                {
+                  type: "about:blank",
+                  title: Conflict,
+                  status: 409,
+                  code: ALREADY_ADMIN,
+                  detail: "This member is already an admin",
+                }
+
+  /groups/{groupId}/leave:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: leaveGroup
+      summary: Leave the group at a zero balance, including the last-admin guard
+      responses:
+        "204": { description: Membership changed to FORMER_MEMBER }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Caller is not authorized
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Group or member not found
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /groups/{groupId}/members/{userId}/remove:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - { $ref: "#/components/parameters/UserId" }
+    post:
+      tags: [group]
+      operationId: removeMember
+      summary: An admin removes an active member at a zero balance
+      responses:
+        "204": { description: Membership changed to FORMER_MEMBER }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Caller is not authorized
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Group or member not found
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Nonzero balance or the group is closed
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /invitations:
     get:
@@ -477,8 +682,17 @@ paths:
                 items: { $ref: "#/components/schemas/PendingInvitation" }
               example:
                 - invitationId: "dddddddd-0000-0000-0000-000000000001"
-                  group: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027" }
-                  invitedBy: { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, username: alice }
+                  group:
+                    {
+                      id: "bbbbbbbb-0000-0000-0000-000000000001",
+                      name: "Mallorca 2027",
+                    }
+                  invitedBy:
+                    {
+                      userId: "aaaaaaaa-0000-0000-0000-000000000001",
+                      displayName: Alice,
+                      username: alice,
+                    }
                   role: MEMBER
                   expiresAt: "2027-06-08T10:00:00Z"
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -503,7 +717,13 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 2 }
+              example:
+                {
+                  id: "bbbbbbbb-0000-0000-0000-000000000001",
+                  name: "Mallorca 2027",
+                  status: OPEN,
+                  memberCount: 2,
+                }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/InvitationNotFound" }
         "409": { $ref: "#/components/responses/AlreadyMember" }
@@ -558,8 +778,17 @@ paths:
                     type: MEMBER_JOINED
                     occurredAt: "2027-06-02T09:30:00Z"
                     readAt: null
-                    actor: { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, username: bob }
-                    group: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027" }
+                    actor:
+                      {
+                        userId: "aaaaaaaa-0000-0000-0000-000000000002",
+                        displayName: Bob,
+                        username: bob,
+                      }
+                    group:
+                      {
+                        id: "bbbbbbbb-0000-0000-0000-000000000001",
+                        name: "Mallorca 2027",
+                      }
                     reference: "aaaaaaaa-0000-0000-0000-000000000002"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -613,10 +842,22 @@ paths:
                   splitStrategy: EQUAL
                   status: ACTIVE
                   shares:
-                    - { participantId: "aaaaaaaa-0000-0000-0000-000000000001", owedShare: "45.00" }
-                    - { participantId: "aaaaaaaa-0000-0000-0000-000000000002", owedShare: "45.00" }
-                    - { participantId: "aaaaaaaa-0000-0000-0000-000000000003", owedShare: "45.00" }
-                    - { participantId: "aaaaaaaa-0000-0000-0000-000000000004", owedShare: "45.00" }
+                    - {
+                        participantId: "aaaaaaaa-0000-0000-0000-000000000001",
+                        owedShare: "45.00",
+                      }
+                    - {
+                        participantId: "aaaaaaaa-0000-0000-0000-000000000002",
+                        owedShare: "45.00",
+                      }
+                    - {
+                        participantId: "aaaaaaaa-0000-0000-0000-000000000003",
+                        owedShare: "45.00",
+                      }
+                    - {
+                        participantId: "aaaaaaaa-0000-0000-0000-000000000004",
+                        owedShare: "45.00",
+                      }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAMember" }
@@ -657,10 +898,22 @@ paths:
                 splitStrategy: EQUAL
                 status: ACTIVE
                 shares:
-                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000001", owedShare: "225.00" }
-                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000002", owedShare: "225.00" }
-                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000003", owedShare: "225.00" }
-                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000004", owedShare: "225.00" }
+                  - {
+                      participantId: "aaaaaaaa-0000-0000-0000-000000000001",
+                      owedShare: "225.00",
+                    }
+                  - {
+                      participantId: "aaaaaaaa-0000-0000-0000-000000000002",
+                      owedShare: "225.00",
+                    }
+                  - {
+                      participantId: "aaaaaaaa-0000-0000-0000-000000000003",
+                      owedShare: "225.00",
+                    }
+                  - {
+                      participantId: "aaaaaaaa-0000-0000-0000-000000000004",
+                      owedShare: "225.00",
+                    }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAMember" }
@@ -672,7 +925,14 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: RECORDER_NOT_PARTICIPANT, detail: "The recorder must be one of the participants" }
+              example:
+                {
+                  type: "about:blank",
+                  title: Unprocessable Entity,
+                  status: 422,
+                  code: RECORDER_NOT_PARTICIPANT,
+                  detail: "The recorder must be one of the participants",
+                }
 
   /groups/{groupId}/balances:
     parameters:
@@ -691,10 +951,26 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Balance" }
               example:
-                - { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, netBalance: "630.00" }
-                - { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, netBalance: "-90.00" }
-                - { userId: "aaaaaaaa-0000-0000-0000-000000000003", displayName: Carol, netBalance: "-270.00" }
-                - { userId: "aaaaaaaa-0000-0000-0000-000000000004", displayName: David, netBalance: "-270.00" }
+                - {
+                    userId: "aaaaaaaa-0000-0000-0000-000000000001",
+                    displayName: Alice,
+                    netBalance: "630.00",
+                  }
+                - {
+                    userId: "aaaaaaaa-0000-0000-0000-000000000002",
+                    displayName: Bob,
+                    netBalance: "-90.00",
+                  }
+                - {
+                    userId: "aaaaaaaa-0000-0000-0000-000000000003",
+                    displayName: Carol,
+                    netBalance: "-270.00",
+                  }
+                - {
+                    userId: "aaaaaaaa-0000-0000-0000-000000000004",
+                    displayName: David,
+                    netBalance: "-270.00",
+                  }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAMember" }
@@ -795,8 +1071,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/RecordSettlementPaymentRequest" }
-            example: { toCreditor: "aaaaaaaa-0000-0000-0000-000000000001", amount: "270.00", note: "Bank transfer" }
+            schema:
+              { $ref: "#/components/schemas/RecordSettlementPaymentRequest" }
+            example:
+              {
+                toCreditor: "aaaaaaaa-0000-0000-0000-000000000001",
+                amount: "270.00",
+                note: "Bank transfer",
+              }
       responses:
         "201":
           description: Recorded, status PENDING
@@ -863,7 +1145,8 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/RejectSettlementPaymentRequest" }
+            schema:
+              { $ref: "#/components/schemas/RejectSettlementPaymentRequest" }
             example: { note: "Money has not arrived" }
       responses:
         "200":
@@ -904,7 +1187,12 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/WaiveDebtRequest" }
-            example: { fromDebtor: "aaaaaaaa-0000-0000-0000-000000000002", amount: "90.00", note: "Bob gets it as a gift" }
+            example:
+              {
+                fromDebtor: "aaaaaaaa-0000-0000-0000-000000000002",
+                amount: "90.00",
+                note: "Bob gets it as a gift",
+              }
       responses:
         "201":
           description: Waived, status WAIVED
@@ -996,25 +1284,53 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Bad Request, status: 400, code: BAD_REQUEST, detail: "name must not be blank" }
+          example:
+            {
+              type: "about:blank",
+              title: Bad Request,
+              status: 400,
+              code: BAD_REQUEST,
+              detail: "name must not be blank",
+            }
     Unauthenticated:
       description: No, invalid or expired access token
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Unauthorized, status: 401, code: UNAUTHENTICATED, detail: "Missing or invalid token" }
+          example:
+            {
+              type: "about:blank",
+              title: Unauthorized,
+              status: 401,
+              code: UNAUTHENTICATED,
+              detail: "Missing or invalid token",
+            }
     NotAMember:
       description: The caller is not a member of the group
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+          example:
+            {
+              type: "about:blank",
+              title: Forbidden,
+              status: 403,
+              code: NOT_A_MEMBER,
+              detail: "You are not a member of this group",
+            }
     GroupNotFound:
       description: Unknown group
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+          example:
+            {
+              type: "about:blank",
+              title: Not Found,
+              status: 404,
+              code: GROUP_NOT_FOUND,
+              detail: "Group not found",
+            }
     InvitationNotFound:
       description: >
         Unknown invitation, already answered, or meant for somebody else (the three look the same, so ids
@@ -1022,34 +1338,53 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Not Found, status: 404, code: INVITATION_NOT_FOUND, detail: "Invitation not found" }
+          example:
+            {
+              type: "about:blank",
+              title: Not Found,
+              status: 404,
+              code: INVITATION_NOT_FOUND,
+              detail: "Invitation not found",
+            }
     NotificationNotFound:
       description: Unknown entry, or an entry of another person
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Not Found, status: 404, code: NOTIFICATION_NOT_FOUND, detail: "Notification not found" }
+          example:
+            {
+              type: "about:blank",
+              title: Not Found,
+              status: 404,
+              code: NOTIFICATION_NOT_FOUND,
+              detail: "Notification not found",
+            }
     AlreadyMember:
       description: The caller is already a member
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Conflict, status: 409, code: ALREADY_MEMBER, detail: "You are already a member of this group" }
+          example:
+            {
+              type: "about:blank",
+              title: Conflict,
+              status: 409,
+              code: ALREADY_MEMBER,
+              detail: "You are already a member of this group",
+            }
     InvitationExpired:
       description: The invitation is older than 7 days
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Gone, status: 410, code: INVITATION_EXPIRED, detail: "This invitation has expired" }
-    DomainRule:
-      description: >
-        A domain rule was violated. code is one of AMOUNT_NOT_POSITIVE, PAYER_NOT_IN_GROUP,
-        PARTICIPANT_NOT_IN_GROUP, NO_PARTICIPANTS, RECORDER_NOT_PARTICIPANT, GROUP_NOT_OPEN, SPLIT_NOT_SUPPORTED.
-        GROUP_NOT_OPEN means the group is archived (also for settlement calls).
-      content:
-        application/problem+json:
-          schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: PAYER_NOT_IN_GROUP, detail: "The payer is not a member of this group" }
+          example:
+            {
+              type: "about:blank",
+              title: Gone,
+              status: 410,
+              code: INVITATION_EXPIRED,
+              detail: "This invitation has expired",
+            }
     PaymentExceedsOpenDebt:
       description: >
         The amount is larger than the open debt (what the debtor still owes or the creditor is still owed,
@@ -1058,25 +1393,53 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: PAYMENT_EXCEEDS_OPEN_DEBT, detail: "The amount is larger than the open debt" }
+          example:
+            {
+              type: "about:blank",
+              title: Unprocessable Entity,
+              status: 422,
+              code: PAYMENT_EXCEEDS_OPEN_DEBT,
+              detail: "The amount is larger than the open debt",
+            }
     SettlementPaymentNotFound:
       description: Unknown settlement payment
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Not Found, status: 404, code: SETTLEMENT_PAYMENT_NOT_FOUND, detail: "Settlement payment not found" }
+          example:
+            {
+              type: "about:blank",
+              title: Not Found,
+              status: 404,
+              code: SETTLEMENT_PAYMENT_NOT_FOUND,
+              detail: "Settlement payment not found",
+            }
     PaymentNotPending:
       description: The payment is no longer PENDING (already confirmed, rejected or waived)
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Conflict, status: 409, code: PAYMENT_NOT_PENDING, detail: "The payment is not pending" }
+          example:
+            {
+              type: "about:blank",
+              title: Conflict,
+              status: 409,
+              code: PAYMENT_NOT_PENDING,
+              detail: "The payment is not pending",
+            }
     NotTheCreditor:
       description: Only the creditor of the payment may do this
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example: { type: "about:blank", title: Forbidden, status: 403, code: NOT_THE_CREDITOR, detail: "Only the creditor can resolve this payment" }
+          example:
+            {
+              type: "about:blank",
+              title: Forbidden,
+              status: 403,
+              code: NOT_THE_CREDITOR,
+              detail: "Only the creditor can resolve this payment",
+            }
 
   schemas:
     ClosureReadiness:
@@ -1090,7 +1453,14 @@ components:
           type: array
           items:
             type: string
-            enum: [NOT_AN_ADMIN, GROUP_NOT_OPEN, BALANCES_NOT_ZERO, PAYMENTS_PENDING, FINANCIAL_PROCESSING_PENDING]
+            enum:
+              [
+                NOT_AN_ADMIN,
+                GROUP_NOT_OPEN,
+                BALANCES_NOT_ZERO,
+                PAYMENTS_PENDING,
+                FINANCIAL_PROCESSING_PENDING,
+              ]
     ArchiveSummary:
       type: object
       required: [version, closedBy, closedAt]
@@ -1101,7 +1471,7 @@ components:
     LifecycleRequest:
       type: object
       required:
-      - expectedRevision
+        - expectedRevision
       properties:
         expectedRevision: &id001
           type: integer
@@ -1113,30 +1483,30 @@ components:
     Lifecycle:
       type: object
       required:
-      - status
-      - revision
-      - archiveCount
-      - history
+        - status
+        - revision
+        - archiveCount
+        - history
       properties:
         status:
           type: string
           enum:
-          - OPEN
-          - CLOSED
+            - OPEN
+            - CLOSED
         revision: *id001
         archiveCount: *id001
         history:
           type: array
           items:
-            $ref: '#/components/schemas/LifecycleEntry'
+            $ref: "#/components/schemas/LifecycleEntry"
     LifecycleEntry:
       type: object
       required:
-      - id
-      - action
-      - actor
-      - reason
-      - occurredAt
+        - id
+        - action
+        - actor
+        - reason
+        - occurredAt
       properties:
         id: &id002
           type: string
@@ -1144,8 +1514,8 @@ components:
         action:
           type: string
           enum:
-          - CLOSED
-          - REOPENED
+            - CLOSED
+            - REOPENED
         actor: *id002
         reason: &id004
           type: string
@@ -1155,10 +1525,10 @@ components:
     GroupArchive:
       type: object
       required:
-      - version
-      - closedBy
-      - closedAt
-      - snapshot
+        - version
+        - closedBy
+        - closedAt
+        - snapshot
       properties:
         version:
           type: integer
@@ -1166,15 +1536,15 @@ components:
         closedBy: *id002
         closedAt: *id003
         snapshot:
-          $ref: '#/components/schemas/ArchiveSnapshot'
+          $ref: "#/components/schemas/ArchiveSnapshot"
     ArchiveSnapshot:
       type: object
       required:
-      - groupId
-      - name
-      - currency
-      - members
-      - finances
+        - groupId
+        - name
+        - currency
+        - members
+        - finances
       properties:
         schemaVersion:
           type: integer
@@ -1187,15 +1557,15 @@ components:
         members:
           type: array
           items:
-            $ref: '#/components/schemas/ArchiveMember'
+            $ref: "#/components/schemas/ArchiveMember"
         finances:
-          $ref: '#/components/schemas/ArchiveFinances'
+          $ref: "#/components/schemas/ArchiveFinances"
     ArchiveMember:
       type: object
       required:
-      - userId
-      - displayName
-      - role
+        - userId
+        - displayName
+        - role
       properties:
         userId: *id002
         displayName: *id004
@@ -1203,41 +1573,41 @@ components:
     ArchiveFinances:
       type: object
       required:
-      - expenses
-      - payments
-      - balances
+        - expenses
+        - payments
+        - balances
       properties:
         expenses:
           type: array
           items:
-            $ref: '#/components/schemas/ArchiveExpense'
+            $ref: "#/components/schemas/ArchiveExpense"
         payments:
           type: array
           items:
-            $ref: '#/components/schemas/ArchivePayment'
+            $ref: "#/components/schemas/ArchivePayment"
         balances:
           type: array
           items:
-            $ref: '#/components/schemas/ArchiveBalance'
+            $ref: "#/components/schemas/ArchiveBalance"
     ArchiveExpense:
       type: object
       required:
-      - id
-      - title
-      - totalAmount
-      - date
-      - paidBy
-      - recordedBy
-      - status
-      - shares
-      - createdAt
-      - reversalId
-      - correctedFrom
+        - id
+        - title
+        - totalAmount
+        - date
+        - paidBy
+        - recordedBy
+        - status
+        - shares
+        - createdAt
+        - reversalId
+        - correctedFrom
       properties:
         id: *id002
         title: *id004
         totalAmount:
-          $ref: '#/components/schemas/MoneyAmount'
+          $ref: "#/components/schemas/MoneyAmount"
         date:
           type: string
           format: date
@@ -1247,80 +1617,80 @@ components:
         shares:
           type: array
           items:
-            $ref: '#/components/schemas/ArchiveShare'
+            $ref: "#/components/schemas/ArchiveShare"
         createdAt: *id003
         reversalId:
           type:
-          - string
-          - 'null'
+            - string
+            - "null"
           format: uuid
         correctedFrom:
           type:
-          - string
-          - 'null'
+            - string
+            - "null"
           format: uuid
     ArchiveShare:
       type: object
       required:
-      - participantId
-      - owedShare
+        - participantId
+        - owedShare
       properties:
         participantId: *id002
         owedShare:
-          $ref: '#/components/schemas/MoneyAmount'
+          $ref: "#/components/schemas/MoneyAmount"
     ArchivePayment:
       type: object
       required:
-      - id
-      - fromDebtor
-      - toCreditor
-      - amount
-      - status
-      - note
-      - createdAt
-      - resolvedAt
+        - id
+        - fromDebtor
+        - toCreditor
+        - amount
+        - status
+        - note
+        - createdAt
+        - resolvedAt
       properties:
         id: *id002
         fromDebtor: *id002
         toCreditor: *id002
         amount:
-          $ref: '#/components/schemas/MoneyAmount'
+          $ref: "#/components/schemas/MoneyAmount"
         status: *id004
         note:
           type:
-          - string
-          - 'null'
+            - string
+            - "null"
         createdAt: *id003
         resolvedAt:
           type:
-          - string
-          - 'null'
+            - string
+            - "null"
           format: date-time
     ArchiveBalance:
       type: object
       required:
-      - userId
-      - netBalance
+        - userId
+        - netBalance
       properties:
         userId: *id002
         netBalance:
-          $ref: '#/components/schemas/MoneyAmount'
+          $ref: "#/components/schemas/MoneyAmount"
     CorrectExpenseRequest:
       type: object
       required:
-      - title
-      - totalAmount
+        - title
+        - totalAmount
       properties:
         title:
           type: string
           minLength: 1
           maxLength: 200
         totalAmount:
-          $ref: '#/components/schemas/MoneyAmount'
+          $ref: "#/components/schemas/MoneyAmount"
     MoneyAmount:
       type: string
       pattern: ^-?\d+\.\d{2}$
-      example: '0.00'
+      example: "0.00"
     Problem:
       type: object
       required: [status, code]
@@ -1370,7 +1740,11 @@ components:
       properties:
         userId: { type: string, format: uuid }
         displayName: { type: string }
-        username: { type: string, description: "Lower case, 3 to 30 characters of a-z 0-9 . _ -, chosen at sign-up." }
+        username:
+          {
+            type: string,
+            description: "Lower case, 3 to 30 characters of a-z 0-9 . _ -, chosen at sign-up.",
+          }
 
     UserSummary:
       type: object
@@ -1452,12 +1826,30 @@ components:
         invitationId: { type: string, format: uuid }
         group: { $ref: "#/components/schemas/GroupRef" }
         invitedBy: { $ref: "#/components/schemas/UserSummary" }
-        role: { type: string, enum: [ADMIN, MEMBER], description: What the invitee becomes on accepting. }
+        role:
+          {
+            type: string,
+            enum: [ADMIN, MEMBER],
+            description: What the invitee becomes on accepting.,
+          }
         expiresAt: { type: string, format: date-time }
 
     NotificationType:
       type: string
-      enum: [EXPENSE_CORRECTED, GROUP_CLOSED, GROUP_REOPENED, MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED]
+      enum:
+        [
+          EXPENSE_CORRECTED,
+          EXPENSE_REMOVED,
+          GROUP_CLOSED,
+          GROUP_REOPENED,
+          MEMBER_JOINED,
+          INVITATION_DECLINED,
+          MEMBER_PROMOTED,
+          PAYMENT_CONFIRMED,
+          PAYMENT_REJECTED,
+          DEBT_WAIVED,
+          EXPENSE_RECORDED,
+        ]
       description: >
         PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the
         debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the
@@ -1516,7 +1908,8 @@ components:
 
     RecordExpenseRequest:
       type: object
-      required: [title, totalAmount, date, paidBy, participantIds, splitStrategy]
+      required:
+        [title, totalAmount, date, paidBy, participantIds, splitStrategy]
       properties:
         title: { type: string, minLength: 1, maxLength: 200 }
         totalAmount:
@@ -1539,7 +1932,18 @@ components:
 
     Expense:
       type: object
-      required: [id, title, totalAmount, date, paidBy, recordedBy, splitStrategy, status, shares]
+      required:
+        [
+          id,
+          title,
+          totalAmount,
+          date,
+          paidBy,
+          recordedBy,
+          splitStrategy,
+          status,
+          shares,
+        ]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
@@ -1565,7 +1969,16 @@ components:
 
     SettlementPlanEdge:
       type: object
-      required: [fromDebtor, fromDebtorName, toCreditor, toCreditorName, amount, pendingAmount, payableAmount]
+      required:
+        [
+          fromDebtor,
+          fromDebtorName,
+          toCreditor,
+          toCreditorName,
+          amount,
+          pendingAmount,
+          payableAmount,
+        ]
       properties:
         fromDebtor: { type: string, format: uuid }
         fromDebtorName: { type: string }
@@ -1587,7 +2000,20 @@ components:
 
     SettlementPayment:
       type: object
-      required: [id, groupId, fromDebtor, fromDebtorName, toCreditor, toCreditorName, amount, status, note, createdAt, resolvedAt]
+      required:
+        [
+          id,
+          groupId,
+          fromDebtor,
+          fromDebtorName,
+          toCreditor,
+          toCreditorName,
+          amount,
+          status,
+          note,
+          createdAt,
+          resolvedAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         groupId: { type: string, format: uuid }
@@ -1635,3 +2061,13 @@ components:
           minLength: 1
           maxLength: 500
           description: Optional reason for the waiver. Leave the field out when there is none.
+
+    RemoveExpenseRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
