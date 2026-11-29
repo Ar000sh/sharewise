@@ -65,7 +65,9 @@ async function addExactExpense(page: Page, title: string, euros: string, amounts
   await page.getByLabel("Amount (EUR)").fill(euros);
   await page.getByLabel("What was it for?").fill(title);
   await page.getByRole("button", { name: "Select everyone" }).click();
-  await page.getByLabel("Exact amounts").check();
+  // The radio sits invisibly under its pill, so click the pill the way a person does and check the radio took it.
+  await page.getByText("Exact amounts", { exact: true }).click();
+  await expect(page.getByLabel("Exact amounts")).toBeChecked();
   for (const [name, value] of Object.entries(amounts)) {
     await page.getByLabel(`Amount for ${name}`, { exact: true }).fill(value);
   }
