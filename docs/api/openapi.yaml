@@ -223,6 +223,192 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               example: { type: "about:blank", title: Conflict, status: 409, code: ALREADY_ADMIN, detail: "This member is already an admin" }
 
+  /groups/{groupId}/members/{userId}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - { $ref: "#/components/parameters/UserId" }
+    delete:
+      tags: [group]
+      operationId: removeMember
+      summary: >
+        Remove an active member from the group (R11, R12). Admin-only. Requires the member's balance
+        to be zero (BALANCES_NOT_ZERO) and cannot remove the last admin while other members remain
+        (LAST_ADMIN). Refused if the group is ARCHIVED (GROUP_ARCHIVED).
+      responses:
+        "204": { description: Member removed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: The caller is not a member or not an admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAnAdmin:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+        "404":
+          description: Unknown group or member
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+                memberNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: MEMBER_NOT_FOUND, detail: "This person is not a member of this group" }
+        "422":
+          description: Archived group, non-zero balance, or last admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_ARCHIVED, detail: "This group is archived" }
+                balancesNotZero:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: BALANCES_NOT_ZERO, detail: "This member still has an open balance" }
+                lastAdmin:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: LAST_ADMIN, detail: "Promote another admin first" }
+
+  /groups/{groupId}/leave:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: leaveGroup
+      summary: >
+        Leave the group (R11, R12). Requires the caller's balance to be zero (BALANCES_NOT_ZERO) and
+        cannot leave as the last admin while other members remain (LAST_ADMIN). Refused if ARCHIVED.
+      responses:
+        "204": { description: Left the group }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAMember" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "422":
+          description: Archived group, non-zero balance, or last admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_ARCHIVED, detail: "This group is archived" }
+                balancesNotZero:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: BALANCES_NOT_ZERO, detail: "You must settle your balance first" }
+                lastAdmin:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: LAST_ADMIN, detail: "Promote another admin first" }
+
+  /groups/{groupId}/close:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: closeGroupForSettlement
+      summary: Close an OPEN group for settlement (L1-L4). Admin-only; freezes expenses.
+      responses:
+        "200":
+          description: Closed for settlement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: CLOSED_FOR_SETTLEMENT, memberCount: 4 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member or not an admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAnAdmin:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "422":
+          description: The group is not OPEN
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_NOT_OPEN, detail: "The group is not open" }
+
+  /groups/{groupId}/reopen:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: reopenGroup
+      summary: Reopen a CLOSED_FOR_SETTLEMENT group (L1, L6). Admin-only; ARCHIVED cannot be reopened.
+      responses:
+        "200":
+          description: Reopened
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 4 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member or not an admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAnAdmin:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "422":
+          description: Group is archived or not closed for settlement
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_ARCHIVED, detail: "This group is archived" }
+                groupNotClosed:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_NOT_CLOSED, detail: "The group is not closed for settlement" }
+
+  /groups/{groupId}/archive:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: archiveGroup
+      summary: Archive a group manually (L1, L4, L5). Admin-only; requires all balances to be zero.
+      responses:
+        "200":
+          description: Archived
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: ARCHIVED, memberCount: 4 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member or not an admin
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAnAdmin:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "422":
+          description: Already archived or non-zero balances remain
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_ARCHIVED, detail: "This group is already archived" }
+                balancesNotZero:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: BALANCES_NOT_ZERO, detail: "All balances must be zero before archiving" }
+
   /invitations:
     get:
       tags: [group]
@@ -429,6 +615,101 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: RECORDER_NOT_PARTICIPANT, detail: "The recorder must be one of the participants" }
+
+  /groups/{groupId}/expenses/{expenseId}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - { $ref: "#/components/parameters/ExpenseId" }
+    put:
+      tags: [expense]
+      operationId: correctExpense
+      summary: Correct an active expense (R5-R7). Marks the old expense CORRECTED and creates a new ACTIVE version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordExpenseRequest" }
+            example:
+              title: Dinner
+              totalAmount: "200.00"
+              date: "2027-06-02"
+              paidBy: "aaaaaaaa-0000-0000-0000-000000000002"
+              participants:
+                - { participantId: "aaaaaaaa-0000-0000-0000-000000000001" }
+                - { participantId: "aaaaaaaa-0000-0000-0000-000000000002" }
+              splitStrategy: EQUAL
+      responses:
+        "200":
+          description: The new ACTIVE corrected expense
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+              example:
+                id: "cccccccc-0000-0000-0000-000000000003"
+                title: Dinner
+                totalAmount: "200.00"
+                date: "2027-06-02"
+                paidBy: "aaaaaaaa-0000-0000-0000-000000000002"
+                recordedBy: "aaaaaaaa-0000-0000-0000-000000000002"
+                splitStrategy: EQUAL
+                status: ACTIVE
+                shares:
+                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000001", owedShare: "100.00" }
+                  - { participantId: "aaaaaaaa-0000-0000-0000-000000000002", owedShare: "100.00" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member, or neither recorder, payer nor admin (R6)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAuthorized:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AUTHORIZED, detail: "Only the recorder, payer or an admin can change this expense" }
+        "404":
+          description: Unknown group or expense
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+                expenseNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: EXPENSE_NOT_FOUND, detail: "Expense not found" }
+        "409": { $ref: "#/components/responses/ExpenseNotActive" }
+        "422": { $ref: "#/components/responses/DomainRule" }
+    delete:
+      tags: [expense]
+      operationId: removeExpense
+      summary: Soft-delete an active expense (R5, R6, R8). Marks it REMOVED and reverses its ledger impact.
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member, or neither recorder, payer nor admin (R6)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                notAMember:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_A_MEMBER, detail: "You are not a member of this group" }
+                notAuthorized:
+                  value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AUTHORIZED, detail: "Only the recorder, payer or an admin can change this expense" }
+        "404":
+          description: Unknown group or expense
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+                expenseNotFound:
+                  value: { type: "about:blank", title: Not Found, status: 404, code: EXPENSE_NOT_FOUND, detail: "Expense not found" }
+        "409": { $ref: "#/components/responses/ExpenseNotActive" }
+        "422": { $ref: "#/components/responses/DomainRule" }
 
   /groups/{groupId}/balances:
     parameters:
@@ -730,6 +1011,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ExpenseId:
+      name: expenseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PaymentId:
       name: paymentId
       in: path
@@ -833,6 +1119,12 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example: { type: "about:blank", title: Forbidden, status: 403, code: NOT_THE_CREDITOR, detail: "Only the creditor can resolve this payment" }
+    ExpenseNotActive:
+      description: The expense was already corrected or removed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "about:blank", title: Conflict, status: 409, code: EXPENSE_NOT_ACTIVE, detail: "Only an active expense can be changed" }
 
   schemas:
     Problem:
@@ -870,6 +1162,13 @@ components:
             - NOT_AN_ADMIN
             - MEMBER_NOT_FOUND
             - ALREADY_ADMIN
+            - GROUP_NOT_CLOSED
+            - GROUP_ARCHIVED
+            - BALANCES_NOT_ZERO
+            - LAST_ADMIN
+            - NOT_AUTHORIZED
+            - EXPENSE_NOT_FOUND
+            - EXPENSE_NOT_ACTIVE
         detail: { type: string }
 
     User:
@@ -971,7 +1270,7 @@ components:
 
     NotificationType:
       type: string
-      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED]
+      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, MEMBER_REMOVED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED]
       description: >
         PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the
         debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the
