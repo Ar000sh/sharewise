@@ -39,7 +39,7 @@ Anti-goals (a failure even if it works)
 | AWS account `671980843528` on the **Free Plan** (`aws freetier get-account-plan-state`, 29.11: $100 left, plan ends 29.05.2027 at the latest): $100 credit (up to $200 with the console's getting-started tasks); ends after 6 months or when the credit is used up; then AWS **closes** the account (a reported 90 days to upgrade before deletion) | AWS Free Tier terms and FAQ, 29.11 (the FAQ also says 12 months; check the console) | Cost per month decides the VM sizes; the end date is a known limit (F11) |
 | The Free Plan may allow only some instance types | AWS docs; to check with the CLI before the first apply | Sizes are variables; fallback in "Left to the builder" |
 | No free DNS name on AWS; Let's Encrypt refuses `*.amazonaws.com` names | Let's Encrypt policy | Public name `<elastic-ip-with-dashes>.sslip.io` (sslip.io resolves it to the IP; free; Let's Encrypt issues for it) |
-| A subnet without NAT gives no internet to a VM without a public IP; a NAT gateway costs ~$35/month | AWS pricing | The data VM gets a public IP with **no inbound rule at all** (only outbound: Docker, the Postgres image, SSM) |
+| A subnet without NAT gives no internet to a VM without a public IP; a NAT gateway costs ~$35/month | AWS pricing | The data VM gets a public IP with **no inbound rule from the internet** (its one rule admits Postgres from the app VM; the IP serves outbound traffic: Docker, the Postgres image, SSM) |
 | Images `ghcr.io/ar000sh/sharewise-{backend,frontend}:<sha>` are public | user, 29.11 (`docker pull` works) | The VMs pull without credentials |
 | The Keycloak issuer URL must be the same for the browser, the frontend server and the backend | `docker-compose.ci.yml` header | One public hostname for app and Keycloak |
 | The browser never calls the backend; the Next.js route handlers forward every call | `frontend/src/lib/backend.ts` | The backend needs no public route |
@@ -187,7 +187,7 @@ Ranked by impact × likelihood. Only cases that can really happen through the pi
 
 | # | Case | Who hits it, how often | What happens | What stops it | Mark |
 |---|---|---|---|---|---|
-| F1 | **The session cookie has no `Secure` flag** (`frontend/src/lib/session.ts:36`) | Anyone who types the address without `https://` on a shared network: the first request goes to port 80 with the cookie in clear text before Caddy redirects | Tokens readable on the network; someone else can act as that user for a week | `Secure` on the session cookie and the login-flow cookie, always (browsers accept it on `http://localhost`) | **needs a test** (done) |
+| F1 | **The session cookie has no `Secure` flag** (`sessionCookie` in `frontend/src/lib/session.ts`) | Anyone who types the address without `https://` on a shared network: the first request goes to port 80 with the cookie in clear text before Caddy redirects | Tokens readable on the network; someone else can act as that user for a week | `Secure` on the session cookie and the login-flow cookie, always (browsers accept it on `http://localhost`) | **needs a test** (done) |
 | F2 | **Keycloak's `master` realm is public** if Caddy routes all of `/realms/*` | Any bot scanning the internet, daily | Full control over users and the realm if the admin password falls | Caddy routes only `/realms/sharewise/*` and `/resources/*`; `/realms/*` else and `/admin` get a 404. The admin password is random (32 characters) | **handled by design** (checked with `curl` after the first deploy) |
 | F3 | **Deploy reaches a brand-new VM while cloud-init is still installing Docker** | The first deploy, and every time Terraform replaces the app VM | `docker: command not found`, deploy red | `deploy.sh` starts with `cloud-init status --wait` | **handled by design** |
 | F4 | **Two merges close together deploy out of order** | The user merges two PRs within ~15 min | State lock conflict; or the older SHA deployed last | One concurrency group `production`; the deploy skips when its SHA is no longer the head of `main`; `-lock-timeout=10m` | **handled by design** |
@@ -240,4 +240,5 @@ through SSM), the CI design and the header of `ci.yml`, the conventions README e
 | P11 | Compose files in the repo, fetched at the deployed SHA | call |
 | P12 | Public name `<elastic ip>.sslip.io`, the Elastic IP made by the bootstrap so the name never changes | call |
 | P13 | `ci-passed` does not depend on `infra` or `deploy` | call |
-| P14 | Data VM gets a public IP with no inbound rule instead of a NAT gateway (~$35/month) | call |
+| P14 | Data VM gets a public IP with no inbound rule from the internet instead of a NAT gateway (~$35/month) | call |
+| P15 | Terraform checks run in CI only, not in the local push gate (a push must not need Terraform installed) | user, 30.11 (after the review) |
