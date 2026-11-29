@@ -89,7 +89,9 @@ What must exist before Terraform can run, or must never change, is made once by 
 - **The Elastic IP** of the app VM, tagged `sharewise-app`. Made here, not in Terraform, so its address and with it the
   public name `<ip>.sslip.io` never change, even when Terraform replaces the app VM. The realm file needs that name.
 - The GitHub OIDC provider (`token.actions.githubusercontent.com`) and the IAM role `sharewise-ci`, assumable only by
-  `repo:Ar000sh/sharewise:ref:refs/heads/main`, with: EC2 (create and change VMs, network, security groups), SSM send
+  `repo:Ar000sh@127250252/sharewise@1433608528:ref:refs/heads/main` (*changed 30.11:* the repository sends GitHub's
+  immutable subject with owner and repository ids, so the name alone was refused; the ids also keep a later owner of
+  the same name out), with: EC2 (create and change VMs, network, security groups), SSM send
   command and read its result, read/write on the state bucket, and `iam:PassRole` for the instance role below only.
 - The IAM role and instance profile `sharewise-vm` with `AmazonSSMManagedInstanceCore`, so SSM can reach the VMs.
 
