@@ -1,0 +1,3 @@
+# Scripts that run on the Linux VMs must keep LF endings, also when checked out on Windows.
+deploy/**/*.sh text eol=lf
+infra/*.sh text eol=lf

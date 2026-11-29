@@ -1,0 +1,26 @@
+# The data VM: Postgres only (later RabbitMQ). Started by deploy.sh with /opt/sharewise/.env from cloud-init.
+# Port 5432 is reachable only from the subnet (network security group), never from the internet.
+# Design: docs/specs/2026-11-29-production-deploy/design.md
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: sharewise
+      POSTGRES_USER: sharewise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+      # Read by init-keycloak-db.sh on the first start.
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?missing in .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-keycloak-db.sh:/docker-entrypoint-initdb.d/init-keycloak-db.sh:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
