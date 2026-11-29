@@ -1,4 +1,7 @@
-# Production deploy on Azure: implementation plan
+# Production deploy: implementation plan
+
+> **Revised 29.11 for AWS** (the Azure credit ran out; design "History"). Tasks 1 and 3 stand as built. The section
+> "AWS revision" at the end replaces Tasks 2 (realm part), 4, 5 and 6; the Azure text below is kept as the record.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -205,3 +208,71 @@ Postgres 17, GitHub Actions with OIDC to a user-assigned managed identity.
   `curl -sI http://<host>/` → 308 to https; `curl -s -o /dev/null -w "%{http_code}" https://<host>/realms/master/.well-known/openid-configuration` → 404;
   same for `/admin/` → 404; register, log in, create a group, record an expense in the browser; the session cookie
   shows `Secure` in the browser's dev tools.
+
+---
+
+## AWS revision (replaces Tasks 2 realm part, 4, 5, 6)
+
+Global constraints for AWS: region `eu-central-1`; app VM `t3.small`, data VM `t3.micro` (variables); Ubuntu 24.04
+Canonical AMI (owner `099720109477`, name `ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*`); VPC
+`10.20.0.0/16`, subnet `10.20.1.0/24`, app `10.20.1.4`, data `10.20.1.5`; tags `Name=sharewise-app` / `sharewise-data`;
+public name `PUBLIC_HOST=<elastic ip with dashes>.sslip.io`; no port 22.
+
+### Task A1: Remove the Azure infrastructure
+
+- [ ] Delete the Azure files in `infra/` (all `.tf`, both templates, `bootstrap.sh`, `.terraform.lock.hcl`), keep the
+  gate checks and `.gitignore` entries. Remove the Azure `infra` and `deploy` jobs from `ci.yml` (the `repo` job keeps
+  setup-terraform). Revert the Azure host in the realm file. Commit `refactor(build): drop the Azure infrastructure`.
+
+### Task A2: Bootstrap script (`infra/bootstrap.sh`)
+
+**Produces:** bucket `sharewise-tfstate-<account>`, Elastic IP tagged `Name=sharewise-app`, OIDC provider, role
+`sharewise-ci`, role + instance profile `sharewise-vm`; prints `AWS_ROLE_ARN`, `AWS_REGION`, `TFSTATE_BUCKET`, `PUBLIC_HOST`.
+
+- [ ] Idempotent `aws` CLI script (reuse what exists: `head-bucket`, `describe-addresses --filters tag:Name`,
+  `get-role`, `list-open-id-connect-providers`). Bucket: versioning on, public access block. Role `sharewise-ci`: trust
+  `token.actions.githubusercontent.com` with `aud = sts.amazonaws.com` and `sub = repo:Ar000sh/sharewise:ref:refs/heads/main`;
+  inline policy: `ec2:*` in `eu-central-1`, `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations`,
+  `ssm:DescribeInstanceInformation`, S3 on the state bucket, `iam:PassRole` on `sharewise-vm` only. Role `sharewise-vm`:
+  trust `ec2.amazonaws.com`, managed policy `AmazonSSMManagedInstanceCore`, instance profile of the same name.
+- [ ] Verify: `bash -n infra/bootstrap.sh`. Commit with A3.
+
+### Task A3: Terraform for AWS
+
+**Files:** `infra/providers.tf` (aws `~> 6.0`, random, `default_tags { Project = "sharewise" }`), `backend.tf` (s3,
+`key = "sharewise.tfstate"`, `region = "eu-central-1"`, `use_lockfile = true`, bucket via `-backend-config`),
+`variables.tf`, `network.tf` (VPC, subnet with `map_public_ip_on_launch`, IGW, route table, two security groups),
+`vms.tf` (AMI data source, two `aws_instance` with fixed `private_ip`, `iam_instance_profile = "sharewise-vm"`,
+`user_data` from the templates, 20 GB gp3; data VM `prevent_destroy` + `ignore_changes = [user_data, ami]`;
+`aws_eip_association` of the bootstrap's Elastic IP, found with `data "aws_eip"` by tag), `secrets.tf` (three
+`random_password`), both cloud-init templates (as the Azure ones, swap on both VMs), `outputs.tf` (`public_url`).
+
+- [ ] `terraform fmt -check -recursive infra` and the gate's validate → green; provider lock for `linux_amd64` and
+  `windows_amd64`.
+- [ ] Commit `feat(build): Terraform for the app and data VM on AWS, bootstrap script`.
+
+### Task A4: Bootstrap and first apply (needs the user)
+
+- [ ] User: `aws login`, then `! bash infra/bootstrap.sh`. Check the Free Plan allows `t3.small` / `t3.micro`
+  (`aws ec2 run-instances --dry-run`); adjust the variables if not.
+- [ ] Put `PUBLIC_HOST` into the realm file (redirect URI, web origin, post-logout), commit
+  `chore(keycloak): realm allows the production address`.
+- [ ] `gh variable set` for the four values. `terraform init -backend-config=bucket=<bucket>`, `terraform plan`, show it
+  to the user, then apply.
+- [ ] Prove F5: change the data VM's instance type locally, `terraform plan` → `Instance cannot be destroyed`, revert.
+- [ ] First deploy by hand: `aws ssm send-command --document-name AWS-RunShellScript` with
+  `curl -fsSL https://raw.githubusercontent.com/Ar000sh/sharewise/<branch-sha>/deploy/deploy.sh | bash -s -- <role> <main-sha>`,
+  data then app. Expected: `https://<PUBLIC_HOST>/login` answers 200.
+
+### Task A5: Pipeline jobs `infra` and `deploy` for AWS
+
+- [ ] `infra`: as the Azure job, with `aws-actions/configure-aws-credentials@v4` (`role-to-assume: vars.AWS_ROLE_ARN`,
+  `aws-region: vars.AWS_REGION`) and `terraform init -backend-config=bucket=${{ vars.TFSTATE_BUCKET }}`.
+- [ ] `deploy`: newest-SHA check as before; instance ids by tag (`aws ec2 describe-instances --filters
+  Name=tag:Name,Values=sharewise-<role> Name=instance-state-name,Values=running`); wait until SSM lists the instance;
+  `aws ssm send-command` with the `deploy.sh` line; `aws ssm wait command-executed`, then `get-command-invocation`
+  prints the output and fails the job unless `Status` is `Success`; data first, then app; then poll
+  `https://${{ vars.PUBLIC_HOST }}/login` for up to 3 minutes.
+- [ ] actionlint clean. Commit `feat(build): terraform apply and deploy to AWS after publish on main`.
+
+Task 7 (docs, review, PR, checks against production) stays as written, with AWS in place of Azure.
