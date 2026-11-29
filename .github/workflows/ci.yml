@@ -1,8 +1,9 @@
-# The pipeline (design: docs/specs/2026-11-10-cicd-pipeline/design.md).
+# The pipeline (design: docs/specs/2026-11-10-cicd-pipeline/design.md; the infra and deploy stages:
+# docs/specs/2026-11-29-production-deploy/design.md).
 #
 #   backend  ┐                  ┌ image-backend  ┐
-#   frontend ├─ (all green) ───┤                ├─ e2e on the images ─ publish (main only) ─ ci-passed
-#   repo     ┘                  └ image-frontend ┘
+#   frontend ├─ (all green) ───┤                ├─ e2e on the images ─ publish ─ infra ─ deploy   (the last three
+#   repo     ┘                  └ image-frontend ┘                      └ ci-passed                 on main only)
 #
 # Fail fast: no image is built before every check is green, so a red commit costs no image minutes. The two images are
 # built at the same time, each in its own job.
@@ -73,6 +74,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
       - run: node .githooks/gate.mjs ci repo
 
   # Each image is its own job, so the two builds run at the same time. Both wait for the checks: a commit with a red
@@ -213,7 +217,92 @@ jobs:
             done
           done
 
+  # Terraform brings the Azure resources to what infra/ says. It applies without an approval step (P6); the data VM
+  # guards itself with prevent_destroy (F5). One rollout at a time: infra and deploy share the group "production",
+  # and GitHub drops an older run that is still waiting when a newer one arrives (F4).
+  infra:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      # Log in as id-sharewise-ci through GitHub's OIDC token (no password), and reach the state with Azure AD too.
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: terraform init -input=false -backend-config=storage_account_name=${{ vars.TFSTATE_ACCOUNT }}
+      # A second run that still finds the state locked waits instead of failing (F4).
+      - run: terraform apply -auto-approve -input=false -lock-timeout=10m
+
+  # Starts the images of this commit on both VMs through `az vm run-command` (no SSH, P4): the data VM first, so the
+  # backend finds Postgres.
+  deploy:
+    needs: infra
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      SCRIPT: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/deploy.sh
+    steps:
+      - name: Skip when a newer commit is on main already (F4)
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" = "${{ github.sha }}" ]; then echo "deploy=yes" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::main is at $head now; its own run deploys it."; echo "deploy=no" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.newest.outputs.deploy == 'yes'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the data VM, then the app VM
+        if: steps.newest.outputs.deploy == 'yes'
+        run: |
+          for role in data app; do
+            # run-command reports success even when the script fails, so the script's last line is checked instead.
+            out=$(az vm run-command invoke --resource-group rg-sharewise --name "vm-sharewise-$role" \
+              --command-id RunShellScript \
+              --scripts "curl -fsSL $SCRIPT | bash -s -- $role ${{ github.sha }} 2>&1" \
+              --query "value[0].message" --output tsv)
+            echo "$out"
+            echo "$out" | grep -q "deployed $role at ${{ github.sha }}" || { echo "::error::deploy of the $role VM failed"; exit 1; }
+          done
+      - name: Wait until the app answers
+        if: steps.newest.outputs.deploy == 'yes'
+        run: |
+          url="https://${{ vars.PUBLIC_HOST }}/login"
+          for _ in $(seq 1 36); do
+            if curl -fs -o /dev/null "$url"; then echo "up: $url"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$url did not answer within 3 minutes"; exit 1
+
   # The one required check: red when any job failed or was cancelled. `publish` is skipped on pull requests, which is fine.
+  # It does not wait for infra or deploy: they run after the merge, and a failed deploy must not block merging (P13).
   ci-passed:
     needs: [backend, frontend, repo, image-backend, image-frontend, e2e, publish]
     if: always()
