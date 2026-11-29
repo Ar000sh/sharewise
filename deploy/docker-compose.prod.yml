@@ -1,0 +1,88 @@
+# Production compose stack for the university Proxmox VM (10.0.30.181).
+# Persistent data lives in named Docker volumes `sharewise-db` (Postgres: app + Keycloak DBs)
+# and `sharewise-keycloak` (Keycloak provider data).
+# CD deploys only recreate `backend` and `frontend` with `--no-deps`, leaving `db` and `keycloak` untouched.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sharewise
+      POSTGRES_USER: sharewise
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - sharewise-db:/var/lib/postgresql/data
+      - ./postgres/init-keycloak-db.sql:/docker-entrypoint-initdb.d/01-keycloak-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sharewise -d sharewise"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    restart: unless-stopped
+    command: start --http-enabled=true --import-realm
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: sharewise
+      KC_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set KC_BOOTSTRAP_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: ${KEYCLOAK_ISSUER:?set KEYCLOAK_ISSUER in .env}
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - sharewise-keycloak:/opt/keycloak/data
+      - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak-themes/sharewise:/opt/keycloak/themes/sharewise:ro
+
+  backend:
+    image: ghcr.io/ar000sh/sharewise-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/sharewise
+      SPRING_DATASOURCE_USERNAME: sharewise
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER:?set KEYCLOAK_ISSUER in .env}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/sharewise/protocol/openid-connect/certs
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SHAREWISE_SECURITY_ALLOWED_CLIENTS: sharewise-web
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    image: ghcr.io/ar000sh/sharewise-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      BACKEND_URL: http://backend:8080
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:?set KEYCLOAK_ISSUER in .env}
+      KEYCLOAK_INTERNAL_ISSUER: http://keycloak:8080/realms/sharewise
+      KEYCLOAK_CLIENT_ID: sharewise-web
+    ports:
+      - "${APP_PORT:-80}:3000"
+
+volumes:
+  sharewise-db:
+    name: sharewise-db
+  sharewise-keycloak:
+    name: sharewise-keycloak

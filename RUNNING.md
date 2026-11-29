@@ -56,6 +56,10 @@ If port 5432 is taken by another local Postgres, stop that one first (the compos
   back.
 - Admin console: http://localhost:8180 with `admin` / `admin`. These credentials are in `docker-compose.yml` and are
   for local development only.
+- **Custom Login Theme (`sharewise`):** The realm uses the custom Journey-styled theme mounted from
+  `docker/keycloak-themes/sharewise`. If you already had a local `sharewise-keycloak` volume before this theme was
+  added, either run `docker compose up -d keycloak` and pick **sharewise** in the Admin Console under *Realm settings
+  -> Themes -> Login theme*, or reset with `docker compose down -v`.
 
 ### Changing or wiping Keycloak
 - Keycloak keeps its data (users and realm) in the named volume `sharewise-keycloak`. Users survive a restart and
@@ -94,6 +98,13 @@ cookie is per browser.
    -180,00 €, Carol 0,00 €. The payment history at the bottom of Settle up lists Carol's payment as confirmed.
 7. **Alice:** **Waive debt** on Bob's row opens a dialog about Bob; give a reason and **Waive debt**. Bob's debt is
    forgiven at once, no confirmation needed, and the plan says "Everybody is settled."
+8. **Profile, expense edits & group lifecycle:** Click your name in the header (`/profile`) to update your visible display
+   name (your sign-in username `@...` stays unchanged). Expand any expense row to see the exact shares, **Correct** it
+   or **Remove** it while the group is `OPEN`. Admins can **Close for settlement**, **Reopen group**, **Archive group**
+   (and remove settled members), and settled members can **Leave group** from the Members tab.
+
+## Production deployment & automated CD
+See `deploy/README.md` and `.github/workflows/cd.yml` for the persistent Postgres + Keycloak Compose stack and self-hosted GitHub Actions CD setup.
 
 ## Tests
 
