@@ -36,7 +36,7 @@ Anti-goals (a failure even if it works)
 
 | Constraint | Source | Consequence |
 |---|---|---|
-| AWS account on the **Free Plan**: $100 credit (up to $200 with the console's getting-started tasks); ends after 6 months or when the credit is used up; then AWS **closes** the account (a reported 90 days to upgrade before deletion) | AWS Free Tier terms and FAQ, 29.11 (the FAQ also says 12 months; check the console) | Cost per month decides the VM sizes; the end date is a known limit (F11) |
+| AWS account `671980843528` on the **Free Plan** (`aws freetier get-account-plan-state`, 29.11: $100 left, plan ends 29.05.2027 at the latest): $100 credit (up to $200 with the console's getting-started tasks); ends after 6 months or when the credit is used up; then AWS **closes** the account (a reported 90 days to upgrade before deletion) | AWS Free Tier terms and FAQ, 29.11 (the FAQ also says 12 months; check the console) | Cost per month decides the VM sizes; the end date is a known limit (F11) |
 | The Free Plan may allow only some instance types | AWS docs; to check with the CLI before the first apply | Sizes are variables; fallback in "Left to the builder" |
 | No free DNS name on AWS; Let's Encrypt refuses `*.amazonaws.com` names | Let's Encrypt policy | Public name `<elastic-ip-with-dashes>.sslip.io` (sslip.io resolves it to the IP; free; Let's Encrypt issues for it) |
 | A subnet without NAT gives no internet to a VM without a public IP; a NAT gateway costs ~$35/month | AWS pricing | The data VM gets a public IP with **no inbound rule at all** (only outbound: Docker, the Postgres image, SSM) |
@@ -101,7 +101,7 @@ pipeline never manages permissions, so it cannot give itself more.
 
 | Resource | Notes |
 |---|---|
-| Region `eu-central-1` (Frankfurt) | |
+| Region `eu-north-1` (Stockholm) | The account belongs to an AWS Organization whose policy denies every other region (an explicit deny in a service control policy for `eu-central-1`, checked 29.11) |
 | VPC `10.20.0.0/16`, one public subnet `10.20.1.0/24`, internet gateway, route table | |
 | App VM, `t3.small` (2 vCPU, 2 GB, plus 2 GB swap) by default, Ubuntu 24.04 (Canonical AMI, includes the SSM agent) | Elastic IP from the bootstrap attached by Terraform; private IP `10.20.1.4` |
 | Data VM, `t3.micro` (2 vCPU, 1 GB, plus 2 GB swap), Ubuntu 24.04 | Public IP for outbound only; private IP `10.20.1.5` |
@@ -162,7 +162,7 @@ main:          ... → e2e → publish → infra → deploy
 and GitHub drops an older run that is still waiting when a newer one arrives (F4). `ci-passed` (the required check)
 does **not** wait for `infra` or `deploy` (P13).
 
-## Cost (rough list prices for Frankfurt, not checked today)
+## Cost (rough list prices, not checked today; Stockholm is about the same as Frankfurt)
 
 | Item | per month |
 |---|---|
@@ -231,7 +231,7 @@ through SSM), the CI design and the header of `ci.yml`, the conventions README e
 | P2 | Two VMs: app (stateless) and data (stateful) | user, 29.11 |
 | P3 | Demo only: no backups, password reset or monitoring | user, 29.11 |
 | P4 | No SSH; deploy by SSM Run Command; only 80 and 443 public | user, 29.11 (Azure: run-command; AWS keeps it) |
-| P5 | AWS `eu-central-1`; app `t3.small`, data `t3.micro` | user chose AWS, 29.11; sizes: call |
+| P5 | AWS `eu-north-1` (the only region the organization allows); app `t3.small`, data `t3.micro` | user chose AWS, 29.11; sizes: call |
 | P6 | Terraform and deploy both run in the pipeline on `main`, no approval step | user, 29.11 |
 | P7 | No automatic shutdown; VMs run 24/7 | user, 29.11 |
 | P8 | Bootstrap script makes the state bucket, the Elastic IP and every IAM object once; Terraform never manages permissions | call |
