@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { BalancesTab } from "@/components/BalancesTab";
 import { ErrorBanner } from "@/components/ErrorBanner";
@@ -9,7 +10,7 @@ import { GroupHero } from "@/components/GroupHero";
 import { InviteForm } from "@/components/InviteForm";
 import { MemberList } from "@/components/MemberList";
 import { SettleUpTab } from "@/components/SettleUpTab";
-import { useCurrentUser } from "@/lib/currentUser";
+import { useCurrentUserState } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useInbox } from "@/lib/useInbox";
@@ -21,13 +22,25 @@ type Balance = components["schemas"]["Balance"];
 const TABS = ["Expenses", "Balances", "Settle up", "Members"] as const;
 type Tab = (typeof TABS)[number];
 
+function tabId(t: Tab): string {
+  return `group-tab-${t.toLowerCase().replace(/\s+/g, "-")}`;
+}
+
+function panelId(t: Tab): string {
+  return `group-panel-${t.toLowerCase().replace(/\s+/g, "-")}`;
+}
+
 export function GroupDetail({ groupId }: { groupId: string }) {
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>("Expenses");
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // The open page asks again every few seconds: other members change the group while it is open (design 2026-11-11, L2).
   const { data: group, error, reload } = useApi<GroupDetailData>(`/groups/${groupId}`, { poll: true });
-  const me = useCurrentUser();
-  const { data: expenses, error: expensesError } = useApi<Expense[]>(`/groups/${groupId}/expenses`, { poll: true });
+  const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
+  const { data: expenses, error: expensesError } = useApi<Expense[]>(`/groups/${groupId}/expenses`, {
+    poll: tab === "Expenses",
+  });
   const { markChanged } = useGroupChange(groupId);
-  const [tab, setTab] = useState<Tab>("Expenses");
   // The same cached query as the hero and the Balances tab: no second request.
   const { data: balances } = useApi<Balance[]>(`/groups/${groupId}/balances`, { poll: true });
   const { inbox } = useInbox();
@@ -35,24 +48,51 @@ export function GroupDetail({ groupId }: { groupId: string }) {
 
   // A failed poll keeps the page (and what the user typed) and shows the message above it; only a first load can fail it.
   if (error && !group) return <ErrorBanner error={error} onRetry={reload} />;
+  if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
   if (!group) return <p>Loading…</p>;
 
   // Only a hint for the screen: the backend refuses non-admins with 403 NOT_AN_ADMIN whatever the UI shows.
   const isAdmin = group.members.some((m) => m.userId === me?.userId && m.role === "ADMIN");
 
+  function onTabKeyDown(e: React.KeyboardEvent, index: number) {
+    let next: number | undefined;
+    if (e.key === "ArrowRight") next = (index + 1) % TABS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = TABS.length - 1;
+    if (next === undefined) return;
+    e.preventDefault();
+    setTab(TABS[next]);
+    tabRefs.current[next]?.focus();
+  }
+
   return (
     <div className="flex flex-col gap-6 pb-20 sm:pb-0">
-      <GroupHero group={group} currentUserId={me?.userId} waiting={waiting} onOpenSettleUp={() => setTab("Settle up")} />
+      <GroupHero
+        group={group}
+        currentUserId={me?.userId}
+        waiting={waiting}
+        isAdmin={isAdmin}
+        onOpenSettleUp={() => setTab("Settle up")}
+        onChanged={markChanged}
+      />
       <ErrorBanner error={error} />
       <div role="tablist" aria-label="Group sections" className="flex gap-2 overflow-x-auto pb-1">
-        {TABS.map((t) => (
+        {TABS.map((t, index) => (
           <button
             key={t}
+            ref={(el) => {
+              tabRefs.current[index] = el;
+            }}
+            id={tabId(t)}
             type="button"
             role="tab"
             aria-selected={tab === t}
+            aria-controls={panelId(t)}
+            tabIndex={tab === t ? 0 : -1}
             aria-label={t === "Settle up" && waiting > 0 ? `Settle up, ${waiting} waiting` : undefined}
             onClick={() => setTab(t)}
+            onKeyDown={(e) => onTabKeyDown(e, index)}
             className={`min-h-11 shrink-0 rounded-full border-2 px-5 font-bold ${tab === t ? "border-foreground bg-foreground text-background" : "bg-surface"}`}
           >
             {t}
@@ -65,29 +105,44 @@ export function GroupDetail({ groupId }: { groupId: string }) {
         ))}
       </div>
 
-      {tab === "Expenses" && (
-        <div className="flex flex-col gap-4">
-          <ErrorBanner error={expensesError} />
-          {expenses && me ? (
-            <ExpenseList expenses={expenses} members={group.members} currentUserId={me.userId} />
-          ) : (
-            <p>Loading…</p>
-          )}
-        </div>
-      )}
-      {tab === "Balances" && <BalancesTab groupId={group.id} />}
-      {tab === "Settle up" && <SettleUpTab groupId={group.id} />}
-      {tab === "Members" && (
-        <section className="flex flex-col gap-3">
-          <MemberList
-            members={group.members}
-            currentUserId={me?.userId}
-            balances={balances}
-            promote={isAdmin ? { groupId: group.id, onPromoted: markChanged } : undefined}
-          />
-          {isAdmin && <InviteForm groupId={group.id} />}
-        </section>
-      )}
+      <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)}>
+        {tab === "Expenses" && (
+          <div className="flex flex-col gap-4">
+            <ErrorBanner error={expensesError} />
+            {expenses && me ? (
+              <ExpenseList
+                expenses={expenses}
+                members={group.members}
+                currentUserId={me.userId}
+                groupId={group.id}
+                groupStatus={group.status}
+                isAdmin={isAdmin}
+                onChanged={markChanged}
+              />
+            ) : (
+              <p>Loading…</p>
+            )}
+          </div>
+        )}
+        {tab === "Balances" && <BalancesTab groupId={group.id} />}
+        {tab === "Settle up" && <SettleUpTab groupId={group.id} groupStatus={group.status} />}
+        {tab === "Members" && (
+          <section className="flex flex-col gap-3">
+            <MemberList
+              members={group.members}
+              currentUserId={me?.userId}
+              balances={balances}
+              groupId={group.id}
+              groupStatus={group.status}
+              isAdmin={isAdmin}
+              promote={isAdmin ? { groupId: group.id, onPromoted: markChanged } : undefined}
+              onChanged={markChanged}
+              onLeft={() => router.push("/")}
+            />
+            {isAdmin && group.status === "OPEN" && <InviteForm groupId={group.id} />}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

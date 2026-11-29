@@ -4,6 +4,9 @@ import { clearedSessionCookie, isSameOrigin, readSession, sessionCookie } from "
 /** Refresh when the access token has less than this left (milliseconds, like `Tokens.expiresAt`). */
 const REFRESH_MARGIN_MS = 30_000;
 
+/** Upper bound for a proxied backend request so hung backend threads cannot exhaust Next.js workers. */
+export const BACKEND_TIMEOUT_MS = 15_000;
+
 /** Refreshes in progress, by refresh token: parallel requests wait for one result instead of replaying the token (F7). */
 const refreshing = new Map<string, Promise<Tokens>>();
 
@@ -62,6 +65,7 @@ export async function proxyToBackend(req: Request, backendPath: string): Promise
       headers,
       body: body || undefined,
       cache: "no-store",
+      signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS),
     });
     const out = new Headers();
     const resType = res.headers.get("content-type");

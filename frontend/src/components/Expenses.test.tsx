@@ -364,6 +364,40 @@ describe("ExpenseForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/valid amount/i);
     expect(apiMock).not.toHaveBeenCalled();
   });
+
+  it("rejectsEmptyDateAndSupportsEditingViaPut", async () => {
+    apiMock.mockResolvedValue({});
+    const onRecorded = vi.fn();
+    const existing = {
+      id: "e1",
+      title: "Hotel",
+      totalAmount: "900.00",
+      date: "2027-07-17",
+      paidBy: "u1",
+      recordedBy: "u2",
+      splitStrategy: "EQUAL" as const,
+      status: "ACTIVE" as const,
+      shares: [
+        { participantId: "u1", owedShare: "300.00" },
+        { participantId: "u2", owedShare: "300.00" },
+        { participantId: "u3", owedShare: "300.00" },
+      ],
+    };
+
+    render(<ExpenseForm groupId="g1" members={members} currentUserId="u2" initialExpense={existing} onRecorded={onRecorded} />);
+    expect(screen.getByLabelText(/what was it for/i)).toHaveValue("Hotel");
+    expect(screen.getByLabelText("Amount (EUR)")).toHaveValue("900.00");
+
+    await userEvent.clear(screen.getByLabelText("Date"));
+    await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/choose a date/i);
+    expect(apiMock).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText("Date"), "2027-07-18");
+    await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/expenses/e1", expect.objectContaining({ method: "PUT" }));
+    expect(onRecorded).toHaveBeenCalledOnce();
+  });
 });
 
 describe("ExpenseList", () => {
@@ -454,5 +488,34 @@ describe("ExpenseList", () => {
     render(<ExpenseList members={members} currentUserId="u2" expenses={[]} />);
 
     expect(screen.getByText(/no expenses yet/i)).toBeInTheDocument();
+  });
+
+  it("expandsSplitDetailsShowsBadgesAndAllowsRemovingAuthorizedActiveExpense", async () => {
+    apiMock.mockResolvedValue(undefined);
+    const onChanged = vi.fn();
+    const active = expense("e1", "Dinner", "180.00", "2027-07-19", "u2");
+    const removed = { ...expense("e2", "Cancelled Taxi", "10.00", "2027-07-19", "u1"), status: "REMOVED" as const };
+    render(
+      <ExpenseList
+        members={members}
+        currentUserId="u2"
+        groupId="g1"
+        groupStatus="OPEN"
+        expenses={[active, removed]}
+        onChanged={onChanged}
+      />,
+    );
+
+    expect(screen.getByText("Removed")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Dinner/i }));
+
+    const details = screen.getByRole("list", { name: "Split details for Dinner" });
+    expect(within(details).getByText("Alice")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Correct" })).toHaveAttribute("href", "/groups/g1/expenses/e1/edit");
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove expense" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/expenses/e1", { method: "DELETE" });
+    expect(onChanged).toHaveBeenCalledOnce();
   });
 });

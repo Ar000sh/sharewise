@@ -30,6 +30,7 @@ describe("MemberList", () => {
     render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm promotion" }));
 
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2/promote", { method: "POST" });
     expect(onPromoted).toHaveBeenCalledOnce();
@@ -41,9 +42,37 @@ describe("MemberList", () => {
     render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm promotion" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only an admin can do this.");
     expect(onPromoted).not.toHaveBeenCalled();
+  });
+
+  it("allowsAdminToRemoveAnotherMemberAndAnyMemberToLeave", async () => {
+    apiMock.mockResolvedValue(undefined);
+    const onChanged = vi.fn();
+    const onLeft = vi.fn();
+    render(
+      <MemberList
+        members={members}
+        currentUserId="u1"
+        groupId="g1"
+        groupStatus="OPEN"
+        isAdmin={true}
+        onChanged={onChanged}
+        onLeft={onLeft}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2", { method: "DELETE" });
+    expect(onChanged).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole("button", { name: "Leave group" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm leave" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/leave", { method: "POST" });
+    expect(onLeft).toHaveBeenCalledOnce();
   });
 
   it("showsMembersWithRoles", () => {

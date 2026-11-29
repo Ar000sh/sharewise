@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "@/lib/api";
-import { CurrentUserProvider, useCurrentUser } from "@/lib/currentUser";
+import { ApiError, api } from "@/lib/api";
+import { CurrentUserProvider, useCurrentUser, useCurrentUserState } from "@/lib/currentUser";
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
 
@@ -48,5 +49,28 @@ describe("CurrentUserProvider", () => {
     );
 
     expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("exposesErrorAndReloadWhenMeFails", async () => {
+    stubLocation("/groups/g1");
+    apiMock.mockRejectedValueOnce(new ApiError(502, "BACKEND_UNREACHABLE", "Backend down")).mockResolvedValueOnce({
+      userId: "u1",
+      displayName: "Alice",
+    });
+
+    function Probe() {
+      const { user, error, reload } = useCurrentUserState();
+      if (error && !user) return <button onClick={reload}>Retry me</button>;
+      return <span>{user ? user.displayName : "loading"}</span>;
+    }
+
+    render(
+      <CurrentUserProvider>
+        <Probe />
+      </CurrentUserProvider>,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Retry me" }));
+    expect(await screen.findByText("Alice")).toBeInTheDocument();
   });
 });

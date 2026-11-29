@@ -345,4 +345,17 @@ describe("SettleUpTab", () => {
     expect(rows[0]).toHaveTextContent("Bob → you");
     expect(rows[0]).toHaveTextContent("Rejected");
   });
+
+  it("hidesWriteActionsWhenGroupIsArchived", async () => {
+    serve({ userId: CAROL, displayName: "Carol" }, { plans: mallorca });
+    renderWithQueryClient(
+      <CurrentUserProvider>
+        <SettleUpTab groupId="g1" groupStatus="ARCHIVED" />
+      </CurrentUserProvider>,
+    );
+
+    expect(await screen.findByText(/archived and read-only/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Report a payment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Waive debt" })).not.toBeInTheDocument();
+  });
 });

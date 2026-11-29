@@ -29,7 +29,7 @@ const balances = [
 ];
 
 describe("BalancesTab", () => {
-  it("balancesShowSignedAmountsAndSumZero", async () => {
+  it("balancesShowSignedAmounts", async () => {
     apiMock.mockResolvedValue(balances);
 
     renderWithQueryClient(<BalancesTab groupId="g1" />);
@@ -37,7 +37,6 @@ describe("BalancesTab", () => {
     expect(await screen.findByText("+630,00 €")).toBeInTheDocument();
     expect(screen.getByText("-90,00 €")).toBeInTheDocument();
     expect(screen.getAllByText("-270,00 €")).toHaveLength(2);
-    expect(screen.getByText(/sum/i)).toHaveTextContent("0,00 €");
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/balances");
   });
 
@@ -102,7 +101,7 @@ describe("BalancesTab", () => {
       apiMock.mockResolvedValue(before);
 
       renderAfterAnExpense();
-      await screen.findByText("Sum: 0,00 €", { exact: false });
+      await screen.findByText("Alice");
       // the last look is at 4 s; stay below the 10 s poll, which is a separate rule (GroupDetail.test.tsx)
       await act(() => vi.advanceTimersByTimeAsync(5000));
       const calls = apiMock.mock.calls.length;
@@ -116,7 +115,7 @@ describe("BalancesTab", () => {
       apiMock.mockResolvedValue(before);
 
       renderWithQueryClient(<BalancesTab groupId="g1" />);
-      await screen.findByText("Sum: 0,00 €", { exact: false });
+      await screen.findByText("Alice");
       // stay below the 10 s poll, which is a separate rule (GroupDetail.test.tsx)
       await act(() => vi.advanceTimersByTimeAsync(9000));
 

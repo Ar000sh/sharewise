@@ -9,8 +9,7 @@ import { PaymentHistory } from "@/components/PaymentHistory";
 import { Toast } from "@/components/Toast";
 import { WaiveDebtForm, payableCents } from "@/components/WaiveDebtForm";
 import { api } from "@/lib/api";
-import { useCurrentUser } from "@/lib/currentUser";
-import { messageFor } from "@/lib/errors";
+import { useCurrentUserState } from "@/lib/currentUser";
 import { amountToCents, centsToAmount, eurosToCents, formatEuro } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
@@ -19,6 +18,7 @@ import { useLookAgain } from "@/lib/useLookAgain";
 
 type PlanEdge = components["schemas"]["SettlementPlanEdge"];
 type SettlementPayment = components["schemas"]["SettlementPayment"];
+type GroupStatus = components["schemas"]["GroupDetail"]["status"];
 
 /** Which dialog is open: the person it is about, never a plan entry (the entry is read fresh from the polled plan). */
 type OpenDialog =
@@ -55,7 +55,7 @@ function ReportPaymentForm({
 }) {
   const [typedAmount, setTypedAmount] = useState<string>();
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   // State updates are not visible to a second submit in the same tick; the ref is.
   const sending = useRef(false);
@@ -94,7 +94,7 @@ function ReportPaymentForm({
       });
       onPaid();
     } catch (err) {
-      setError(messageFor(err));
+      setError(err);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -123,11 +123,7 @@ function ReportPaymentForm({
         Note (optional)
         <input className="font-normal" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {error && (
-        <p role="alert" className="font-bold text-negative">
-          {error}
-        </p>
-      )}
+      <ErrorBanner error={error} />
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy} className="btn-primary">
           Report payment
@@ -281,8 +277,8 @@ function PlanRow({
  * then what they can receive, what they owe and the rest of the plan, then the payment history. Reporting a payment,
  * rejecting one and waiving a debt open a dialog about that one person.
  */
-export function SettleUpTab({ groupId }: { groupId: string }) {
-  const me = useCurrentUser();
+export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string; groupStatus?: GroupStatus }) {
+  const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
   const { data: plan, error, reload } = useApi<PlanEdge[]>(`/groups/${groupId}/settlement-plan`, { poll: true });
   const { inbox } = useInbox();
   const { lastChangedAt, markChanged } = useGroupChange(groupId);
@@ -293,9 +289,11 @@ export function SettleUpTab({ groupId }: { groupId: string }) {
 
   useLookAgain(lastChangedAt, reload);
 
+  if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
   if (error && !plan) return <ErrorBanner error={error} onRetry={reload} />;
   if (!plan || !me) return <p>Loading…</p>;
 
+  const archived = groupStatus === "ARCHIVED";
   const waiting = (inbox?.payments ?? []).filter((p) => p.groupId === groupId);
   const owedByMe = plan.filter((edge) => edge.fromDebtor === me.userId);
   const owedToMe = plan.filter((edge) => edge.toCreditor === me.userId);
@@ -311,7 +309,13 @@ export function SettleUpTab({ groupId }: { groupId: string }) {
     <div className="flex flex-col gap-8">
       <ErrorBanner error={error} />
 
-      {waiting.length > 0 && (
+      {archived && (
+        <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">
+          This group is archived and read-only.
+        </p>
+      )}
+
+      {!archived && waiting.length > 0 && (
         <Section title="Needs your answer">
           <ul className="card divide-y border-accent">
             {waiting.map((payment) => (
@@ -340,6 +344,7 @@ export function SettleUpTab({ groupId }: { groupId: string }) {
                       text={`${edge.fromDebtorName} pays you ${euro(edge.amount)}`}
                       note={pending > 0 ? `${formatEuro(pending)} reported, waiting for your answer` : undefined}
                       action={
+                        !archived &&
                         payableCents(edge) > 0 && (
                           <button
                             type="button"
@@ -379,6 +384,7 @@ export function SettleUpTab({ groupId }: { groupId: string }) {
                             : "Not payable right now: payments that wait for an answer use up this amount."
                       }
                       action={
+                        !archived &&
                         payable && (
                           <button
                             type="button"

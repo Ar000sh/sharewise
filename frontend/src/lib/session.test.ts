@@ -43,4 +43,19 @@ describe("session cookie", () => {
     const req = new Request("http://localhost:3000/", { headers: { cookie: "sw_session=garbage" } });
     expect(readSession(req)).toBeUndefined();
   });
+
+  it("addsSecureFlagOnlyWhenAppUrlUsesHttps", () => {
+    const prev = process.env.APP_URL;
+    try {
+      process.env.APP_URL = "http://10.0.30.181";
+      expect(sessionCookie(tokens)).not.toContain("Secure");
+
+      process.env.APP_URL = "https://sharewise.example";
+      expect(sessionCookie(tokens)).toContain("; Secure");
+      expect(clearedSessionCookie()).toContain("; Secure");
+    } finally {
+      if (prev === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = prev;
+    }
+  });
 });

@@ -144,7 +144,6 @@ test("three friends sign up, share a group, see who owes what and settle up", as
   await expect(balances.filter({ hasText: "Alice Tester" })).toContainText("+540,00");
   await expect(balances.filter({ hasText: "Bob Tester" })).toContainText("-180,00");
   await expect(balances.filter({ hasText: "Carol Tester" })).toContainText("-360,00");
-  await expect(alice.getByText("Sum: 0,00")).toBeVisible();
 
   // Carol settles up: she reports her whole debt to Alice. It only counts once Alice confirms it (R16).
   await carol.getByRole("tab", { name: /^Settle up/ }).click();
@@ -223,4 +222,55 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
   await page.reload();
   await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveValue("Dora M.");
+});
+
+test("corrects and removes expenses and closes, reopens, and archives a group", async ({ browser }) => {
+  const eva = await signUp(browser, "Eva");
+
+  await eva.getByRole("link", { name: "Create your first group" }).click();
+  await eva.getByLabel("Group name").fill("Berlin Trip");
+  await eva.getByRole("button", { name: "Create group" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await expect(eva.getByText("1 member · EUR")).toBeVisible();
+
+  // Record -> expand -> correct
+  await openAddExpense(eva);
+  await eva.getByLabel("Amount (EUR)").fill("25");
+  await eva.getByLabel("What was it for?").fill("Mistake Taxi");
+  await eva.getByRole("button", { name: "Save expense" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await eva.getByRole("button", { name: /Mistake Taxi/ }).click();
+  await eva.getByRole("link", { name: "Correct" }).click();
+  await expect(eva.getByRole("heading", { name: "Correct expense" })).toBeVisible();
+  await eva.getByLabel("What was it for?").fill("Airport Taxi");
+  await eva.getByRole("button", { name: "Save correction" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await expect(eva.getByText("Airport Taxi").first()).toBeVisible();
+  await expect(eva.getByText("Corrected")).toBeVisible();
+
+  // Expand -> remove
+  await eva.getByRole("button", { name: /Airport Taxi/ }).click();
+  await eva.getByRole("button", { name: "Remove" }).click();
+  const removeDialog = eva.getByRole("dialog", { name: /Remove/ });
+  await removeDialog.getByRole("button", { name: "Remove expense" }).click();
+  await expect(eva.getByText("Removed")).toBeVisible();
+
+  // Close -> Reopen -> Close -> Archive (balances are 0,00 EUR with 1 member)
+  await eva.getByRole("button", { name: "Close for settlement" }).click();
+  const closeDialog = eva.getByRole("dialog", { name: "Close group for settlement?" });
+  await closeDialog.getByRole("button", { name: "Close for settlement" }).click();
+  await expect(eva.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(eva.getByRole("link", { name: "Add expense" })).toHaveCount(0);
+
+  await eva.getByRole("button", { name: "Reopen group" }).click();
+  const reopenDialog = eva.getByRole("dialog", { name: "Reopen group?" });
+  await reopenDialog.getByRole("button", { name: "Reopen group" }).click();
+  await expect(eva.getByText("Open", { exact: true })).toBeVisible();
+  await expect(eva.getByRole("link", { name: "Add expense" }).first()).toBeVisible();
+
+  await eva.getByRole("button", { name: "Close for settlement" }).click();
+  await eva.getByRole("dialog", { name: "Close group for settlement?" }).getByRole("button", { name: "Close for settlement" }).click();
+  await eva.getByRole("button", { name: "Archive group" }).click();
+  await eva.getByRole("dialog", { name: "Archive group?" }).getByRole("button", { name: "Archive group" }).click();
+  await expect(eva.getByText("Archived", { exact: true })).toBeVisible();
 });

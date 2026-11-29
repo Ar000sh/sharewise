@@ -33,7 +33,15 @@ function describe(entry: Notification): string {
       return `${who} waived part of your debt in ${group}`;
     case "EXPENSE_RECORDED":
       return `${who} recorded an expense in ${group}`;
+    case "MEMBER_REMOVED":
+      return `${who} removed you from ${group}`;
   }
+}
+
+function formatOccurredAt(timestamp: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(
+    new Date(timestamp),
+  );
 }
 
 /**
@@ -231,16 +239,25 @@ export function Inbox() {
           <h2 className="text-2xl">Notifications</h2>
           <ul className="card divide-y">
             {entries.map((entry) => (
-              <li key={entry.id} className="flex items-center gap-3 px-5 py-4">
+              <li key={entry.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
                 {entry.readAt ? (
-                  <span className="flex-1 text-muted">{describe(entry)}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-muted">{describe(entry)}</span>
+                    <span className="text-xs text-muted">{formatOccurredAt(entry.occurredAt)}</span>
+                  </div>
                 ) : (
                   <>
-                    <button type="button" onClick={() => void markRead(entry)} className="flex-1 text-left font-bold">
-                      {describe(entry)}
+                    <button type="button" onClick={() => void markRead(entry)} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+                      <span className="font-bold">{describe(entry)}</span>
+                      <span className="text-xs font-normal text-muted">{formatOccurredAt(entry.occurredAt)}</span>
                     </button>
                     <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-on-warning">New</span>
                   </>
+                )}
+                {entry.group?.id && entry.type !== "MEMBER_REMOVED" && (
+                  <Link href={`/groups/${entry.group.id}`} className="text-sm font-bold underline">
+                    Open group
+                  </Link>
                 )}
               </li>
             ))}

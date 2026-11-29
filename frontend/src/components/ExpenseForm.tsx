@@ -6,6 +6,7 @@ import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { api } from "@/lib/api";
 import {
+  amountToCents,
   centsToAmount,
   equalShares,
   eurosToCents,
@@ -15,6 +16,7 @@ import {
   percentToHundredths,
 } from "@/lib/money";
 
+type Expense = components["schemas"]["Expense"];
 type Member = components["schemas"]["Member"];
 type SplitStrategy = "EQUAL" | "EXACT" | "PERCENTAGE";
 
@@ -28,6 +30,7 @@ type Props = {
   groupId: string;
   members: Member[];
   currentUserId: string;
+  initialExpense?: Expense;
   onRecorded: () => void;
 };
 
@@ -37,23 +40,43 @@ function today(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Props) {
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(today);
+function initialTypedShares(expense: Expense | undefined): Record<string, string> {
+  if (!expense) return {};
+  if (expense.splitStrategy === "EXACT") {
+    return Object.fromEntries(expense.shares.map((s) => [s.participantId, s.owedShare]));
+  }
+  if (expense.splitStrategy === "PERCENTAGE" && expense.shares.length > 0) {
+    const total = amountToCents(expense.totalAmount);
+    if (total <= 0) return {};
+    const basisPoints = expense.shares.map((s) => Math.round((amountToCents(s.owedShare) / total) * 10000));
+    const diff = 10000 - basisPoints.reduce((a, b) => a + b, 0);
+    basisPoints[0] += diff;
+    return Object.fromEntries(expense.shares.map((s, i) => [s.participantId, (basisPoints[i] / 100).toFixed(2)]));
+  }
+  return {};
+}
+
+export function ExpenseForm({ groupId, members, currentUserId, initialExpense, onRecorded }: Props) {
+  const [title, setTitle] = useState(initialExpense?.title ?? "");
+  const [amount, setAmount] = useState(initialExpense ? centsToAmount(amountToCents(initialExpense.totalAmount)) : "");
+  const [date, setDate] = useState(initialExpense?.date ?? today);
   const [paidBy, setPaidBy] = useState(
-    members.find((m) => m.userId === currentUserId)?.userId ?? members[0]?.userId ?? "",
+    initialExpense?.paidBy ?? members.find((m) => m.userId === currentUserId)?.userId ?? members[0]?.userId ?? "",
   );
   // Only the recorder is in the split at first (R18); everybody else is ticked on purpose. The group page hands this form
   // a new member list whenever somebody joins, and a person nobody ticked must never slip into the split (design
   // 2026-11-11, D1).
-  const [included, setIncluded] = useState<string[]>([currentUserId]);
+  const [included, setIncluded] = useState<string[]>(() =>
+    initialExpense
+      ? Array.from(new Set([currentUserId, ...initialExpense.shares.map((s) => s.participantId)]))
+      : [currentUserId],
+  );
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
 
-  const [splitStrategy, setSplitStrategy] = useState<SplitStrategy>("EQUAL");
+  const [splitStrategy, setSplitStrategy] = useState<SplitStrategy>(initialExpense?.splitStrategy ?? "EQUAL");
   // What was typed per member, keyed by userId; only the ticked members count (a box of an unticked member is hidden).
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState<Record<string, string>>(() => initialTypedShares(initialExpense));
 
   const participants = members.filter((m) => included.includes(m.userId));
   const cents = eurosToCents(amount);
@@ -84,6 +107,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
     if (busy) return;
     if (!title.trim()) return setError("Please enter a title.");
     if (cents === null) return setError("Please enter a valid amount, e.g. 19,99.");
+    if (!date) return setError("Please choose a date.");
     if (splitStrategy !== "EQUAL") {
       const unit = splitStrategy === "EXACT" ? "amount" : "percentage";
       const bad = participants.find((_, i) => parsed[i] === null);
@@ -97,8 +121,9 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
     }
     setBusy(true);
     try {
-      await api(`/groups/${groupId}/expenses`, {
-        method: "POST",
+      const path = initialExpense ? `/groups/${groupId}/expenses/${initialExpense.id}` : `/groups/${groupId}/expenses`;
+      await api(path, {
+        method: initialExpense ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
@@ -239,7 +264,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded }: Pro
       <ErrorBanner error={error} />
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy} className="btn-primary">
-          Save expense
+          {initialExpense ? "Save correction" : "Save expense"}
         </button>
         <Link href={`/groups/${groupId}`} className="btn-secondary">
           Cancel
