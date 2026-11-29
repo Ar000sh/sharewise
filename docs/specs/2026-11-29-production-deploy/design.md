@@ -62,7 +62,7 @@ rebuild.
 
 ```
 Internet ──https 443 / http 80──> app VM  (public IP + DNS label, NSG: 80, 443 only)
-                                   Caddy ──/realms/*, /resources/*──> keycloak:8080
+                                   Caddy ──/realms/sharewise/*, /resources/*──> keycloak:8080
                                          └─everything else──────────> frontend:3000
                                    frontend ──http──> backend:8080        (docker network only)
                                    backend, keycloak ──5432──┐
@@ -114,8 +114,8 @@ guard: replacing it is harmless by design.
 - **Data VM:** `postgres:17` on the private IP, data in a named volume, an init script that creates the `keycloak`
   database and user next to `sharewise`. `restart: unless-stopped`.
 - **App VM:**
-  - `caddy:2`: automatic Let's Encrypt certificate for the DNS name; routes as in the picture. The Keycloak admin
-    console (`/admin`) is not routed.
+  - `caddy:2`: automatic Let's Encrypt certificate for the DNS name. Routes only `/realms/sharewise/*` and
+    `/resources/*` to Keycloak, everything else to the frontend; `/realms/master` and `/admin` are not routed (F2).
   - `keycloak` 26.8.1 in production mode: `start --import-realm`, `KC_DB=postgres` on the data VM,
     `KC_HOSTNAME=https://<dns>`, `KC_PROXY_HEADERS=xforwarded`, `KC_HTTP_ENABLED=true` (TLS ends at Caddy).
   - `backend`: `ghcr.io/ar000sh/sharewise-backend:<sha>` with `SPRING_DATASOURCE_URL=jdbc:postgresql://10.20.1.5:5432/sharewise`,
@@ -139,8 +139,11 @@ main:          ... → e2e → publish → infra → deploy
 | Job | What it does |
 |---|---|
 | `repo` (existing) | adds `terraform fmt -check` and `terraform validate` (through `.githooks/gate.mjs`, so the push gate runs them too) |
-| `infra` (new, main only, after `publish`) | log in with `id-sharewise-ci` (OIDC), `terraform init` + `terraform apply -auto-approve`. No changes → no-op in about a minute |
-| `deploy` (new, main only, after `infra`) | `az vm run-command invoke` on the data VM (fetch its compose file at the SHA, `pull`, `up -d`), then on the app VM (same, with `IMAGE_TAG=<sha>`), then wait until `https://<dns>/login` answers |
+| `infra` (new, main only, after `publish`) | log in with `id-sharewise-ci` (OIDC), `terraform init` + `terraform apply -auto-approve -lock-timeout=10m`. No changes → no-op in about a minute |
+| `deploy` (new, main only, after `infra`) | skip when `github.sha` is no longer the head of `main` (F4); `az vm run-command invoke` on the data VM (`cloud-init status --wait` (F3), fetch its compose file at the SHA, `pull`, `up -d`), then on the app VM (same, with `IMAGE_TAG=<sha>`), then wait until `https://<dns>/login` answers |
+
+`infra` and `deploy` share the concurrency group `production` with `cancel-in-progress: false`: one rollout at a time,
+and GitHub drops an older run that is still waiting when a newer one arrives (F4).
 
 `ci-passed` (the required check) stays as it is and does **not** wait for `infra` or `deploy`: a failing deploy must not
 block merging, and the PR is already merged when they run anyway. (call)
@@ -157,11 +160,28 @@ two months of the $100). `az vm deallocate` by hand stops the VM cost when neede
   to D (Container Apps) is the other option and the P3 change-driver story.
 - Vercel (E), backups, monitoring, shutdown schedule: only if the purpose or the budget changes.
 
-## Failure modes (to be filled by `/edge-case-probe` plan mode)
+## Failure modes (`/edge-case-probe` plan mode, 29.11)
 
-Known so far: B-series capacity in `polandcentral` can disappear (apply fails, nothing running is touched); Let's
-Encrypt rate limit if the app VM is rebuilt many times a week (5 certificates per name per week); two `main` merges in
-quick succession (the second `infra` waits on the state lock; `deploy` order follows).
+Ranked by impact × likelihood. Only cases that can really happen through the pipeline or a visitor.
+
+| # | Case | Who hits it, how often | What happens | What stops it | Mark |
+|---|---|---|---|---|---|
+| F1 | **The session cookie has no `Secure` flag** (`frontend/src/lib/session.ts:36`) | Anyone who types the address without `https://` on a shared network (demo room Wi-Fi): the first request goes to port 80 with the cookie in clear text before Caddy redirects | Access and refresh token readable on the network; someone else can act as that user for a week | Add `Secure` to the session cookie and the login-flow cookie, always (browsers accept `Secure` cookies on `http://localhost`, so local development and the e2e test keep working) | **needs a test** (`session.test.ts`: the Set-Cookie value contains `Secure`) |
+| F2 | **Keycloak's `master` realm is public** if Caddy routes all of `/realms/*` | Any bot scanning the internet, daily: `/realms/master/protocol/openid-connect/token` with `admin-cli` accepts password guesses for the Keycloak admin | Full control over users and the realm if the password falls | Caddy routes only `/realms/sharewise/*` and `/resources/*`; `/realms/master`, `/admin` get a 404. The admin password is also random (32 characters) | **handled by design** (Caddyfile; checked once with `curl` after the first deploy) |
+| F3 | **Deploy reaches a brand-new app VM while cloud-init is still installing Docker** | The first deploy, and every time Terraform replaces the app VM (a size or image change): `infra` returns as soon as the VM exists, cloud-init needs a few minutes more | `docker: command not found`, deploy red, app down until the next merge | The deploy script starts with `cloud-init status --wait` on each VM | **handled by design** (one line) |
+| F4 | **Two merges close together deploy out of order** | The user merges two PRs within ~15 min (a stack of branches, the usual end of an exercise). Each `main` commit has its own workflow run (`ci.yml` concurrency per SHA) | Second `terraform apply` fails on the state lock; or the older run deploys after the newer one, so production runs the older SHA | `infra` and `deploy` share one concurrency group `production` (`cancel-in-progress: false`), so they run one at a time and a waiting older run is dropped by GitHub; the deploy skips when `github.sha` is no longer the head of `main`; `terraform apply -lock-timeout=10m` | **handled by design** |
+| F5 | **A Terraform change would replace the data VM** | Editing the data VM (size, image, disk) in a PR; with no approval step it applies on merge | Database and all demo data gone | `prevent_destroy` makes the plan fail instead; `ignore_changes = [custom_data]` (section "Protecting the data VM") | **handled by design** |
+| F6 | **A failing Flyway migration on the production database** | A migration that passes on the fresh Testcontainers database but fails on data that has grown (e.g. a NOT NULL column on rows that exist) | Backend crash-loops (`restart: unless-stopped`), app shows errors until a fix is merged | Demo only: fix forward with the next commit. The CI e2e runs on an empty database and cannot catch it | **accepted** |
+| F7 | **The data VM has no outbound internet** | First apply, if Azure has already switched off default outbound access for new subnets | cloud-init cannot install Docker; Postgres never runs; deploy on the data VM fails visibly | `default_outbound_access_enabled = true` on the subnet (builder checks, see "Left to the builder") | **handled by design** |
+| F8 | **Realm changes do not reach production** | Whoever edits `sharewise-realm.json` later (a new client setting, a redirect URI) | Keycloak imports the file only while the realm does not exist yet; production keeps the old settings without a warning | Known limit, written in `RUNNING.md`: change it in production by hand, or drop the `keycloak` database | **accepted** |
+| F9 | **Open registration on the public internet** | Bots that find the login page create accounts, weeks after the first deploy | Junk users in Keycloak; they see nothing of other groups (membership checks) | Demo only (P3). Switch `registrationAllowed` off in production by hand if it happens | **accepted** |
+| F10 | **Let's Encrypt rate limit** | Replacing the app VM more than about five times in a week (the certificate lives on the VM) | No certificate, browser warning for up to a week | Rebuilds are rare; Caddy falls back to a second CA (ZeroSSL) on its own | **accepted** |
+
+Also considered and not a risk here: the backend and actuator are not routed, so not public; the passwords never pass
+through `run-command` (only the SHA does), and cloud-init data cannot be read back through the Azure API; the backend
+starting before Keycloak is fine because the keys are fetched on the first token (F13); the state holds the passwords
+but sits in a storage account reachable only with Azure AD roles; Docker Hub pull limits do not bite at a few pulls a
+day.
 
 ## Left to the builder
 
