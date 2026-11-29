@@ -58,6 +58,8 @@
 
 **Hinted for later steps, not needed for Ex4/5:** containers (Ex6), CI pipelines (Ex7), eduDSCloud/Proxmox (Ex8), Azure, RabbitMQ (Intro slide 7).
 
+(note:) Our production runs on AWS (`docs/specs/2026-11-29-production-deploy/design.md`). That is our choice, not the professor's: the slides name eduDSCloud/Proxmox for Ex8. Whether Ex8 also needs a deploy to eduDSCloud is still to be asked.
+
 ## 3b. Gateway / routing (heard in class, NOT on the slides)
 
 - Slides only say: Next.js API routes can be a **BFF** (03.TechStack slide 10). The lecture-11 row on Intro slide 7 lists "API-Gateway" (08.12, P3 material).
