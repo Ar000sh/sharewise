@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Starts one VM's containers at one commit: deploy.sh <app|data> <sha>
+# Starts one VM's containers at one commit: deploy.sh <app|data> <sha> [image-tag]
 #
-# Runs as root on the VM, sent by the pipeline through `az vm run-command` (no SSH, design P4). It fetches this role's
+# Runs as root on the VM, sent by the pipeline through SSM Run Command (no SSH, design P4). It fetches this role's
 # compose files from the public repository at <sha>, so they are versioned with the code (P11), and starts the images
 # tagged <sha>, the ones CI tested and published. /opt/sharewise/.env (passwords, addresses) was written by cloud-init.
+# [image-tag] is for a deploy by hand only: compose files of one commit with the images of another (the very first
+# deploy, before deploy/ was on main, or a rollback to older images).
 set -euo pipefail
 
-role="${1:?usage: deploy.sh <app|data> <sha>}"
-sha="${2:?usage: deploy.sh <app|data> <sha>}"
+role="${1:?usage: deploy.sh <app|data> <sha> [image-tag]}"
+sha="${2:?usage: deploy.sh <app|data> <sha> [image-tag]}"
+image_tag="${3:-$sha}"
 case "$role" in
 	app | data) ;;
 	*) echo "unknown role '$role', expected app or data" >&2; exit 2 ;;
@@ -32,6 +35,6 @@ else
 	fetch docker/keycloak/sharewise-realm.json keycloak/sharewise-realm.json
 fi
 
-IMAGE_TAG="$sha" docker compose --project-name sharewise --env-file /opt/sharewise/.env -f "$dir/compose.yml" \
+IMAGE_TAG="$image_tag" docker compose --project-name sharewise --env-file /opt/sharewise/.env -f "$dir/compose.yml" \
 	up -d --pull always --remove-orphans
-echo "deployed $role at $sha"
+echo "deployed $role at $sha (images $image_tag)"
