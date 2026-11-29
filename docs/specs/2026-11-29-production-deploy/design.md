@@ -154,7 +154,7 @@ main:          ... → e2e → publish → infra → deploy
 
 | Job | What it does |
 |---|---|
-| `repo` (existing) | adds `terraform fmt -check` and `terraform validate` (through `.githooks/gate.mjs`, so the push gate runs them too) |
+| `repo` (existing) | adds `terraform fmt -check` and `terraform validate` as its own steps, in CI only (P15) |
 | `infra` (new, main only, after `publish`) | assume `sharewise-ci` through OIDC (`aws-actions/configure-aws-credentials`), `terraform init` + `terraform apply -auto-approve -lock-timeout=10m` |
 | `deploy` (new, main only, after `infra`) | skip when `github.sha` is no longer the head of `main` (F4); `aws ssm send-command` (`AWS-RunShellScript`) on the data VM, then the app VM: `deploy.sh <role> <sha>`; wait for the command and fail on its exit code; then wait until `https://<host>/login` answers |
 
