@@ -6,19 +6,15 @@ const CONTRACT = 'docs/api/openapi.yaml';
 // files: the paths a push changes, or null when they are unknown (then everything runs).
 // Skipping is safe only for a group that cannot be affected, so the rules lean towards running:
 //   frontend: only when the push touches frontend/ or the contract (the frontend types are generated from it)
-//   backend:  unless every file is under frontend/, infra/ or deploy/ or is a document; anything else (the realm file,
-//             the compose file, the hooks, the contract) can change what the backend tests do. Terraform (infra/) and
-//             the production compose files (deploy/) are used by no backend test
-//   repo:     always (contract lint, hook tests and the terraform checks take about a minute)
-const NOT_USED_BY_BACKEND_TESTS = ['frontend/', 'infra/', 'deploy/'];
-
+//   backend:  unless every file is under frontend/ or is a document; anything else (the realm file, the compose file,
+//             the hooks, the contract) can change what the backend tests do
+//   repo:     always (contract lint and hook tests take about 30 seconds)
 export function groupsToRun(files) {
 	if (files === null) {
 		return ['backend', 'frontend', 'repo'];
 	}
 	const groups = [];
-	const backendRelevant = (file) => !file.endsWith('.md') && !NOT_USED_BY_BACKEND_TESTS.some((dir) => file.startsWith(dir));
-	if (files.some(backendRelevant)) {
+	if (files.some((file) => !file.startsWith('frontend/') && !file.endsWith('.md'))) {
 		groups.push('backend');
 	}
 	if (files.some((file) => file.startsWith('frontend/') || file === CONTRACT)) {

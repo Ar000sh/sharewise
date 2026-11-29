@@ -25,11 +25,6 @@ test('aChangeOutsideBothAppsRunsTheBackendToBeSafe', () => {
 	assert.deepEqual(groupsToRun(['.githooks/gate.mjs']), ['backend', 'repo']);
 });
 
-test('anInfraOnlyPushSkipsTheBackendTests', () => {
-	// Terraform and the production compose files are not used by any backend test
-	assert.deepEqual(groupsToRun(['infra/vms.tf', 'deploy/app/compose.yml']), ['repo']);
-});
-
 test('aMixedPushRunsEveryGroupItTouches', () => {
 	assert.deepEqual(groupsToRun(['frontend/src/lib/money.ts', 'backend/pom.xml']), ['backend', 'frontend', 'repo']);
 });
