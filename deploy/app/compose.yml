@@ -1,0 +1,74 @@
+# The app VM: everything that keeps no data of its own, so the VM can be rebuilt at any time. Started by deploy.sh
+# with IMAGE_TAG=<sha> and /opt/sharewise/.env from cloud-init (PUBLIC_HOST, DB_HOST, passwords).
+# Only Caddy publishes ports; frontend, backend and Keycloak are reachable inside this Docker network only.
+# Design: docs/specs/2026-11-29-production-deploy/design.md
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?missing in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate: kept across restarts so Let's Encrypt is asked only once per VM (F10).
+      - caddy-data:/data
+    restart: unless-stopped
+    logging: *logging
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    # Imports the realm only while it does not exist yet; later edits of the file need a manual step (F8).
+    command: start --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://${DB_HOST:?missing in .env}:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?missing in .env}
+      # The one public address, the same for the browser, the frontend server and the backend.
+      KC_HOSTNAME: https://${PUBLIC_HOST}
+      # TLS ends at Caddy, which forwards plain HTTP with X-Forwarded-* headers.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?missing in .env}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    image: ghcr.io/ar000sh/sharewise-backend:${IMAGE_TAG:?set by deploy.sh}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST}:5432/sharewise
+      SPRING_DATASOURCE_USERNAME: sharewise
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?missing in .env}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
+    # The public name points at this VM's own Caddy, so calls to the issuer stay on the VM instead of leaving through
+    # the public IP and coming back in.
+    extra_hosts:
+      - "${PUBLIC_HOST}:host-gateway"
+    restart: unless-stopped
+    logging: *logging
+
+  frontend:
+    image: ghcr.io/ar000sh/sharewise-frontend:${IMAGE_TAG}
+    environment:
+      APP_URL: https://${PUBLIC_HOST}
+      BACKEND_URL: http://backend:8080
+      KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/realms/sharewise
+      KEYCLOAK_CLIENT_ID: sharewise-web
+    extra_hosts:
+      - "${PUBLIC_HOST}:host-gateway"
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  caddy-data:
