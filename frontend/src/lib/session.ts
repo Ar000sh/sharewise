@@ -31,14 +31,20 @@ export function readCookie(req: Request, name: string): string | undefined {
 }
 
 /** Set-Cookie value that stores access and refresh token where only the server can read them. */
+function secureCookieSuffix(): string {
+  return new URL(appUrl()).protocol === "https:" ? "; Secure" : "";
+}
+
 export function sessionCookie(t: Tokens): string {
-  const value = [t.accessToken, t.refreshToken, String(t.expiresAt)].join(SEPARATOR);
-  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${WEEK_SECONDS}`;
+  const value = [t.accessToken, t.refreshToken, String(t.expiresAt)].join(
+    SEPARATOR,
+  );
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${WEEK_SECONDS}${secureCookieSuffix()}`;
 }
 
 /** Set-Cookie value that deletes the session cookie. */
 export function clearedSessionCookie(): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookieSuffix()}`;
 }
 
 /** The tokens in the request's session cookie, or undefined when there is none or it is not ours. */
@@ -47,19 +53,25 @@ export function readSession(req: Request): Tokens | undefined {
   if (!raw) return undefined;
   const [accessToken, refreshToken, expiresAt, ...extra] = raw.split(SEPARATOR);
   const expires = Number(expiresAt);
-  if (!accessToken || !refreshToken || extra.length > 0 || !Number.isFinite(expires)) return undefined;
+  if (
+    !accessToken ||
+    !refreshToken ||
+    extra.length > 0 ||
+    !Number.isFinite(expires)
+  )
+    return undefined;
   return { accessToken, refreshToken, expiresAt: expires };
 }
 
 /** Set-Cookie value for the short-lived cookie that carries state, PKCE verifier and returnTo through Keycloak. */
 export function loginFlowCookie(flow: LoginFlow): string {
   const value = encodeURIComponent(JSON.stringify(flow));
-  return `${LOGIN_FLOW_COOKIE}=${value}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${LOGIN_FLOW_SECONDS}`;
+  return `${LOGIN_FLOW_COOKIE}=${value}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${LOGIN_FLOW_SECONDS}${secureCookieSuffix()}`;
 }
 
 /** Set-Cookie value that deletes the login-flow cookie once the callback has used it. */
 export function clearedLoginFlowCookie(): string {
-  return `${LOGIN_FLOW_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${LOGIN_FLOW_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${secureCookieSuffix()}`;
 }
 
 /** The login flow stored by the login route, or undefined when missing or damaged. */
@@ -68,8 +80,13 @@ export function readLoginFlow(req: Request): LoginFlow | undefined {
   if (!raw) return undefined;
   try {
     const flow = JSON.parse(decodeURIComponent(raw)) as Partial<LoginFlow>;
-    if (typeof flow.state !== "string" || typeof flow.verifier !== "string") return undefined;
-    return { state: flow.state, verifier: flow.verifier, returnTo: safeReturnTo(flow.returnTo ?? null) };
+    if (typeof flow.state !== "string" || typeof flow.verifier !== "string")
+      return undefined;
+    return {
+      state: flow.state,
+      verifier: flow.verifier,
+      returnTo: safeReturnTo(flow.returnTo ?? null),
+    };
   } catch {
     return undefined;
   }
@@ -83,7 +100,8 @@ const SITE = "http://same-site.invalid";
  * still be on our own origin once the URL is parsed the way a browser does it. Everything else becomes "/".
  */
 export function safeReturnTo(value: string | null): string {
-  if (!value || !value.startsWith("/") || value[1] === "/" || value[1] === "\\") return "/";
+  if (!value || !value.startsWith("/") || value[1] === "/" || value[1] === "\\")
+    return "/";
   if (/[\\\u0000-\u001f\u007f]/.test(value)) return "/";
   return new URL(value, SITE).origin === SITE ? value : "/";
 }

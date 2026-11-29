@@ -14,6 +14,8 @@ spring:
           # Testcontainers Keycloak. The signing keys are fetched on the first token, so the backend starts without
           # Keycloak (F13).
           issuer-uri: http://localhost:8180/realms/sharewise
+          audiences:
+            - sharewise-web
   modulith:
     events:
       # An event whose listener failed or was cut off (for example by a restart) stays unfinished in

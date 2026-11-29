@@ -30,6 +30,6 @@ export function CorrectExpenseForm({ groupId, expense, onCorrected }: { groupId:
     <p className="text-sm text-muted">Payer and participants stay the same. The original expense and confirmed payments are preserved.</p>
     <label>Corrected title<input className="block rounded border p-2" required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} /></label>
     <label>Corrected amount (€)<input className="block rounded border p-2" inputMode="decimal" required value={amount} onChange={e=>setAmount(e.target.value)} /></label>
-    <ErrorBanner error={error}/><div className="flex gap-2"><button className="button-secondary" disabled={busy}>Save correction</button><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Cancel</button></div>
+    <ErrorBanner error={error}/><div className="flex gap-2"><button className="btn-secondary" disabled={busy}>Save correction</button><button type="button" className="btn-secondary" disabled={busy} onClick={()=>setEditing(false)}>Cancel</button></div>
   </form>;
 }

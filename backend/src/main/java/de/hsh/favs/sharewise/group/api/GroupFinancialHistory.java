@@ -14,6 +14,15 @@ public interface GroupFinancialHistory {
 	 */
 	Snapshot capture(GroupId group);
 
+	/**
+	 * Advisory review under the caller's group lock; never treats delayed booking as
+	 * zero.
+	 */
+	Review review(GroupId group);
+
+	record Review(Snapshot snapshot, int pendingPayments, boolean processingPending) {
+	}
+
 	record Snapshot(List<Expense> expenses, List<Payment> payments, List<Balance> balances) {
 	}
 

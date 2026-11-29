@@ -103,7 +103,11 @@ public final class KeycloakUsers {
 			return;
 		}
 		Map<String, Object> client = Map.of("clientId", TEST_CLIENT, "enabled", true, "publicClient", true,
-				"directAccessGrantsEnabled", true, "standardFlowEnabled", false);
+				"directAccessGrantsEnabled", true, "standardFlowEnabled", false, "protocolMappers",
+				List.of(Map.of("name", "sharewise-test-audience", "protocol", "openid-connect", "protocolMapper",
+						"oidc-audience-mapper", "consentRequired", false, "config",
+						Map.of("included.client.audience", TEST_CLIENT, "id.token.claim", "false", "access.token.claim",
+								"true", "userinfo.token.claim", "false"))));
 		HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/admin/realms/" + REALM + "/clients"))
 			.header("Authorization", "Bearer " + adminToken)
 			.header("Content-Type", "application/json")

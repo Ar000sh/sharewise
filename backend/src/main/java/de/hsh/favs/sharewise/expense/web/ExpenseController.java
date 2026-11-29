@@ -56,6 +56,17 @@ class ExpenseController {
 				Money.eur(request.totalAmount())));
 	}
 
+	record RemoveExpenseRequest(
+			@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 500) String reason) {
+	}
+
+	@PostMapping("/{expenseId}/remove")
+	ExpenseResponse removeExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
+			@Valid @RequestBody RemoveExpenseRequest request) {
+		return ExpenseResponse.of(expenses.removeExpense(new GroupId(groupId),
+				new de.hsh.favs.sharewise.expense.api.ExpenseId(expenseId), caller(), request.reason()));
+	}
+
 	@GetMapping
 	List<ExpenseResponse> listExpenses(@PathVariable UUID groupId) {
 		return expenses.listExpenses(new GroupId(groupId), caller()).stream().map(ExpenseResponse::of).toList();

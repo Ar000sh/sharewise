@@ -105,4 +105,8 @@ public class Membership {
 		this.balanceStatusAt = occurredAt;
 	}
 
+	void leave() {
+		status = MembershipStatus.FORMER_MEMBER;
+	}
+
 }

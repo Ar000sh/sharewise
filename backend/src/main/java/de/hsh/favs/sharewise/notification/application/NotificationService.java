@@ -210,4 +210,16 @@ public class NotificationService {
 		notifications.markAllRead(caller.value(), clock.instant());
 	}
 
+	@Transactional
+	public void recordExpenseRemoved(de.hsh.favs.sharewise.expense.api.ExpenseRemoved event) {
+		Set<UserId> recipients = new LinkedHashSet<>();
+		event.shares().forEach(s -> recipients.add(s.participantId()));
+		recipients.add(event.paidBy());
+		recipients.remove(event.removedBy());
+		for (UserId recipient : recipients) {
+			record(Notification.notify(recipient, NotificationType.EXPENSE_REMOVED, event.groupId(), event.removedBy(),
+					event.reversalId(), event.occurredAt()));
+		}
+	}
+
 }

@@ -6,6 +6,9 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Min;
+import jakarta.servlet.http.HttpServletResponse;
+import de.hsh.favs.sharewise.group.persistence.ArchiveSummaryRow;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +39,25 @@ class GroupLifecycleController {
 	@GetMapping("/archives")
 	List<GroupArchiveService.Archive> archives(@PathVariable UUID groupId) {
 		return service.listArchives(new GroupId(groupId), user.get().userId());
+	}
+
+	@GetMapping("/closure-readiness")
+	GroupArchiveService.Readiness readiness(@PathVariable UUID groupId, HttpServletResponse response) {
+		response.setHeader("Cache-Control", "private, no-store");
+		return service.readiness(new GroupId(groupId), user.get().userId());
+	}
+
+	@GetMapping("/archive-summaries")
+	List<ArchiveSummaryRow> summaries(@PathVariable UUID groupId, HttpServletResponse response) {
+		response.setHeader("Cache-Control", "private, no-store");
+		return service.summaries(new GroupId(groupId), user.get().userId());
+	}
+
+	@GetMapping("/archives/{version}")
+	GroupArchiveService.Archive archive(@PathVariable UUID groupId, @PathVariable @Min(1) int version,
+			HttpServletResponse response) {
+		response.setHeader("Cache-Control", "private, no-store");
+		return service.archive(new GroupId(groupId), user.get().userId(), version);
 	}
 
 	@PostMapping("/close")

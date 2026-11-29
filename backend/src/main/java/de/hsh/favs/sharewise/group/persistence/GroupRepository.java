@@ -13,6 +13,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface GroupRepository extends JpaRepository<Group, UUID> {
 
+	@Query("""
+			select new de.hsh.favs.sharewise.group.persistence.ArchiveSummaryRow(a.version, a.closedBy, a.closedAt)
+			from Group g join g.archives a where g.id = :id order by a.version
+			""")
+	List<ArchiveSummaryRow> archiveSummaries(@Param("id") UUID id);
+
+	@Query("select count(a) from Group g join g.archives a where g.id = :id")
+	int countArchives(@Param("id") UUID id);
+
+	@Query("select a from Group g join g.archives a where g.id = :id and a.version = :version")
+	Optional<de.hsh.favs.sharewise.group.domain.GroupArchive> archive(@Param("id") UUID id,
+			@Param("version") int version);
+
 	/**
 	 * Answered by the database, so callers outside a transaction never touch lazy state.
 	 */
@@ -39,6 +52,12 @@ public interface GroupRepository extends JpaRepository<Group, UUID> {
 			and i.expiresAt >= :now
 			order by i.createdAt desc, i.id desc""")
 	List<PendingInvitationRow> findPendingInvitationsFor(@Param("userId") UUID userId, @Param("now") Instant now);
+
+	@Query("""
+			select distinct g.id from Group g join g.invitations i
+			where i.status = de.hsh.favs.sharewise.group.domain.InvitationStatus.PENDING
+			and i.expiresAt < :now""")
+	List<UUID> findIdsWithExpiredPendingInvitations(@Param("now") Instant now);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select g from Group g where g.id = :id")

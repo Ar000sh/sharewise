@@ -36,35 +36,43 @@ class GroupFinancialHistoryImpl implements GroupFinancialHistory {
 	@Override
 	@Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
 	public Snapshot capture(GroupId group) {
+		var review = review(group);
+		if (review.pendingPayments() > 0)
+			throw new DomainException(ErrorCode.PAYMENTS_PENDING, "Answer all pending payments before closing.");
+		if (review.processingPending())
+			throw new DomainException(ErrorCode.FINANCIAL_PROCESSING_PENDING,
+					"Financial updates are still processing. Try again shortly.");
+		return review.snapshot();
+	}
+
+	@Override
+	@Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+	public Review review(GroupId group) {
 		// Lock order everywhere is group, then ledger. Booking listeners only take the
 		// ledger lock.
-		ledgers.createIfAbsent(group.value());
-		ledgers.findForUpdate(group.value()).orElseThrow();
+		ledgers.findForUpdate(group.value());
 		var expenseRows = expenses.of(group);
 		var paymentRows = payments.findByGroupIdOrderByCreatedAtDesc(group.value());
-		if (paymentRows.stream().anyMatch(p -> p.status() == PaymentStatus.PENDING))
-			throw new DomainException(ErrorCode.PAYMENTS_PENDING, "Answer all pending payments before closing.");
+		int pending = (int) paymentRows.stream().filter(p -> p.status() == PaymentStatus.PENDING).count();
+		boolean processing = false;
 		for (var expense : expenseRows) {
-			requireBooked(group, expense.id());
+			processing |= !ledgers.isBooked(group.value(), expense.id());
 			if (expense.reversalId() != null)
-				requireBooked(group, expense.reversalId());
+				processing |= !ledgers.isBooked(group.value(), expense.reversalId());
 		}
 		for (var payment : paymentRows)
 			if (payment.status() == PaymentStatus.CONFIRMED || payment.status() == PaymentStatus.WAIVED)
-				requireBooked(group, payment.paymentId().value());
+				processing |= !ledgers.isBooked(group.value(), payment.paymentId().value());
 		Map<UUID, String> balances = new TreeMap<>();
 		groups.members(group).forEach(m -> balances.put(m.value(), "0.00"));
-		ledgers.balances(group).forEach(b -> balances.put(b.userId().value(), b.netBalance().amount().toPlainString()));
-		return new Snapshot(expenseRows, paymentRows.stream()
+		if (!processing)
+			ledgers.balances(group)
+				.forEach(b -> balances.put(b.userId().value(), b.netBalance().amount().toPlainString()));
+		var snapshot = new Snapshot(expenseRows, paymentRows.stream()
 			.map(p -> new Payment(p.paymentId().value(), p.fromDebtor().value(), p.toCreditor().value(),
 					p.amount().amount().toPlainString(), p.status().name(), p.note(), p.createdAt(), p.resolvedAt()))
 			.toList(), balances.entrySet().stream().map(b -> new Balance(b.getKey(), b.getValue())).toList());
-	}
-
-	private void requireBooked(GroupId group, UUID reference) {
-		if (!ledgers.isBooked(group.value(), reference))
-			throw new DomainException(ErrorCode.FINANCIAL_PROCESSING_PENDING,
-					"Financial updates are still processing. Try again shortly.");
+		return new Review(snapshot, pending, processing);
 	}
 
 }

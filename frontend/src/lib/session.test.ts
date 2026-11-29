@@ -1,6 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { clearedSessionCookie, readSession, safeReturnTo, sessionCookie } from "@/lib/session";
+import { describe, expect, it, vi } from "vitest";
+import {
+  clearedSessionCookie,
+  readSession,
+  safeReturnTo,
+  sessionCookie,
+} from "@/lib/session";
 
 describe("safeReturnTo", () => {
   it.each([
@@ -21,26 +26,42 @@ describe("safeReturnTo", () => {
   });
 
   it("keepsPathsWithQueryAndEncodedCharacters", () => {
-    expect(safeReturnTo("/groups/abc?tab=Balances")).toBe("/groups/abc?tab=Balances");
+    expect(safeReturnTo("/groups/abc?tab=Balances")).toBe(
+      "/groups/abc?tab=Balances",
+    );
     expect(safeReturnTo("/groups/a%5Cb")).toBe("/groups/a%5Cb");
   });
 });
 
 describe("session cookie", () => {
-  const tokens = { accessToken: "a.b.c", refreshToken: "d.e.f", expiresAt: 1_900_000_000_000 };
+  const tokens = {
+    accessToken: "a.b.c",
+    refreshToken: "d.e.f",
+    expiresAt: 1_900_000_000_000,
+  };
 
   it("isHttpOnlyAndSameSiteLaxAndReadsBackFromARequest", () => {
     const cookie = sessionCookie(tokens);
 
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
-    const req = new Request("http://localhost:3000/api/me", { headers: { cookie: cookie.split(";")[0] } });
+    const req = new Request("http://localhost:3000/api/me", {
+      headers: { cookie: cookie.split(";")[0] },
+    });
     expect(readSession(req)).toEqual(tokens);
   });
 
   it("isGoneAfterClearing", () => {
     expect(clearedSessionCookie()).toContain("Max-Age=0");
-    const req = new Request("http://localhost:3000/", { headers: { cookie: "sw_session=garbage" } });
+    const req = new Request("http://localhost:3000/", {
+      headers: { cookie: "sw_session=garbage" },
+    });
     expect(readSession(req)).toBeUndefined();
+  });
+
+  it("addsSecureWhenTheConfiguredAppUsesHttps", () => {
+    vi.stubEnv("APP_URL", "https://sharewise.example");
+    expect(sessionCookie(tokens)).toContain("; Secure");
+    expect(clearedSessionCookie()).toContain("; Secure");
   });
 });

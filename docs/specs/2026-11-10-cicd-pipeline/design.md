@@ -24,13 +24,9 @@ The professor gave no stage list for the pipeline; the stages below are our choi
   build artifacts).
 
 ## Non-goals (for now)
-- **Deploying to the cloud.** There is no cloud target yet. The pipeline ends with images in the registry; a deploy
-  stage is added when the cloud setup exists (its own design).
-- Separate pipelines per app. Backend and frontend share one contract (`docs/api/openapi.yaml`) and the e2e stage
-  needs both images, so they stay in one pipeline. Splitting per service belongs to the microservices step, where the
-  pipeline layout can follow the new architecture.
-- Path filters that skip the backend or frontend jobs. `main` must be fully green, and a skipped job is a check that
-  did not run.
+- **Deploying to the cloud.** There is no cloud target yet. The pipeline ends with images in the registry; a deploy stage is added when the cloud setup exists (its own design).
+- Separate pipelines per app. Backend and frontend share one contract (`docs/api/openapi.yaml`) and the e2e stage needs both images, so they stay in one pipeline. Splitting per service belongs to the microservices step, where the pipeline layout can follow the new architecture.
+- Path filters that skip the backend or frontend jobs. `main` must be fully green, and a skipped job is a check that did not run.
 - Release versioning (semver tags, changelogs), security scanning, performance tests.
 
 ## Anti-goals

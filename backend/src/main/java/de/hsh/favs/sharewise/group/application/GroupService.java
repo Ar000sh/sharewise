@@ -199,6 +199,25 @@ public class GroupService {
 	}
 
 	/**
+	 * Persists the EXPIRED status on every stored PENDING invitation whose 7-day validity
+	 * has passed (R9). Each affected group is locked so a concurrent accept or decline is
+	 * serialized cleanly.
+	 * @return how many invitations changed from PENDING to EXPIRED
+	 */
+	@Transactional
+	public int expirePendingInvitations() {
+		Instant now = clock.instant();
+		int expired = 0;
+		for (UUID groupId : groups.findIdsWithExpiredPendingInvitations(now)) {
+			Group group = groups.findByIdForUpdate(groupId).orElse(null);
+			if (group != null) {
+				expired += group.expirePendingInvitations(now);
+			}
+		}
+		return expired;
+	}
+
+	/**
 	 * The caller's open invitations, newest first. A read use case: one query that
 	 * returns plain rows, so no group is loaded and no lazy collection is touched.
 	 */
@@ -209,6 +228,24 @@ public class GroupService {
 			.map(row -> new PendingInvitationView(new InvitationId(row.invitationId()), new GroupId(row.groupId()),
 					row.groupName(), new UserId(row.invitedBy()), row.role(), row.expiresAt()))
 			.toList();
+	}
+
+	/** The caller leaves the group after the balance and last-admin checks pass. */
+	@Transactional
+	public void leaveGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var left = group.leaveGroup(caller, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(left);
+	}
+
+	/** An admin removes an active member after the balance check passes. */
+	@Transactional
+	public void removeMember(GroupId groupId, UserId caller, UserId member) {
+		Group group = lockedGroup(groupId.value());
+		var removed = group.removeMember(caller, member, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(removed);
 	}
 
 	private Group lockedGroup(UUID groupId) {

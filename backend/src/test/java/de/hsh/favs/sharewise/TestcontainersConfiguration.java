@@ -59,6 +59,7 @@ public class TestcontainersConfiguration {
 			String baseUrl = "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080);
 			KeycloakUsers.configure(baseUrl);
 			registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> baseUrl + "/realms/" + REALM);
+			registry.add("spring.security.oauth2.resourceserver.jwt.audiences[0]", () -> "sharewise-test");
 		};
 	}
 

@@ -41,4 +41,9 @@ class GroupLedgerListener {
 		ledgers.bookDebtWaiver(event);
 	}
 
+	@ApplicationModuleListener
+	void on(de.hsh.favs.sharewise.expense.api.ExpenseRemoved event) {
+		ledgers.bookRemoval(event);
+	}
+
 }

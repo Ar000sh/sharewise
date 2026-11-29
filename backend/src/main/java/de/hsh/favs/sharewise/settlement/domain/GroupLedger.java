@@ -94,6 +94,19 @@ public class GroupLedger {
 	}
 
 	/**
+	 * Reverses an removed expense once, preserving original entries and confirmed
+	 * payments.
+	 */
+	public void appendRemovalReversal(de.hsh.favs.sharewise.expense.api.ExpenseRemoved event, Instant now) {
+		entries.add(new LedgerEntry(this, event.paidBy(), event.totalAmount().negate(),
+				LedgerEntryType.EXPENSE_REVERSAL_PAID, event.reversalId(), now));
+		for (var share : event.shares()) {
+			entries.add(new LedgerEntry(this, share.participantId(), share.owedShare(),
+					LedgerEntryType.EXPENSE_REVERSAL_OWED, event.reversalId(), now));
+		}
+	}
+
+	/**
 	 * The balance of every person that has entries, in the order they first appear; the
 	 * sum is always zero. This is the definition of a balance. It loads every entry, so
 	 * the application reads balances with a database query instead (see

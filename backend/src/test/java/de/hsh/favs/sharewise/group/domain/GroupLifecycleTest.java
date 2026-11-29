@@ -70,4 +70,27 @@ class GroupLifecycleTest {
 		assertThat(g.lifecycleEntries()).hasSize(1);
 	}
 
+	@Test
+	void leaveAndRemoveRequireZeroBalanceAndProtectTheLastAdmin() {
+		var g = group();
+		var member = new UserId(UUID.randomUUID());
+		var invitation = g.inviteMember(member, admin, GroupRole.MEMBER, now).invitation();
+		g.acceptInvitation(invitation.id(), member, now);
+
+		var bobMembership = g.activeMemberships()
+			.stream()
+			.filter(m -> m.userId().equals(member))
+			.findFirst()
+			.orElseThrow();
+		org.springframework.test.util.ReflectionTestUtils.setField(bobMembership, "hasZeroBalance", false);
+		assertThatThrownBy(() -> g.leaveGroup(member, now)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+		assertThatThrownBy(() -> g.removeMember(admin, member, now)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+
+		org.springframework.test.util.ReflectionTestUtils.setField(bobMembership, "hasZeroBalance", true);
+		g.removeMember(admin, member, now);
+		assertThat(g.activeMemberships()).extracting(Membership::userId).containsExactly(admin);
+	}
+
 }
