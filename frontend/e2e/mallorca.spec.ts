@@ -259,7 +259,7 @@ test("corrects and removes expenses and closes, reopens, and archives a group", 
   await eva.getByRole("button", { name: "Close for settlement" }).click();
   const closeDialog = eva.getByRole("dialog", { name: "Close group for settlement?" });
   await closeDialog.getByRole("button", { name: "Close for settlement" }).click();
-  await expect(eva.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(eva.getByText("Closed for settlement", { exact: true })).toBeVisible();
   await expect(eva.getByRole("link", { name: "Add expense" })).toHaveCount(0);
 
   await eva.getByRole("button", { name: "Reopen group" }).click();
