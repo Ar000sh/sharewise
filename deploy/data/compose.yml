@@ -1,5 +1,5 @@
 # The data VM: Postgres only (later RabbitMQ). Started by deploy.sh with /opt/sharewise/.env from cloud-init.
-# Port 5432 is reachable only from the subnet (network security group), never from the internet.
+# Port 5432 is reachable only from the app VM (its security group), never from the internet.
 # Design: docs/specs/2026-11-29-production-deploy/design.md
 services:
   postgres:

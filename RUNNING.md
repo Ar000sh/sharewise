@@ -186,7 +186,7 @@ cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScri
 aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query StandardOutputContent --output text
 
 # Deploy by hand: compose files of one commit, images of another (optional third argument, e.g. a rollback)
-#   commands: curl -fsSL https://raw.githubusercontent.com/Ar000sh/sharewise/<sha>/deploy/deploy.sh | bash -s -- app <sha> [image-sha]
+#   commands: curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/Ar000sh/sharewise/<sha>/deploy/deploy.sh && bash /tmp/deploy.sh app <sha> [image-sha]
 ```
 
 **Keycloak in production.** The admin console is not reachable on purpose. A change (switch registration off, delete

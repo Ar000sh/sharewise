@@ -242,17 +242,25 @@ jobs:
         working-directory: infra
     steps:
       - uses: actions/checkout@v4
+      - id: newest
+        run: bash ../.github/scripts/newest-on-main.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Assumes the role sharewise-ci with GitHub's OIDC token: no password or key is stored anywhere (P8).
-      - uses: aws-actions/configure-aws-credentials@v4
+      - if: steps.newest.outputs.newest == 'yes'
+        uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - uses: hashicorp/setup-terraform@v3
+      - if: steps.newest.outputs.newest == 'yes'
+        uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      - run: terraform init -input=false -backend-config=bucket=${{ vars.TFSTATE_BUCKET }}
+      - if: steps.newest.outputs.newest == 'yes'
+        run: terraform init -input=false -backend-config=bucket=${{ vars.TFSTATE_BUCKET }}
       # A second run that still finds the state locked waits instead of failing (F4).
-      - run: terraform apply -auto-approve -input=false -lock-timeout=10m
+      - if: steps.newest.outputs.newest == 'yes'
+        run: terraform apply -auto-approve -input=false -lock-timeout=10m
 
   # Starts the images of this commit on both VMs through SSM Run Command (no SSH, P4): the data VM first, so the
   # backend finds Postgres.
@@ -269,34 +277,38 @@ jobs:
     env:
       SCRIPT: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/deploy.sh
     steps:
-      - name: Skip when a newer commit is on main already (F4)
-        id: newest
+      - uses: actions/checkout@v4
+      # Checked again here: a newer run may have applied while this one waited for the production group.
+      - id: newest
+        run: bash .github/scripts/newest-on-main.sh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
-          if [ "$head" = "${{ github.sha }}" ]; then echo "deploy=yes" >> "$GITHUB_OUTPUT"; else
-            echo "::notice::main is at $head now; its own run deploys it."; echo "deploy=no" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.newest.outputs.deploy == 'yes'
+      - if: steps.newest.outputs.newest == 'yes'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Deploy the data VM, then the app VM
-        if: steps.newest.outputs.deploy == 'yes'
+        if: steps.newest.outputs.newest == 'yes'
         run: |
           for role in data app; do
             id=$(aws ec2 describe-instances \
               --filters "Name=tag:Name,Values=sharewise-$role" "Name=instance-state-name,Values=running" \
               --query "Reservations[0].Instances[0].InstanceId" --output text)
+            if [ "$id" = None ] || [ -z "$id" ]; then
+              echo "::error::sharewise-$role is not running (stopped to save money?). Start it: aws ec2 start-instances"; exit 1
+            fi
             # The SSM agent of a new VM registers a minute or two after boot.
+            online=0
             for _ in $(seq 1 30); do
               online=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$id" \
                 --query "length(InstanceInformationList)" --output text)
               [ "$online" = 1 ] && break
               sleep 10
             done
-            params=$(jq -n --arg c "curl -fsSL $SCRIPT | bash -s -- $role ${{ github.sha }}" '{commands: [$c]}')
+            [ "$online" = 1 ] || { echo "::error::the SSM agent of sharewise-$role did not come online in 5 minutes"; exit 1; }
+            # Download first, then run: piped into bash, a failed download would run an empty script and report success.
+            params=$(jq -n --arg c "curl -fsSL -o /tmp/deploy.sh $SCRIPT && bash /tmp/deploy.sh $role ${{ github.sha }}" '{commands: [$c]}')
             cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
               --timeout-seconds 900 --parameters "$params" --query Command.CommandId --output text)
             # The first deploy pulls every image, which takes longer than the CLI's own waiter allows.
@@ -309,7 +321,7 @@ jobs:
             [ "$status" = Success ] || { echo "::error::deploy of the $role VM ended with $status"; exit 1; }
           done
       - name: Wait until the app answers
-        if: steps.newest.outputs.deploy == 'yes'
+        if: steps.newest.outputs.newest == 'yes'
         run: |
           url="https://${{ vars.PUBLIC_HOST }}/login"
           for _ in $(seq 1 36); do
