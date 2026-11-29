@@ -12,7 +12,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# Made by bootstrap.sh so that its address, and with it the public name, never changes (P12).
+# Made by bootstrap.sh so that its address never changes (P12): the DNS entry of var.public_host points at it.
 data "aws_eip" "app" {
   filter {
     name   = "tag:Name"
@@ -21,7 +21,7 @@ data "aws_eip" "app" {
 }
 
 locals {
-  public_host     = "${replace(data.aws_eip.app.public_ip, ".", "-")}.sslip.io"
+  public_host     = var.public_host
   data_private_ip = "10.20.1.5"
 }
 

@@ -157,8 +157,10 @@ Pull requests: `gh pr create`, wait for the checks (`gh pr checks`), merge with 
 
 ## Production
 
-ShareWise runs at **https://56-228-147-69.sslip.io** on two AWS VMs in Stockholm (`eu-north-1`), for demos only
-(design: `docs/specs/2026-11-29-production-deploy/design.md`).
+ShareWise runs at **https://sharewisefavs.duckdns.org** on two AWS VMs in Stockholm (`eu-north-1`), for demos only
+(design: `docs/specs/2026-11-29-production-deploy/design.md`). The name is a free DuckDNS entry, set by hand at
+duckdns.org to the Elastic IP `56.228.147.69`; that IP never changes, so no DuckDNS updater may run anywhere (it would
+overwrite the entry with a home IP). `nslookup sharewisefavs.duckdns.org` must answer `56.228.147.69`.
 
 | VM | Runs | Reachable from the internet |
 |---|---|---|
@@ -195,8 +197,9 @@ a user) goes through SSM with `kcadm.sh` inside the `sharewise-keycloak-1` conta
 `docker/keycloak/sharewise-realm.json` reaches production only by hand (design F8).
 
 **Setting it up from scratch** (once; already done for the current account): `aws login`, `bash infra/bootstrap.sh`
-(state bucket, the fixed IP, the IAM roles), put the printed values into the GitHub repository variables
-(`gh variable set`) and the printed `PUBLIC_HOST` into the realm file, then
+(state bucket, the fixed IP, the IAM roles), point a DNS name at the printed IP, put the printed values and that name
+(`PUBLIC_HOST`) into the GitHub repository variables (`gh variable set`), the name into the realm file and into
+`infra/variables.tf` (`public_host`), then
 `terraform -chdir=infra init -backend-config=bucket=<TFSTATE_BUCKET>` and `terraform -chdir=infra apply`. Terraform
 cannot replace the data VM (`prevent_destroy`); a plan that tries fails.
 
