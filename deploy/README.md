@@ -4,7 +4,7 @@ What runs on the two production VMs (design: `docs/specs/2026-11-29-production-d
 
 | File | Runs on | What it is |
 |---|---|---|
-| `deploy.sh` | both | `deploy.sh <app\|data> <sha>`: fetches this folder's files for the role at `<sha>` and starts the containers. Sent by the pipeline through `az vm run-command` |
+| `deploy.sh` | both | `deploy.sh <app\|data> <sha> [image-tag]`: fetches this folder's files for the role at `<sha>` and starts the containers (images `<sha>`, or `[image-tag]` for a deploy by hand). Sent by the pipeline through SSM Run Command |
 | `app/compose.yml`, `app/Caddyfile` | app VM | Caddy (HTTPS, the only public ports), frontend, backend, Keycloak |
 | `data/compose.yml`, `data/init-keycloak-db.sh` | data VM | Postgres with the databases `sharewise` and `keycloak` |
 
