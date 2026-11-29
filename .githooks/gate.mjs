@@ -243,9 +243,6 @@ const CHECKS = {
 	repo: [
 		['contract lint', `npx --yes @redocly/cli lint ${CONTRACT}`],
 		['guard hook tests', 'node --test .claude/hooks/guard.test.mjs .githooks/line-endings.test.mjs .githooks/gate-groups.test.mjs'],
-		['terraform fmt', 'terraform fmt -check -recursive infra'],
-		// -backend=false: checks the code without reaching the state in Azure, so it needs no login.
-		['terraform validate', 'terraform -chdir=infra init -backend=false -input=false && terraform -chdir=infra validate'],
 	],
 };
 

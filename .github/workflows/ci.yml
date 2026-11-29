@@ -74,10 +74,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: node .githooks/gate.mjs ci repo
+      # Terraform is checked here only, not in the local push gate, so nobody needs Terraform installed to push.
+      # -backend=false: checks the code without reaching the state in S3, so it needs no AWS login.
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      - run: node .githooks/gate.mjs ci repo
+      - name: Terraform format and validate
+        run: |
+          terraform fmt -check -recursive infra
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate
 
   # Each image is its own job, so the two builds run at the same time. Both wait for the checks: a commit with a red
   # check gets no image build at all.
