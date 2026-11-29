@@ -1,5 +1,8 @@
 {
   "realm": "sharewise",
+  "displayName": "ShareWise",
+  "displayNameHtml": "ShareWise",
+  "loginTheme": "sharewise",
   "enabled": true,
   "registrationAllowed": true,
   "registrationEmailAsUsername": false,

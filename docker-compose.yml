@@ -19,6 +19,7 @@ services:
       # `docker compose down -v`.
       - sharewise-keycloak:/opt/keycloak/data
       - ./docker/keycloak:/opt/keycloak/data/import:ro
+      - ./docker/keycloak-themes/sharewise:/opt/keycloak/themes/sharewise:ro
 
   db:
     image: postgres:17
