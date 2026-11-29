@@ -32,7 +32,7 @@ async function signUp(browser: Browser, firstName: string): Promise<Page> {
   await page.goto("/login");
   await page.getByRole("link", { name: "Create an account" }).click();
   await registerOnKeycloak(page, firstName);
-  await expect(page.getByText(`Signed in as ${firstName} ${LAST_NAME}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `Profile: ${firstName} ${LAST_NAME}` })).toBeVisible();
   return page;
 }
 
@@ -210,5 +210,17 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
 
   await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign In" }).click();
-  await expect(page.getByText(`Signed in as Dora ${LAST_NAME}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` })).toBeVisible();
+
+  await page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` }).click();
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(page.getByText(`@${usernameOf("Dora")}`).first()).toBeVisible();
+  await page.getByLabel("Display name").fill("Dora M.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Display name updated.");
+  await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
+  await expect(page.getByLabel("Display name")).toHaveValue("Dora M.");
 });
