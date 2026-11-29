@@ -23,6 +23,12 @@ public enum LedgerEntryType {
 	PAYMENT_RECEIVED,
 
 	/** A waived debt, on both sides: debtor's balance rises, creditor's falls (R17). */
-	DEBT_WAIVED
+	DEBT_WAIVED,
+
+	/** Reversal of the original payer credit when an expense is corrected or removed. */
+	EXPENSE_REVERSAL_PAID,
+
+	/** Reversal of a participant's owed share when an expense is corrected or removed. */
+	EXPENSE_REVERSAL_OWED
 
 }

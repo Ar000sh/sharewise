@@ -4,6 +4,7 @@ import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -238,6 +239,59 @@ class GroupControllerTest {
 		mvc.perform(post("/groups").contentType(APPLICATION_JSON).content("{\"name\":\"x\"}"))
 			.andExpect(status().isUnauthorized());
 		mvc.perform(get("/groups/" + UUID.randomUUID())).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void lifecycleCloseReopenAndArchiveEnforceRolesAndBalances() throws Exception {
+		UUID group = groups.groupWith(alice, "Lifecycle", bob);
+
+		// non-admin cannot close
+		mvc.perform(post("/groups/" + group + "/close").header("Authorization", bob.bearer()))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
+
+		// admin closes, invitations blocked while closed, then reopens
+		mvc.perform(post("/groups/" + group + "/close").header("Authorization", alice.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CLOSED_FOR_SETTLEMENT"));
+		groups.createInvitation(group, alice, carol.username())
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
+		mvc.perform(post("/groups/" + group + "/reopen").header("Authorization", alice.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("OPEN"));
+
+		// manual archive when all balances are 0, then reopen is refused (L6)
+		mvc.perform(post("/groups/" + group + "/archive").header("Authorization", alice.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("ARCHIVED"));
+		mvc.perform(post("/groups/" + group + "/reopen").header("Authorization", alice.bearer()))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("GROUP_ARCHIVED"));
+	}
+
+	@Test
+	void memberCanLeaveAndAdminCanRemoveAndFormerMemberCanRejoin() throws Exception {
+		UUID group = groups.groupWith(alice, "Exit", bob, carol);
+
+		// last admin check: Alice cannot leave while Bob and Carol remain
+		mvc.perform(post("/groups/" + group + "/leave").header("Authorization", alice.bearer()))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("LAST_ADMIN"));
+
+		// Bob leaves on his own
+		mvc.perform(post("/groups/" + group + "/leave").header("Authorization", bob.bearer()))
+			.andExpect(status().isNoContent());
+
+		// Alice removes Carol
+		mvc.perform(delete("/groups/" + group + "/members/" + carol.idString()).header("Authorization", alice.bearer()))
+			.andExpect(status().isNoContent());
+
+		groups.detail(group, alice).andExpect(jsonPath("$.memberCount").value(1));
+
+		// Bob can be re-invited and rejoin cleanly
+		UUID reinvite = groups.invite(group, alice, bob);
+		groups.accept(reinvite, bob).andExpect(status().isOk()).andExpect(jsonPath("$.memberCount").value(2));
 	}
 
 }

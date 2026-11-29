@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
+import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
@@ -173,6 +175,35 @@ class GroupLedgerTest {
 			.map(MemberBalance::netBalance)
 			.reduce(Money.zero(java.util.Currency.getInstance("EUR")), Money::plus);
 		assertThat(sum).isEqualTo(Money.eur("0.00"));
+	}
+
+	@Test
+	void removalAndCorrectionReversalsRestoreBalancesAndKeepSumZero() {
+		// given Alice paid 900.00 split 4 ways
+		var recorded = new ExpenseRecordedFixture().build();
+		ledger.appendExpenseEntry(recorded, MutableClock.START);
+
+		// when corrected to Bob paying 200.00 split between Alice and Bob
+		UUID newId = UUID.randomUUID();
+		var newShares = List.of(new ExpenseShare(alice, Money.eur("100.00")),
+				new ExpenseShare(bob, Money.eur("100.00")));
+		ledger.appendCorrectionReversal(recorded.expenseId().value(), recorded.paidBy(), recorded.totalAmount(),
+				recorded.shares(), newId, bob, Money.eur("200.00"), newShares, MutableClock.START.plusSeconds(1));
+
+		// then Alice -100.00, Bob +100.00, Carol 0.00, David 0.00
+		assertThat(balanceOf(alice)).isEqualTo(Money.eur("-100.00"));
+		assertThat(balanceOf(bob)).isEqualTo(Money.eur("100.00"));
+		assertThat(balanceOf(carol)).isEqualTo(Money.eur("0.00"));
+		assertThat(balanceOf(david)).isEqualTo(Money.eur("0.00"));
+
+		// when that replacement expense is removed, everybody returns to 0.00
+		ledger.appendRemovalReversal(
+				new ExpenseRemoved(new de.hsh.favs.sharewise.expense.api.ExpenseId(newId), ExpenseRecordedFixture.GROUP,
+						bob, Money.eur("200.00"), newShares, bob, MutableClock.START.plusSeconds(2)),
+				MutableClock.START.plusSeconds(2));
+		assertThat(balanceOf(alice)).isEqualTo(Money.eur("0.00"));
+		assertThat(balanceOf(bob)).isEqualTo(Money.eur("0.00"));
+		assertThat(sumOfBalances()).isEqualTo(Money.eur("0.00"));
 	}
 
 }

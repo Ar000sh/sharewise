@@ -2,8 +2,10 @@ package de.hsh.favs.sharewise.expense.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -147,13 +149,13 @@ class ExpenseControllerTest {
 		expenses.paidBy(outsider)
 			.splitBetween(alice)
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
 			.andExpect(jsonPath("$.code").value("PAYER_NOT_IN_GROUP"));
 		expenses.paidBy(alice)
 			.splitBetween(alice, outsider)
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("PARTICIPANT_NOT_IN_GROUP"));
 	}
 
@@ -162,7 +164,7 @@ class ExpenseControllerTest {
 		expenses.paidBy(alice)
 			.splitBetween(bob)
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("RECORDER_NOT_PARTICIPANT"));
 		expenses.list(alice).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 	}
@@ -179,7 +181,7 @@ class ExpenseControllerTest {
 			.splitBetween(alice, bob)
 			.withTotalAmount("0.00")
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("AMOUNT_NOT_POSITIVE"));
 	}
 
@@ -217,7 +219,7 @@ class ExpenseControllerTest {
 			.withSplitStrategy("EXACT")
 			.withValues("6.00", "3.00")
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("SHARES_NOT_TOTAL"));
 		expenses.list(alice).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 	}
@@ -229,7 +231,7 @@ class ExpenseControllerTest {
 			.withSplitStrategy("PERCENTAGE")
 			.withValues("60", "39.99")
 			.record(alice)
-			.andExpect(status().isUnprocessableEntity())
+			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("PERCENTAGES_NOT_100"));
 		expenses.list(alice).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 	}
@@ -307,6 +309,65 @@ class ExpenseControllerTest {
 		mvc.perform(get("/groups/" + group + "/expenses")).andExpect(status().isUnauthorized());
 		mvc.perform(post("/groups/" + group + "/expenses").contentType(APPLICATION_JSON).content("{}"))
 			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void putCorrectsAnActiveExpenseAndDeleteSoftDeletesIt() throws Exception {
+		// given Bob recorded an expense that Alice paid
+		String createdBody = expenses.withTitle("Dinner")
+			.withTotalAmount("180.00")
+			.paidBy(alice)
+			.splitBetween(alice, bob)
+			.record(bob)
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String originalId = json.readTree(createdBody).get("id").asString();
+
+		// Carol (neither recorder, payer nor admin) cannot correct
+		mvc.perform(put("/groups/" + group + "/expenses/" + originalId).header("Authorization", carol.bearer())
+			.contentType(APPLICATION_JSON)
+			.content("{\"title\":\"Dinner\",\"totalAmount\":\"200.00\",\"date\":\"2027-06-02\",\"paidBy\":\""
+					+ alice.idString() + "\",\"participants\":[{\"participantId\":\"" + carol.idString()
+					+ "\"}],\"splitStrategy\":\"EQUAL\"}"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("NOT_AUTHORIZED"));
+
+		// Bob corrects the expense
+		String correctedBody = mvc
+			.perform(put("/groups/" + group + "/expenses/" + originalId).header("Authorization", bob.bearer())
+				.contentType(APPLICATION_JSON)
+				.content("{\"title\":\"Dinner\",\"totalAmount\":\"200.00\",\"date\":\"2027-06-02\",\"paidBy\":\""
+						+ alice.idString() + "\",\"participants\":[{\"participantId\":\"" + alice.idString()
+						+ "\"},{\"participantId\":\"" + bob.idString() + "\"}],\"splitStrategy\":\"EQUAL\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totalAmount").value("200.00"))
+			.andExpect(jsonPath("$.status").value("ACTIVE"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String newId = json.readTree(correctedBody).get("id").asString();
+
+		// original cannot be removed again (409 EXPENSE_NOT_ACTIVE)
+		mvc.perform(delete("/groups/" + group + "/expenses/" + originalId).header("Authorization", alice.bearer()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("EXPENSE_NOT_ACTIVE"));
+
+		// Alice removes the replacement
+		mvc.perform(delete("/groups/" + group + "/expenses/" + newId).header("Authorization", alice.bearer()))
+			.andExpect(status().isNoContent());
+	}
+
+	@Test
+	void aJsonNumberForTotalAmountIsRejectedWith400() throws Exception {
+		mvc.perform(post("/groups/" + group + "/expenses").header("Authorization", alice.bearer())
+			.contentType(APPLICATION_JSON)
+			.content("{\"title\":\"Hotel\",\"totalAmount\":10.5,\"date\":\"2027-06-01\",\"paidBy\":\""
+					+ alice.idString() + "\",\"participants\":[{\"participantId\":\"" + alice.idString()
+					+ "\"}],\"splitStrategy\":\"EQUAL\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
 
 }

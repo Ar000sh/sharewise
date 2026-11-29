@@ -1,7 +1,9 @@
 package de.hsh.favs.sharewise.expense.domain;
 
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseId;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.shared.DomainException;
@@ -40,6 +42,13 @@ public class Expense {
 
 	/** The new expense together with the event that announces it. */
 	public record Recorded(Expense expense, ExpenseRecorded event) {
+
+	}
+
+	/**
+	 * The old expense marked CORRECTED, its new ACTIVE replacement and the event.
+	 */
+	public record Corrected(Expense original, Expense replacement, ExpenseCorrected event) {
 
 	}
 
@@ -154,6 +163,51 @@ public class Expense {
 		expense.shares = shares.stream().map(StoredShare::new).toList();
 		return new Recorded(expense,
 				new ExpenseRecorded(expense.expenseId(), view.groupId(), paidBy, recordedBy, totalAmount, shares, now));
+	}
+
+	/**
+	 * Corrects an active expense without overwriting history (R5-R7, R18). Marks this
+	 * expense CORRECTED and creates a new ACTIVE replacement.
+	 * @throws DomainException NOT_A_MEMBER, GROUP_NOT_OPEN, NOT_AUTHORIZED,
+	 * EXPENSE_NOT_ACTIVE, or any rule of {@link #record}
+	 */
+	public Corrected correct(GroupMembershipView view, ExpenseTitle title, UserId paidBy, UserId caller,
+			Money totalAmount, LocalDate date, List<ExpenseShare> shares, SplitStrategy splitStrategy, Instant now) {
+		requireMutableBy(view, caller);
+		Recorded next = record(view, title, paidBy, caller, totalAmount, date, shares, splitStrategy, now);
+		this.status = ExpenseStatus.CORRECTED;
+		Expense replacement = next.expense();
+		return new Corrected(this, replacement,
+				new ExpenseCorrected(expenseId(), replacement.expenseId(), groupId(), paidBy(), totalAmount(), shares(),
+						replacement.paidBy(), caller, replacement.totalAmount(), replacement.shares(), now));
+	}
+
+	/**
+	 * Soft-deletes an active expense so it stays in the history as REMOVED without
+	 * counting for balances (R5, R6, R8).
+	 * @throws DomainException NOT_A_MEMBER, GROUP_NOT_OPEN, NOT_AUTHORIZED, or
+	 * EXPENSE_NOT_ACTIVE
+	 */
+	public ExpenseRemoved remove(GroupMembershipView view, UserId caller, Instant now) {
+		requireMutableBy(view, caller);
+		this.status = ExpenseStatus.REMOVED;
+		return new ExpenseRemoved(expenseId(), groupId(), paidBy(), totalAmount(), shares(), caller, now);
+	}
+
+	private void requireMutableBy(GroupMembershipView view, UserId caller) {
+		if (!view.isActiveMember(caller)) {
+			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
+		}
+		if (!view.isOpen()) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group is not open for changing expenses");
+		}
+		if (!caller.equals(recordedBy()) && !caller.equals(paidBy()) && !view.isAdmin(caller)) {
+			throw new DomainException(ErrorCode.NOT_AUTHORIZED,
+					"Only the recorder, payer or an admin can change this expense");
+		}
+		if (status != ExpenseStatus.ACTIVE) {
+			throw new DomainException(ErrorCode.EXPENSE_NOT_ACTIVE, "Only an active expense can be changed");
+		}
 	}
 
 	public ExpenseId expenseId() {

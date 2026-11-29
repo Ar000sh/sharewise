@@ -30,6 +30,9 @@ public enum NotificationType {
 	EXPENSE_RECORDED,
 
 	/** An admin made the recipient an admin. */
-	MEMBER_PROMOTED
+	MEMBER_PROMOTED,
+
+	/** An admin removed the recipient from a group. */
+	MEMBER_REMOVED
 
 }

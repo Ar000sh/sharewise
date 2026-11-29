@@ -46,7 +46,9 @@ class GroupMembershipImpl implements GroupMembership {
 
 	@Override
 	public GroupMembershipView view(GroupId group) {
-		return load(group).membershipView();
+		return groups.findByIdWithMemberships(group.value())
+			.orElseThrow(() -> new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found"))
+			.membershipView();
 	}
 
 	private Group load(GroupId group) {

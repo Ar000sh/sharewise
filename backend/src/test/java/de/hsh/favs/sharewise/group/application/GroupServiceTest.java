@@ -3,7 +3,6 @@ package de.hsh.favs.sharewise.group.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,15 +12,19 @@ import static org.mockito.Mockito.when;
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.api.UserProfiles;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.group.api.GroupArchived;
+import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
-import de.hsh.favs.sharewise.group.api.GroupMembership;
+import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
+import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
+import de.hsh.favs.sharewise.group.api.MemberRemoved;
 import de.hsh.favs.sharewise.group.domain.Group;
 import de.hsh.favs.sharewise.group.domain.GroupFixture;
 import de.hsh.favs.sharewise.group.domain.GroupName;
@@ -58,9 +61,6 @@ class GroupServiceTest {
 	GroupRepository groups;
 
 	@Mock
-	GroupMembership membership;
-
-	@Mock
 	UserProfiles profiles;
 
 	@Mock
@@ -74,8 +74,7 @@ class GroupServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new GroupService(groups, membership, profiles, events,
-				Clock.fixed(MutableClock.START, ZoneOffset.UTC));
+		service = new GroupService(groups, profiles, events, Clock.fixed(MutableClock.START, ZoneOffset.UTC));
 	}
 
 	@Test
@@ -117,30 +116,28 @@ class GroupServiceTest {
 	}
 
 	@Test
-	void gettingAGroupChecksMembershipFirstThenReturnsIt() {
+	void gettingAGroupChecksMembershipAndReturnsItInOneQuery() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		when(groups.findById(trip.groupId().value())).thenReturn(Optional.of(trip));
+		when(groups.findByIdWithMemberships(trip.groupId().value())).thenReturn(Optional.of(trip));
 
 		// when
 		var view = service.getGroup(trip.groupId(), bob);
 
 		// then
-		var order = inOrder(membership, groups);
-		order.verify(membership).requireMember(trip.groupId(), bob);
-		order.verify(groups).findById(trip.groupId().value());
+		verify(groups).findByIdWithMemberships(trip.groupId().value());
 		assertThat(view.memberCount()).isEqualTo(2);
 	}
 
 	@Test
-	void gettingAGroupAsANonMemberFailsBeforeTheGroupIsRead() {
+	void gettingAGroupAsANonMemberFailsWithNotAMember() {
 		// given
-		GroupId id = new GroupId(UUID.randomUUID());
-		doThrow(new DomainException(ErrorCode.NOT_A_MEMBER, "no")).when(membership).requireMember(id, bob);
+		Group trip = new GroupFixture().withCreator(alice).build();
+		when(groups.findByIdWithMemberships(trip.groupId().value())).thenReturn(Optional.of(trip));
 
 		// when / then
-		assertThatThrownBy(() -> service.getGroup(id, bob)).isInstanceOf(DomainException.class);
-		verify(groups, never()).findById(any());
+		assertThatThrownBy(() -> service.getGroup(trip.groupId(), bob)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_A_MEMBER));
 	}
 
 	@Test
@@ -338,6 +335,7 @@ class GroupServiceTest {
 		Group group = new GroupFixture().withCreator(alice).build();
 		Instant eightDaysAgo = MutableClock.START.minus(Duration.ofDays(8));
 		var invitation = group.inviteMember(bob, alice, GroupRole.MEMBER, eightDaysAgo).invitation();
+		when(groups.tryAcquireExpiryLock()).thenReturn(true);
 		when(groups.findIdsWithExpiredPendingInvitations(MutableClock.START))
 			.thenReturn(List.of(group.groupId().value()));
 		when(groups.findByIdForUpdate(group.groupId().value())).thenReturn(Optional.of(group));
@@ -351,8 +349,22 @@ class GroupServiceTest {
 	}
 
 	@Test
+	void expirePendingInvitationsDoesNothingWhenAnotherReplicaHoldsTheLock() {
+		// given
+		when(groups.tryAcquireExpiryLock()).thenReturn(false);
+
+		// when
+		int expired = service.expirePendingInvitations();
+
+		// then
+		assertThat(expired).isZero();
+		verify(groups, never()).findIdsWithExpiredPendingInvitations(any());
+	}
+
+	@Test
 	void expirePendingInvitationsDoesNothingWhenNoneAreExpired() {
 		// given
+		when(groups.tryAcquireExpiryLock()).thenReturn(true);
 		when(groups.findIdsWithExpiredPendingInvitations(MutableClock.START)).thenReturn(List.of());
 
 		// when
@@ -361,6 +373,59 @@ class GroupServiceTest {
 		// then
 		assertThat(expired).isZero();
 		verify(groups, never()).findByIdForUpdate(any());
+	}
+
+	@Test
+	void closeReopenAndArchiveLifecyclePublishesTheMatchingEvents() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
+
+		// when / then
+		assertThat(service.closeForSettlement(trip.groupId(), alice).status())
+			.isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+		verify(events).publishEvent(new GroupClosedForSettlement(trip.groupId(), alice, MutableClock.START));
+
+		assertThat(service.reopenGroup(trip.groupId(), alice).status()).isEqualTo(GroupStatus.OPEN);
+		verify(events).publishEvent(new GroupReopened(trip.groupId(), alice, MutableClock.START));
+
+		assertThat(service.archiveGroup(trip.groupId(), alice).status()).isEqualTo(GroupStatus.ARCHIVED);
+		verify(events).publishEvent(new GroupArchived(trip.groupId(), alice, MutableClock.START));
+	}
+
+	@Test
+	void autoArchiveIfSettledArchivesClosedGroupAndPublishesGroupArchived() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		trip.closeForSettlement(alice, MutableClock.START);
+		trip.updateBalanceStatus(alice, false, MutableClock.START);
+		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
+
+		// when
+		service.autoArchiveIfSettled(trip.groupId(), MutableClock.START.plusSeconds(5));
+
+		// then
+		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
+		verify(events).publishEvent(new GroupArchived(trip.groupId(), null, MutableClock.START.plusSeconds(5)));
+	}
+
+	@Test
+	void leaveAndRemoveMemberPersistAndPublishEvents() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		UserId carol = AccountFixture.carol().userId();
+		var inv = trip.inviteMember(carol, alice, GroupRole.MEMBER, MutableClock.START).invitation();
+		trip.acceptInvitation(inv.id(), carol, MutableClock.START);
+		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
+
+		// when
+		service.leaveGroup(trip.groupId(), bob);
+		service.removeMember(trip.groupId(), alice, carol);
+
+		// then
+		verify(events).publishEvent(new MemberLeft(trip.groupId(), bob, MutableClock.START));
+		verify(events).publishEvent(new MemberRemoved(trip.groupId(), carol, alice, MutableClock.START));
+		assertThat(trip.memberCount()).isEqualTo(1);
 	}
 
 }

@@ -11,7 +11,11 @@ import static org.mockito.Mockito.when;
 
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
+import de.hsh.favs.sharewise.expense.api.ExpenseId;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
+import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
@@ -155,8 +159,9 @@ class GroupLedgerServiceTest {
 		// given nobody has entries yet; after Alice's 900.00 split by four everyone is
 		// non-zero
 		when(ledgers.isBooked(event.groupId().value(), event.expenseId().value())).thenReturn(false);
-		when(ledgers.balances(event.groupId())).thenReturn(List.of(), List.of(memberBalance(alice, "675.00"),
-				memberBalance(bob, "-225.00"), memberBalance(carol, "-225.00"), memberBalance(david, "-225.00")));
+		when(ledgers.balances(event.groupId())).thenReturn(List.of())
+			.thenReturn(List.of(memberBalance(alice, "675.00"), memberBalance(bob, "-225.00"),
+					memberBalance(carol, "-225.00"), memberBalance(david, "-225.00")));
 
 		// when
 		service.bookExpense(event);
@@ -171,9 +176,11 @@ class GroupLedgerServiceTest {
 		// given Bob owes Alice 10.00; Carol has entries that already sum to zero
 		var confirmed = bobPaysAlice("10.00");
 		when(ledgers.isBooked(event.groupId().value(), confirmed.paymentId().value())).thenReturn(false);
-		when(ledgers.balances(event.groupId())).thenReturn(
-				List.of(memberBalance(alice, "10.00"), memberBalance(bob, "-10.00"), memberBalance(carol, "0.00")),
-				List.of(memberBalance(alice, "0.00"), memberBalance(bob, "0.00"), memberBalance(carol, "0.00")));
+		when(ledgers.balances(event.groupId()))
+			.thenReturn(
+					List.of(memberBalance(alice, "10.00"), memberBalance(bob, "-10.00"), memberBalance(carol, "0.00")))
+			.thenReturn(
+					List.of(memberBalance(alice, "0.00"), memberBalance(bob, "0.00"), memberBalance(carol, "0.00")));
 
 		// when
 		service.bookSettlementPayment(confirmed);
@@ -188,9 +195,9 @@ class GroupLedgerServiceTest {
 		// given Bob pays only half of the 10.00 he owes
 		var confirmed = bobPaysAlice("5.00");
 		when(ledgers.isBooked(event.groupId().value(), confirmed.paymentId().value())).thenReturn(false);
-		when(ledgers.balances(event.groupId())).thenReturn(
-				List.of(memberBalance(alice, "10.00"), memberBalance(bob, "-10.00")),
-				List.of(memberBalance(alice, "5.00"), memberBalance(bob, "-5.00")));
+		when(ledgers.balances(event.groupId()))
+			.thenReturn(List.of(memberBalance(alice, "10.00"), memberBalance(bob, "-10.00")))
+			.thenReturn(List.of(memberBalance(alice, "5.00"), memberBalance(bob, "-5.00")));
 
 		// when
 		service.bookSettlementPayment(confirmed);
@@ -212,6 +219,37 @@ class GroupLedgerServiceTest {
 		// then
 		verify(ledgers, never()).save(any());
 		verifyNoInteractions(events);
+	}
+
+	@Test
+	void bookingRemovalAndCorrectionAreIdempotentAndPublishFlips() {
+		// given
+		var removed = new ExpenseRemoved(event.expenseId(), event.groupId(), alice, Money.eur("100.00"),
+				List.of(new ExpenseShare(alice, Money.eur("50.00")), new ExpenseShare(bob, Money.eur("50.00"))), alice,
+				MutableClock.START);
+		when(ledgers.isReversalBooked(event.groupId().value(), event.expenseId().value())).thenReturn(false, true);
+		when(ledgers.balances(event.groupId()))
+			.thenReturn(List.of(memberBalance(alice, "50.00"), memberBalance(bob, "-50.00")))
+			.thenReturn(List.of(memberBalance(alice, "0.00"), memberBalance(bob, "0.00")));
+
+		// when delivered twice
+		service.bookRemoval(removed);
+		service.bookRemoval(removed);
+
+		// then booked once and AllBalancesSettled published
+		verify(ledgers, times(1)).save(ledger);
+		assertThat(published(3)).containsExactlyInAnyOrder(statusChanged(alice, true), statusChanged(bob, true),
+				new AllBalancesSettled(event.groupId(), MutableClock.START));
+
+		// correction idempotency
+		var newId = new ExpenseId(UUID.randomUUID());
+		var corrected = new ExpenseCorrected(event.expenseId(), newId, event.groupId(), alice, Money.eur("100.00"),
+				removed.shares(), bob, alice, Money.eur("100.00"), removed.shares(), MutableClock.START);
+		when(ledgers.isReversalBooked(event.groupId().value(), event.expenseId().value())).thenReturn(true);
+		when(ledgers.isBooked(event.groupId().value(), newId.value())).thenReturn(true);
+
+		service.bookCorrection(corrected);
+		verify(ledgers, times(1)).save(ledger);
 	}
 
 	private SettlementPaymentConfirmed bobPaysAlice(String amount) {

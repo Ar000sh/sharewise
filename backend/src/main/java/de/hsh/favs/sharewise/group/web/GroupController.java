@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -83,6 +84,33 @@ class GroupController {
 			.map(UserProfile::displayName)
 			.orElse(UNKNOWN_NAME);
 		return new GroupDetailResponse.MemberResponse(userId, name, promoted.role());
+	}
+
+	@DeleteMapping("/groups/{groupId}/members/{userId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeMember(@PathVariable UUID groupId, @PathVariable UUID userId) {
+		groups.removeMember(new GroupId(groupId), caller(), new UserId(userId));
+	}
+
+	@PostMapping("/groups/{groupId}/leave")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void leaveGroup(@PathVariable UUID groupId) {
+		groups.leaveGroup(new GroupId(groupId), caller());
+	}
+
+	@PostMapping("/groups/{groupId}/close")
+	GroupResponse closeGroupForSettlement(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.closeForSettlement(new GroupId(groupId), caller()));
+	}
+
+	@PostMapping("/groups/{groupId}/reopen")
+	GroupResponse reopenGroup(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.reopenGroup(new GroupId(groupId), caller()));
+	}
+
+	@PostMapping("/groups/{groupId}/archive")
+	GroupResponse archiveGroup(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.archiveGroup(new GroupId(groupId), caller()));
 	}
 
 	@GetMapping("/invitations")

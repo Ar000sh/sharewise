@@ -2,7 +2,6 @@ package de.hsh.favs.sharewise.group.application;
 
 import de.hsh.favs.sharewise.account.api.UserProfile;
 import de.hsh.favs.sharewise.account.api.UserProfiles;
-import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.api.InvitationId;
@@ -75,18 +74,14 @@ public class GroupService {
 
 	private final GroupRepository groups;
 
-	private final GroupMembership membership;
-
 	private final UserProfiles profiles;
 
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
 
-	GroupService(GroupRepository groups, GroupMembership membership, UserProfiles profiles,
-			ApplicationEventPublisher events, Clock clock) {
+	GroupService(GroupRepository groups, UserProfiles profiles, ApplicationEventPublisher events, Clock clock) {
 		this.groups = groups;
-		this.membership = membership;
 		this.profiles = profiles;
 		this.events = events;
 		this.clock = clock;
@@ -109,16 +104,18 @@ public class GroupService {
 	}
 
 	/**
-	 * One group with its members.
+	 * One group with its members in a single query.
 	 * @throws DomainException GROUP_NOT_FOUND, or NOT_A_MEMBER when the caller is not in
 	 * the group
 	 */
 	@Transactional(readOnly = true)
 	public GroupView getGroup(GroupId groupId, UserId caller) {
-		membership.requireMember(groupId, caller);
-		return groups.findById(groupId.value())
-			.map(GroupView::of)
+		Group group = groups.findByIdWithMemberships(groupId.value())
 			.orElseThrow(() -> new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found"));
+		if (!group.hasActiveMember(caller)) {
+			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
+		}
+		return GroupView.of(group);
 	}
 
 	/**
@@ -199,13 +196,95 @@ public class GroupService {
 	}
 
 	/**
+	 * Closes an OPEN group for settlement (L1-L4, J12).
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN, or
+	 * GROUP_NOT_OPEN
+	 */
+	@Transactional
+	public GroupView closeForSettlement(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var closed = group.closeForSettlement(caller, clock.instant());
+		events.publishEvent(closed);
+		return GroupView.of(group);
+	}
+
+	/**
+	 * Reopens a CLOSED_FOR_SETTLEMENT group (L1, L6, J12b).
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN,
+	 * GROUP_ARCHIVED, or GROUP_NOT_CLOSED
+	 */
+	@Transactional
+	public GroupView reopenGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var reopened = group.reopenGroup(caller, clock.instant());
+		events.publishEvent(reopened);
+		return GroupView.of(group);
+	}
+
+	/**
+	 * Archives a group manually once all balances are zero (L1, L4, L5, J13).
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN,
+	 * GROUP_ARCHIVED, or BALANCES_NOT_ZERO
+	 */
+	@Transactional
+	public GroupView archiveGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var archived = group.archiveGroup(caller, clock.instant());
+		events.publishEvent(archived);
+		return GroupView.of(group);
+	}
+
+	/**
+	 * Automatically archives a CLOSED_FOR_SETTLEMENT group when the ledger reports all
+	 * balances settled (L5, J13).
+	 */
+	@Transactional
+	public void autoArchiveIfSettled(GroupId groupId, Instant occurredAt) {
+		groups.findByIdForUpdate(groupId.value()).ifPresent(group -> {
+			group.autoArchiveIfSettled(occurredAt).ifPresent(archived -> {
+				groups.save(group);
+				events.publishEvent(archived);
+			});
+		});
+	}
+
+	/**
+	 * Removes the caller from the group at zero balance (R11, R12, J10).
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, GROUP_ARCHIVED,
+	 * BALANCES_NOT_ZERO, or LAST_ADMIN
+	 */
+	@Transactional
+	public void leaveGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var left = group.leaveGroup(caller, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(left);
+	}
+
+	/**
+	 * Admin-only removal of an active member at zero balance (R11, R12, J11).
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN,
+	 * MEMBER_NOT_FOUND, GROUP_ARCHIVED, BALANCES_NOT_ZERO, or LAST_ADMIN
+	 */
+	@Transactional
+	public void removeMember(GroupId groupId, UserId caller, UserId target) {
+		Group group = lockedGroup(groupId.value());
+		var removed = group.removeMember(target, caller, clock.instant());
+		groups.saveAndFlush(group);
+		events.publishEvent(removed);
+	}
+
+	/**
 	 * Persists the EXPIRED status on every stored PENDING invitation whose 7-day validity
-	 * has passed (R9). Each affected group is locked so a concurrent accept or decline is
-	 * serialized cleanly.
+	 * has passed (R9). Uses a Postgres advisory lock so multiple cloud replicas never
+	 * collide, and locks affected groups in id order.
 	 * @return how many invitations changed from PENDING to EXPIRED
 	 */
 	@Transactional
 	public int expirePendingInvitations() {
+		if (!groups.tryAcquireExpiryLock()) {
+			return 0;
+		}
 		Instant now = clock.instant();
 		int expired = 0;
 		for (UUID groupId : groups.findIdsWithExpiredPendingInvitations(now)) {

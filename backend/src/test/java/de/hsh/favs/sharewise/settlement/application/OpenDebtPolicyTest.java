@@ -2,6 +2,7 @@ package de.hsh.favs.sharewise.settlement.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,7 +58,7 @@ class OpenDebtPolicyTest {
 	void setUp() {
 		policy = new OpenDebtPolicy(ledgers, payments);
 		// nothing reserved unless a test says otherwise
-		when(payments.reserved(any(), any(), any())).thenReturn(BigDecimal.ZERO);
+		lenient().when(payments.reserved(any(), any(), any())).thenReturn(BigDecimal.ZERO);
 	}
 
 	@Test
@@ -219,6 +220,7 @@ class OpenDebtPolicyTest {
 		// that only Alice owes: the plan moved Bob's edge to Carol
 		balances(memberBalance(ALICE, "0.00"), memberBalance(BOB, "-50.00"), memberBalance(CAROL, "50.00"));
 		reserved(BOB, null, "50.00");
+		when(payments.reservedByPair(GROUP.value())).thenReturn(List.of(reservedPair(BOB, ALICE, "50.00")));
 
 		// when
 		List<PayableEdge> edges = policy.payableEdges(GROUP);
@@ -230,17 +232,39 @@ class OpenDebtPolicyTest {
 	}
 
 	@Test
-	void payableEdgesReadTheBalancesOnceForTheWholePlan() {
+	void payableEdgesReadTheBalancesAndReservationsOnceForTheWholePlan() {
 		// given
 		mallorca();
 
 		// when
 		List<PayableEdge> edges = policy.payableEdges(GROUP);
 
-		// then three edges, each fully payable, from one read of the balances (F8)
+		// then three edges, each fully payable, from one read of balances & reservations
+		// (F8)
 		assertThat(edges).extracting(PayableEdge::payableAmount)
 			.containsExactlyInAnyOrder(Money.eur("90.00"), Money.eur("270.00"), Money.eur("270.00"));
 		verify(ledgers, times(1)).balances(GROUP);
+		verify(payments, times(1)).reservedByPair(GROUP.value());
+	}
+
+	private static SettlementPaymentRepository.ReservedPair reservedPair(UserId debtor, UserId creditor,
+			String amount) {
+		return new SettlementPaymentRepository.ReservedPair() {
+			@Override
+			public UUID getFromDebtor() {
+				return debtor.value();
+			}
+
+			@Override
+			public UUID getToCreditor() {
+				return creditor.value();
+			}
+
+			@Override
+			public BigDecimal getAmount() {
+				return new BigDecimal(amount);
+			}
+		};
 	}
 
 	private void mallorca() {

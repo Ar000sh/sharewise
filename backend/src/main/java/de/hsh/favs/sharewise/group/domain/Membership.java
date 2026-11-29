@@ -68,6 +68,22 @@ public class Membership {
 		this.role = GroupRole.ADMIN;
 	}
 
+	void markFormer() {
+		this.status = MembershipStatus.FORMER_MEMBER;
+	}
+
+	void rejoin(GroupRole role, Instant joinedAt) {
+		this.role = role;
+		this.status = MembershipStatus.ACTIVE;
+		this.hasZeroBalance = true;
+		this.balanceStatusAt = null;
+		this.joinedAt = joinedAt;
+	}
+
+	public Instant balanceStatusAt() {
+		return balanceStatusAt;
+	}
+
 	public UserId userId() {
 		return new UserId(userId);
 	}

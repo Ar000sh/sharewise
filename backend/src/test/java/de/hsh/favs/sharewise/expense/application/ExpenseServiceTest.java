@@ -7,18 +7,21 @@ import static de.hsh.favs.sharewise.expense.domain.ExpenseFixture.GROUP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.hsh.favs.sharewise.MutableClock;
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.expense.domain.Expense;
 import de.hsh.favs.sharewise.expense.domain.ExpenseFixture;
+import de.hsh.favs.sharewise.expense.domain.ExpenseStatus;
+import de.hsh.favs.sharewise.expense.domain.ExpenseTitle;
+import de.hsh.favs.sharewise.expense.domain.SplitEntry;
 import de.hsh.favs.sharewise.expense.domain.SplitStrategy;
 import de.hsh.favs.sharewise.expense.persistence.ExpenseRepository;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
@@ -26,9 +29,11 @@ import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.Money;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,7 +83,6 @@ class ExpenseServiceTest {
 
 		// then
 		var order = inOrder(groups, expenses, events);
-		order.verify(groups).requireMember(GROUP, ALICE);
 		order.verify(groups).view(GROUP);
 		order.verify(expenses).save(expense);
 		ArgumentCaptor<ExpenseRecorded> published = ArgumentCaptor.forClass(ExpenseRecorded.class);
@@ -91,12 +95,11 @@ class ExpenseServiceTest {
 	@Test
 	void aCallerWhoIsNotInTheGroupIsRefusedBeforeAnythingElse() {
 		// given
-		doThrow(new DomainException(ErrorCode.NOT_A_MEMBER, "no")).when(groups).requireMember(GROUP, CAROL);
+		when(groups.view(GROUP)).thenReturn(new ExpenseFixture().withGroupMembers(ALICE, BOB).groupView());
 
 		// when / then
 		assertThatThrownBy(() -> service.recordExpense(new RecordExpenseCommandFixture().withCaller(CAROL).build()))
-			.isInstanceOf(DomainException.class);
-		verify(groups, never()).view(any());
+			.isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_A_MEMBER));
 		verifyNoInteractions(expenses, events);
 	}
 
@@ -178,6 +181,45 @@ class ExpenseServiceTest {
 		order.verify(groups).requireMember(GROUP, BOB);
 		order.verify(expenses).findByGroupIdOrderByDateDescCreatedAtDesc(GROUP.value());
 		assertThat(listed).containsExactly(hotel);
+	}
+
+	@Test
+	void correctingAnExpenseMarksOriginalCorrectedSavesReplacementAndPublishesExpenseCorrected() {
+		// given
+		groupIsOpenWithTheFourFriends();
+		Expense original = new ExpenseFixture().build();
+		when(expenses.findByIdAndGroupIdForUpdate(original.expenseId().value(), GROUP.value()))
+			.thenReturn(Optional.of(original));
+
+		// when
+		Expense replacement = service.correctExpense(new CorrectExpenseCommand(GROUP, original.expenseId(), ALICE,
+				new ExpenseTitle("Dinner"), Money.eur("200.00"), LocalDate.parse("2027-06-02"), BOB,
+				List.of(new SplitEntry(ALICE, null), new SplitEntry(BOB, null)), SplitStrategy.EQUAL));
+
+		// then
+		assertThat(original.status()).isEqualTo(ExpenseStatus.CORRECTED);
+		assertThat(replacement.status()).isEqualTo(ExpenseStatus.ACTIVE);
+		assertThat(replacement.totalAmount()).isEqualTo(Money.eur("200.00"));
+		verify(expenses).save(original);
+		verify(expenses).save(replacement);
+		verify(events).publishEvent(any(ExpenseCorrected.class));
+	}
+
+	@Test
+	void removingAnExpenseMarksItRemovedAndPublishesExpenseRemoved() {
+		// given
+		groupIsOpenWithTheFourFriends();
+		Expense original = new ExpenseFixture().build();
+		when(expenses.findByIdAndGroupIdForUpdate(original.expenseId().value(), GROUP.value()))
+			.thenReturn(Optional.of(original));
+
+		// when
+		service.removeExpense(GROUP, original.expenseId(), ALICE);
+
+		// then
+		assertThat(original.status()).isEqualTo(ExpenseStatus.REMOVED);
+		verify(expenses).save(original);
+		verify(events).publishEvent(any(ExpenseRemoved.class));
 	}
 
 }

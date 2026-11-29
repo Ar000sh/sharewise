@@ -39,6 +39,7 @@ public class TestcontainersConfiguration {
 		KEYCLOAK.start();
 	}
 
+	@SuppressWarnings("resource") // Ryuk stops the shared container when the JVM exits
 	private static GenericContainer<?> keycloak() {
 		return new GenericContainer<>(DockerImageName.parse("quay.io/keycloak/keycloak:26.8.1"))
 			.withCommand("start-dev", "--import-realm")
@@ -46,6 +47,8 @@ public class TestcontainersConfiguration {
 			.withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KeycloakUsers.ADMIN_PASSWORD)
 			.withCopyFileToContainer(MountableFile.forHostPath("../docker/keycloak/sharewise-realm.json"),
 					"/opt/keycloak/data/import/sharewise-realm.json")
+			.withCopyFileToContainer(MountableFile.forHostPath("../docker/keycloak-themes/sharewise"),
+					"/opt/keycloak/themes/sharewise")
 			.withExposedPorts(8080)
 			.waitingFor(Wait.forHttp("/realms/" + REALM + "/.well-known/openid-configuration")
 				.forPort(8080)
@@ -59,6 +62,7 @@ public class TestcontainersConfiguration {
 			String baseUrl = "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080);
 			KeycloakUsers.configure(baseUrl);
 			registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> baseUrl + "/realms/" + REALM);
+			registry.add("sharewise.security.allowed-clients", () -> "sharewise-web,sharewise-test");
 		};
 	}
 

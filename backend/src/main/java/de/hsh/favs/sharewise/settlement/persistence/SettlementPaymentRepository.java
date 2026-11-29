@@ -38,4 +38,27 @@ public interface SettlementPaymentRepository extends JpaRepository<SettlementPay
 	BigDecimal reserved(@Param("groupId") UUID groupId, @Param("fromDebtor") UUID fromDebtor,
 			@Param("toCreditor") UUID toCreditor);
 
+	/**
+	 * All reserved amounts in a group aggregated by pair in a single query so
+	 * {@code OpenDebtPolicy#payableEdges} never loops queries over plan edges.
+	 */
+	@Query("select p.fromDebtor as fromDebtor, p.toCreditor as toCreditor, sum(p.amount) as amount"
+			+ " from SettlementPayment p where p.groupId = :groupId"
+			+ " and (p.status = de.hsh.favs.sharewise.settlement.domain.PaymentStatus.PENDING"
+			+ " or (p.status in (de.hsh.favs.sharewise.settlement.domain.PaymentStatus.CONFIRMED,"
+			+ " de.hsh.favs.sharewise.settlement.domain.PaymentStatus.WAIVED)"
+			+ " and not exists (select e from LedgerEntry e where e.referenceId = p.id)))"
+			+ " group by p.fromDebtor, p.toCreditor")
+	List<ReservedPair> reservedByPair(@Param("groupId") UUID groupId);
+
+	interface ReservedPair {
+
+		UUID getFromDebtor();
+
+		UUID getToCreditor();
+
+		BigDecimal getAmount();
+
+	}
+
 }

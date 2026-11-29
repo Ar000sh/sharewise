@@ -1,4 +1,4 @@
-package de.hsh.favs.sharewise.settlement.web;
+package de.hsh.favs.sharewise.shared.web;
 
 import java.util.regex.Pattern;
 import tools.jackson.core.JsonParser;
@@ -12,7 +12,7 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  * never pass through a number (document 01, section 7). Anything but a string is a 400
  * BAD_REQUEST.
  */
-class AmountTextDeserializer extends StdDeserializer<String> {
+public class AmountTextDeserializer extends StdDeserializer<String> {
 
 	/**
 	 * The contract's Amount pattern, tightened to no leading zeros: an optional minus,
@@ -21,7 +21,7 @@ class AmountTextDeserializer extends StdDeserializer<String> {
 	 */
 	private static final Pattern TWO_DECIMALS = Pattern.compile("-?(0|[1-9][0-9]*)\\.[0-9]{2}");
 
-	AmountTextDeserializer() {
+	public AmountTextDeserializer() {
 		super(String.class);
 	}
 

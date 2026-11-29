@@ -6,14 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.group.api.GroupArchived;
+import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
+import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
+import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
+import de.hsh.favs.sharewise.group.api.MemberRemoved;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.UserId;
@@ -489,6 +494,88 @@ class GroupTest {
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_A_MEMBER));
 		assertThatThrownBy(() -> trip.promoteToAdmin(bob, alice, NOW)).isInstanceOfSatisfying(DomainException.class,
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.MEMBER_NOT_FOUND));
+	}
+
+	@Test
+	void lifecycleTransitionsFollowL1ToL6AndOnlyClosedGroupsAutoArchive() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+
+		// reopening an open group fails
+		assertThatThrownBy(() -> trip.reopenGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_CLOSED));
+
+		// an open group does not auto-archive on AllBalancesSettled
+		assertThat(trip.autoArchiveIfSettled(NOW)).isEmpty();
+		assertThat(trip.status()).isEqualTo(GroupStatus.OPEN);
+
+		// closing is admin-only
+		assertThatThrownBy(() -> trip.closeForSettlement(bob, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_AN_ADMIN));
+
+		// admin closes, then invites are blocked, then admin reopens
+		assertThat(trip.closeForSettlement(alice, NOW))
+			.isEqualTo(new GroupClosedForSettlement(trip.groupId(), alice, NOW));
+		assertThat(trip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+		assertThatThrownBy(() -> trip.inviteMember(carol, alice, GroupRole.MEMBER, NOW)).isInstanceOfSatisfying(
+				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_OPEN));
+		assertThat(trip.reopenGroup(alice, NOW.plusSeconds(1)))
+			.isEqualTo(new GroupReopened(trip.groupId(), alice, NOW.plusSeconds(1)));
+		assertThat(trip.status()).isEqualTo(GroupStatus.OPEN);
+
+		// cannot archive while someone has non-zero balance
+		trip.updateBalanceStatus(bob, false, NOW.plusSeconds(2));
+		assertThatThrownBy(() -> trip.archiveGroup(alice, NOW.plusSeconds(3))).isInstanceOfSatisfying(
+				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+
+		// close, then autoArchiveIfSettled succeeds and ARCHIVED is final
+		trip.closeForSettlement(alice, NOW.plusSeconds(4));
+		assertThat(trip.autoArchiveIfSettled(NOW.plusSeconds(5)))
+			.contains(new GroupArchived(trip.groupId(), null, NOW.plusSeconds(5)));
+		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
+		assertThatThrownBy(() -> trip.reopenGroup(alice, NOW.plusSeconds(6))).isInstanceOfSatisfying(
+				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
+	}
+
+	@Test
+	void leavingAndRemovingEnforceZeroBalanceLastAdminAndAllowRejoining() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		trip.updateBalanceStatus(bob, false, NOW);
+
+		// R11: Bob cannot leave or be removed while owing
+		assertThatThrownBy(() -> trip.leaveGroup(bob, NOW.plusSeconds(1))).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+		assertThatThrownBy(() -> trip.removeMember(bob, alice, NOW.plusSeconds(1))).isInstanceOfSatisfying(
+				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+
+		// R12: Alice (last admin) cannot leave while Bob remains
+		assertThatThrownBy(() -> trip.leaveGroup(alice, NOW.plusSeconds(1)))
+			.isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_ADMIN));
+
+		// Bob settles and is removed by Alice, then re-invited and rejoins cleanly
+		trip.updateBalanceStatus(bob, true, NOW.plusSeconds(2));
+		assertThat(trip.removeMember(bob, alice, NOW.plusSeconds(3)))
+			.isEqualTo(new MemberRemoved(trip.groupId(), bob, alice, NOW.plusSeconds(3)));
+		assertThat(trip.hasActiveMember(bob)).isFalse();
+
+		var reinvite = trip.inviteMember(bob, alice, GroupRole.MEMBER, NOW.plusSeconds(4)).invitation();
+		trip.acceptInvitation(reinvite.id(), bob, NOW.plusSeconds(5));
+		assertThat(trip.hasActiveMember(bob)).isTrue();
+		assertThat(trip.memberships()).hasSize(2);
+
+		// Bob leaves on his own, then Alice (only remaining member) can leave too
+		assertThat(trip.leaveGroup(bob, NOW.plusSeconds(6)))
+			.isEqualTo(new MemberLeft(trip.groupId(), bob, NOW.plusSeconds(6)));
+		assertThat(trip.leaveGroup(alice, NOW.plusSeconds(7)))
+			.isEqualTo(new MemberLeft(trip.groupId(), alice, NOW.plusSeconds(7)));
+		assertThat(trip.memberCount()).isZero();
+	}
+
+	@Test
+	void groupNameRejectsNulCharacter() {
+		assertThatThrownBy(() -> new GroupName("Trip\u00002027")).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.BAD_REQUEST));
 	}
 
 	private static boolean hasZeroBalance(Group group, UserId user) {

@@ -1,6 +1,8 @@
 package de.hsh.favs.sharewise.settlement.application;
 
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -24,6 +26,16 @@ class GroupLedgerListener {
 	@ApplicationModuleListener
 	void on(ExpenseRecorded event) {
 		ledgers.bookExpense(event);
+	}
+
+	@ApplicationModuleListener
+	void on(ExpenseCorrected event) {
+		ledgers.bookCorrection(event);
+	}
+
+	@ApplicationModuleListener
+	void on(ExpenseRemoved event) {
+		ledgers.bookRemoval(event);
 	}
 
 	@ApplicationModuleListener

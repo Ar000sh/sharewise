@@ -14,8 +14,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Use cases of the account aggregate: creating an account on the first request of a new
@@ -30,26 +33,41 @@ public class AccountService {
 
 	private final Clock clock;
 
+	private final TransactionTemplate writeTransaction;
+
+	@Autowired
+	AccountService(AccountRepository accounts, Clock clock, PlatformTransactionManager transactions) {
+		this.accounts = accounts;
+		this.clock = clock;
+		this.writeTransaction = new TransactionTemplate(transactions);
+	}
+
 	AccountService(AccountRepository accounts, Clock clock) {
 		this.accounts = accounts;
 		this.clock = clock;
+		this.writeTransaction = null;
 	}
 
 	/**
-	 * The profile of the account the token's subject belongs to. An unknown subject gets
-	 * its account now; two concurrent first requests create it once (F1, C4). A known
-	 * account is never updated from the token (D10, C2).
+	 * The profile of the account the token's subject belongs to. Existing accounts are
+	 * read in a read-only lookup without opening a write transaction on every request;
+	 * only an unknown subject opens a write transaction to insert the account once (F1,
+	 * C4). A known account is never updated from the token (D10, C2).
 	 * @throws DomainException UNAUTHENTICATED for a subject that is not a UUID, a missing
 	 * or malformed email (F9), an email that already belongs to another account (F3) or
 	 * an account that is not active (C3, F11); nothing is saved then
 	 */
-	@Transactional
 	public UserProfile resolveOrCreate(IdentityClaims claims) {
 		UUID id = parseSubject(claims.subject());
 		Optional<Account> known = accounts.findById(id);
 		if (known.isPresent()) {
 			return requireActive(known.get());
 		}
+		return writeTransaction != null ? writeTransaction.execute(status -> provision(id, claims))
+				: provision(id, claims);
+	}
+
+	private UserProfile provision(UUID id, IdentityClaims claims) {
 		Account created = Account.registerFromIdentityProvider(new UserId(id), parseEmail(claims.email()),
 				parseUsername(claims.preferredUsername()),
 				DisplayName.derive(claims.name(), claims.preferredUsername(), claims.email()), clock.instant());

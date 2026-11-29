@@ -1,5 +1,6 @@
 package de.hsh.favs.sharewise.settlement.web;
 
+import de.hsh.favs.sharewise.shared.web.AmountTextDeserializer;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.NotNull;

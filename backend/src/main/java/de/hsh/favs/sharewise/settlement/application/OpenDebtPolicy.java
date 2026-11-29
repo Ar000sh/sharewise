@@ -9,7 +9,9 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -55,17 +57,36 @@ class OpenDebtPolicy {
 	/**
 	 * Every edge of the group's plan in plan order, each with what the screen offers on
 	 * it: the plan edge minus what is reserved on the pair, but never more than the open
-	 * debt (F8: one read of the balances for the whole plan).
+	 * debt (F8: one read of the balances and one read of the reservations for the whole
+	 * plan).
 	 */
 	List<PayableEdge> payableEdges(GroupId group) {
 		List<MemberBalance> balances = ledgers.balances(group);
+		Map<PairKey, BigDecimal> pairTotals = new HashMap<>();
+		Map<UUID, BigDecimal> debtorTotals = new HashMap<>();
+		Map<UUID, BigDecimal> creditorTotals = new HashMap<>();
+		for (var row : payments.reservedByPair(group.value())) {
+			pairTotals.merge(new PairKey(row.getFromDebtor(), row.getToCreditor()), row.getAmount(), BigDecimal::add);
+			debtorTotals.merge(row.getFromDebtor(), row.getAmount(), BigDecimal::add);
+			creditorTotals.merge(row.getToCreditor(), row.getAmount(), BigDecimal::add);
+		}
 		return SettlementPlan.of(balances).simplifiedDebts().stream().map(debt -> {
-			Money reservedOnPair = reserved(group, debt.fromDebtor().value(), debt.toCreditor().value());
+			UUID debtor = debt.fromDebtor().value();
+			UUID creditor = debt.toCreditor().value();
+			Money reservedOnPair = Money.eur(pairTotals.getOrDefault(new PairKey(debtor, creditor), BigDecimal.ZERO));
 			Money pairCap = debt.amount().minus(reservedOnPair);
-			Money payable = smallerOf(pairCap,
-					openDebtFromPersonCaps(group, balances, debt.fromDebtor(), debt.toCreditor()));
+			Money debtorCap = balanceOf(balances, debt.fromDebtor()).negate()
+				.minus(Money.eur(debtorTotals.getOrDefault(debtor, BigDecimal.ZERO)));
+			Money creditorCap = balanceOf(balances, debt.toCreditor())
+				.minus(Money.eur(creditorTotals.getOrDefault(creditor, BigDecimal.ZERO)));
+			Money open = smallerOf(debtorCap, creditorCap);
+			Money payable = smallerOf(pairCap, open.isNegative() ? Money.eur(BigDecimal.ZERO) : open);
 			return new PayableEdge(debt, reservedOnPair, payable.isNegative() ? Money.eur(BigDecimal.ZERO) : payable);
 		}).toList();
+	}
+
+	private record PairKey(UUID debtor, UUID creditor) {
+
 	}
 
 	/**

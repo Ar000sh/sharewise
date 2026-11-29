@@ -61,9 +61,7 @@ class SettlementPlanServiceTest {
 	void planGivesEachEntryTheReservedAndThePayableAmountOfItsPair() {
 		// given bob owes alice 90.00 and has 40.00 reserved on that pair
 		when(ledgers.balances(GROUP)).thenReturn(List.of(memberBalance(ALICE, "90.00"), memberBalance(BOB, "-90.00")));
-		when(payments.reserved(GROUP.value(), BOB.value(), ALICE.value())).thenReturn(new BigDecimal("40.00"));
-		when(payments.reserved(GROUP.value(), BOB.value(), null)).thenReturn(new BigDecimal("40.00"));
-		when(payments.reserved(GROUP.value(), null, ALICE.value())).thenReturn(new BigDecimal("40.00"));
+		when(payments.reservedByPair(GROUP.value())).thenReturn(List.of(reservedPair(BOB, ALICE, "40.00")));
 
 		// when
 		List<PlanEntry> plan = service.listPlanEntries(GROUP, ALICE);
@@ -71,6 +69,26 @@ class SettlementPlanServiceTest {
 		// then an ordinary edge can still be paid by amount minus pendingAmount
 		assertThat(plan)
 			.containsExactly(new PlanEntry(BOB, ALICE, Money.eur("90.00"), Money.eur("40.00"), Money.eur("50.00")));
+	}
+
+	private static SettlementPaymentRepository.ReservedPair reservedPair(UserId debtor, UserId creditor,
+			String amount) {
+		return new SettlementPaymentRepository.ReservedPair() {
+			@Override
+			public UUID getFromDebtor() {
+				return debtor.value();
+			}
+
+			@Override
+			public UUID getToCreditor() {
+				return creditor.value();
+			}
+
+			@Override
+			public BigDecimal getAmount() {
+				return new BigDecimal(amount);
+			}
+		};
 	}
 
 	@Test
