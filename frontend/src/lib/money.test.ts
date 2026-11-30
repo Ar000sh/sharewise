@@ -101,7 +101,7 @@ describe("formatSignedEuro", () => {
 });
 
 describe("yourPartCents", () => {
-  // 10,00 € split between three: the server gave the remainder cent to the first participant (R13).
+  // 10,00 € split between three: the server gave the remainder cent to the first participant (R4).
   const taxi = {
     totalAmount: "10.00",
     paidBy: "alice",

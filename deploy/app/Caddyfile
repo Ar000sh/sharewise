@@ -1,0 +1,23 @@
+# The one public entry point of ShareWise. Caddy gets and renews the HTTPS certificate for PUBLIC_HOST on its own
+# and redirects http:// to https://. Design: docs/specs/2026-11-29-production-deploy/design.md
+{$PUBLIC_HOST} {
+	# Browsers that have seen the site once never try plain HTTP again (with the Secure cookie: F1).
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Login pages and their styles come from Keycloak.
+	@keycloak path /realms/sharewise/* /resources/*
+	handle @keycloak {
+		reverse_proxy keycloak:8080
+	}
+
+	# Only the sharewise realm is public. The master realm (Keycloak's own administrator) and the admin console stay
+	# closed, so nobody on the internet can try administrator passwords (F2).
+	@closed path /realms/* /admin /admin/*
+	handle @closed {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

@@ -74,7 +74,7 @@ class ExpenseController {
 	private static List<SplitEntry> entries(SplitStrategy strategy,
 			List<RecordExpenseRequest.Participant> participants) {
 		return participants.stream()
-			.map(participant -> new SplitEntry(new UserId(participant.userId()),
+			.map(participant -> new SplitEntry(new UserId(participant.participantId()),
 					typedValue(strategy, participant.value())))
 			.toList();
 	}

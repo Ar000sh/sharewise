@@ -25,7 +25,8 @@ The professor gave no stage list for the pipeline; the stages below are our choi
 
 ## Non-goals (for now)
 - **Deploying to the cloud.** There is no cloud target yet. The pipeline ends with images in the registry; a deploy
-  stage is added when the cloud setup exists (its own design).
+  stage is added when the cloud setup exists (its own design). *Changed 29.11: the stages `infra` and `deploy` exist
+  now, design `docs/specs/2026-11-29-production-deploy/design.md`.*
 - Separate pipelines per app. Backend and frontend share one contract (`docs/api/openapi.yaml`) and the e2e stage
   needs both images, so they stay in one pipeline. Splitting per service belongs to the microservices step, where the
   pipeline layout can follow the new architecture.

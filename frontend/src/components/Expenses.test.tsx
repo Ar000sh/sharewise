@@ -149,7 +149,7 @@ describe("ExpenseForm", () => {
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
     // toEqual, not toMatchObject: an EQUAL entry must carry no value at all
-    expect(postedBody().participants).toEqual([{ userId: "u1" }, { userId: "u2" }]);
+    expect(postedBody().participants).toEqual([{ participantId: "u1" }, { participantId: "u2" }]);
     expect(onRecorded).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText(/what was it for/i)).toHaveValue("");
   });
@@ -198,8 +198,8 @@ describe("ExpenseForm", () => {
     const body = postedBody();
     expect(body.splitStrategy).toBe("EXACT");
     expect(body.participants).toEqual([
-      { userId: "u1", value: "6.00" },
-      { userId: "u2", value: "4.00" },
+      { participantId: "u1", value: "6.00" },
+      { participantId: "u2", value: "4.00" },
     ]);
   });
 
@@ -324,7 +324,7 @@ describe("ExpenseForm", () => {
     expect(screen.getByText("Remaining: 0,00 €")).toBeInTheDocument();
     expect(screen.queryByLabelText("Amount for Alice")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /save expense/i }));
-    expect(postedBody().participants).toEqual([{ userId: "u2", value: "10.00" }]);
+    expect(postedBody().participants).toEqual([{ participantId: "u2", value: "10.00" }]);
   });
 
   it("switchingTheModeClearsTheTypedValues", async () => {
@@ -406,7 +406,7 @@ describe("ExpenseForm correcting an expense", () => {
       totalAmount: "200.00",
       date: "2027-07-19",
       paidBy: "u2",
-      participants: [{ userId: "u2" }, { userId: "u3" }],
+      participants: [{ participantId: "u2" }, { participantId: "u3" }],
       splitStrategy: "EQUAL",
       reason: "Forgot the tip",
     });
@@ -485,23 +485,23 @@ describe("ExpenseList", () => {
     expect(taxi).toHaveTextContent("your part -3,33 €");
   });
 
-  it("namesTheSplitOfEachExpenseAsTheFormDoes", () => {
-    // when Bob looks at an exact and a percentage split
+  it("namesTheSplitStrategyTheExpenseWasRecordedWith", () => {
+    // when Bob looks at one expense of each strategy
+    const taxi = expense("e1", "Taxi", "10.00", "2027-07-19", "u1");
     render(
       <ExpenseList
         members={members}
         currentUserId="u2"
-        expenses={[
-          { ...expense("e5", "Boat", "90.00", "2027-07-19", "u1"), splitStrategy: "EXACT" },
-          { ...expense("e6", "Museum", "30.00", "2027-07-19", "u1"), splitStrategy: "PERCENTAGE" },
-        ]}
+        expenses={[taxi, { ...taxi, id: "e2", splitStrategy: "EXACT" }, { ...taxi, id: "e3", splitStrategy: "PERCENTAGE" }]}
       />,
     );
 
-    // then
-    const [boat, museum] = screen.getAllByRole("listitem");
-    expect(boat).toHaveTextContent("Alice paid · exact amounts between 3");
-    expect(museum).toHaveTextContent("Alice paid · by percentages between 3");
+    // then each row says how it was split, not "equally" for all
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Alice paid · equally between 3"),
+      expect.stringContaining("Alice paid · exact amounts between 3"),
+      expect.stringContaining("Alice paid · by percentages between 3"),
+    ]);
   });
 
   it("namesAPayerWhoLeftAsLeft", () => {

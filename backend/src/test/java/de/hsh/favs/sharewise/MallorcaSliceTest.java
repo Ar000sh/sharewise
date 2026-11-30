@@ -332,7 +332,7 @@ class MallorcaSliceTest {
 		List<Map<String, Object>> entries = new java.util.ArrayList<>();
 		for (int i = 0; i < participants.size(); i++) {
 			Map<String, Object> entry = new LinkedHashMap<>();
-			entry.put("userId", participants.get(i));
+			entry.put("participantId", participants.get(i));
 			if (!values.isEmpty()) {
 				entry.put("value", values.get(i));
 			}

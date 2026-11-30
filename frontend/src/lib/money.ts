@@ -63,7 +63,7 @@ export function formatSignedEuro(cents: number): string {
 
 /**
  * What an expense means for one person, in cents: what they paid (the whole amount, if they are the payer) minus their
- * own share. Built only from the server's shares, never by splitting again, so remainder cents (R13) are exactly the
+ * own share. Built only from the server's shares, never by splitting again, so remainder cents (R4) are exactly the
  * ones the ledger booked (design 2026-11-23, F5).
  */
 export function yourPartCents(

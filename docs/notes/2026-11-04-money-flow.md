@@ -1,6 +1,6 @@
 # How money moves in ShareWise: expenses, balances, the plan and settlement payments
 
-**Date:** 04.11.26, sections 12 to 14 added 05.11.26 · **Audience:** the team, for P2 (17.11) and P3 (15.12) · **Status:** describes the code of `feature/settlements` plus the decisions of `2026-11-04-settlements-inbox-design.md` (marked *new*) · **Numbers** in sections 4 to 8 are computed by a script (integer cents), not by hand.
+**Date:** 04.11.26, sections 12 to 14 added 05.11.26, section 15 added 29.11.26 · **Audience:** the team, for P2 (17.11) and P3 (15.12) · **Status:** checked against the code on 29.11.26 (settlements, the notification inbox, all three split strategies); the items marked *new* were decisions of `2026-11-04-settlements-inbox-design.md` and are all built now · **Numbers** in sections 4 to 8 are computed by a script (integer cents), not by hand.
 
 This is the core of the application. If a statement here and the code disagree, one of them is a defect.
 
@@ -51,8 +51,9 @@ flowchart LR
   SPS -- SettlementPaymentConfirmed / DebtWaived --> L
   GLS -- MemberBalanceStatusChanged / AllBalancesSettled --> GL2
   SPS -- Confirmed / Rejected / DebtWaived --> N
+  ES -- ExpenseRecorded --> N
 ```
-Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. The arrows into `notification` are *new*.
+Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. `notification` also listens to group events (`MemberJoined`, `InvitationDeclined`, `MemberPromoted`); they move no money, so they are left out here.
 
 ## 4. Flow 1: recording an expense
 Example: Alice, Bob and Carol are in "Mallorca". Alice pays the hotel, 900.00, split equally between all three. Then Bob pays the dinner, 180.00, split equally.
@@ -66,7 +67,7 @@ sequenceDiagram
   participant GLS as GroupLedgerService
   participant G as Group (listener)
   U->>ES: POST /groups/{id}/expenses (900.00, paidBy Alice, 3 participants)
-  ES->>ES: caller is a member? split supported? Expense.record (shares add up, R4)
+  ES->>ES: caller is a member? split into shares (EQUAL, EXACT or PERCENTAGE), Expense.record (shares add up, R4)
   ES->>DB: save Expense  [transaction 1]
   ES-->>DB: publish ExpenseRecorded (same transaction, outbox row)
   ES-->>U: 201 (the expense exists, balances not yet updated)
@@ -201,7 +202,7 @@ Once Alice answers, the picture clears: confirmed gives Alice −50.00, Bob 0.00
 - Currency is EUR only in the settlement context.
 
 ## 12. Splitting money exactly: R4, cents, BigDecimal and the alternatives
-*Added 05.11.26. This section describes the equal split as it was then; the paragraph "Since the exact and percentage splits" in 12.1 (design 2026-11-17, D4) says what changed: percentages use the largest leftover and equal splits keep their result. The section records what we do, why, and what else we could do. Which choice is ours and which comes from the slides is stated per row. The professor's slides say nothing about how to round a split.*
+*Added 05.11.26. This section describes the equal split as it was then; the paragraph "Since the exact and percentage splits" in 12.1 (design 2026-11-17, D4) says what changed: percentages use the largest leftover and equal splits keep their result. The section records what we do, why, and what else we could do. Which choice is ours and which comes from the slides is stated per row. The professor's slides say nothing about how to round a split. For the three strategies explained with worked examples, start with section 15.*
 
 ### 12.1 What happens now
 `EqualSplit.split` (`expense.domain`) works in whole cents: `base = total / n` (integer division), `remainder = total % n`, and the first `remainder` participants, in the order the request gave, get one cent more. The shares therefore **always add up to the total** (no cent is lost or invented), but they are **not always equal**.
@@ -219,7 +220,7 @@ Once Alice answers, the picture clears: confirmed gives Alice −50.00, Bob 0.00
 ### 12.2 Who gets the leftover cents: the options
 | Option | Rule | For | Against |
 |---|---|---|---|
-| **A. First participants (today, our call)** | the order given in the request | simplest; deterministic; one line of integer arithmetic; easy to test (`remainderCentsGoToFirstParticipants`) | the same person gets the extra cent on every expense if the form always lists people in the same order. Harmless in size (at most n − 1 cents per expense) but not even |
+| **A. First participants (today, our call)** | the order given in the request | simplest; deterministic; one line of integer arithmetic; easy to test (`EqualSplitTest.theLeftoverCentsGoOneEachToTheFirstParticipantsInTheOrderGiven`) | the same person gets the extra cent on every expense if the form always lists people in the same order. Harmless in size (at most n − 1 cents per expense) but not even |
 | **B. Rotate by expense** | e.g. start at index `hash(expenseId) mod n` | evens out over many expenses; still deterministic for one expense | the order stops being readable ("why did Carol pay more?"); a hash rule has to be explained and tested |
 | **C. The payer absorbs it** | everybody else gets `base`, the payer gets `base + remainder` | the person who is paid back loses the cents, nobody who owes is surprised | a group where one person pays everything always loses cents; special case in the rule (payer may not be a participant) |
 | **D. Random** | pick who gets the cents | fair on average | not repeatable, so tests, support and audits cannot reproduce a share. Rejected |
@@ -292,21 +293,22 @@ Bits are written E D C B A (A is the rightmost). Rows where `best` is 1 or more 
 
 ```
 mask  set            sum   best last      mask  set            sum   best last
-00001 {A}            3000  0    A         10001 {A,E}         -2000  0    A
-00010 {B}            3000  0    B         10010 {B,E}         -2000  0    B
-00011 {A,B}          6000  0    A         10011 {A,B,E}        1000  0    A
-00100 {C}           -6000  0    C         10100 {C,E}        -11000  0    C
-00101 {A,C}         -3000  0    A         10101 {A,C,E}       -8000  0    A
-00110 {B,C}         -3000  0    B         10110 {B,C,E}       -8000  0    B
-00111 {A,B,C}           0  1    A         10111 {A,B,C,E}     -5000  1    E
-01000 {D}            5000  0    D         11000 {D,E}            0  1    D
-01001 {A,D}          8000  0    A         11001 {A,D,E}       3000  1    A
-01010 {B,D}          8000  0    B         11010 {B,D,E}       3000  1    B
-01011 {A,B,D}       11000  0    A         11011 {A,B,D,E}     6000  1    A
-01100 {C,D}         -1000  0    C         11100 {C,D,E}      -6000  1    C
-01101 {A,C,D}        2000  0    A         11101 {A,C,D,E}    -3000  1    A
-01110 {B,C,D}        2000  0    B         11110 {B,C,D,E}    -3000  1    B
-01111 {A,B,C,D}      5000  1    D         11111 {A,B,C,D,E}      0  2    A
+00001 {A}            3000  0    A         10000 {E}           -5000  0    E
+00010 {B}            3000  0    B         10001 {A,E}         -2000  0    A
+00011 {A,B}          6000  0    A         10010 {B,E}         -2000  0    B
+00100 {C}           -6000  0    C         10011 {A,B,E}        1000  0    A
+00101 {A,C}         -3000  0    A         10100 {C,E}        -11000  0    C
+00110 {B,C}         -3000  0    B         10101 {A,C,E}       -8000  0    A
+00111 {A,B,C}           0  1    A         10110 {B,C,E}       -8000  0    B
+01000 {D}            5000  0    D         10111 {A,B,C,E}     -5000  1    E
+01001 {A,D}          8000  0    A         11000 {D,E}            0  1    D
+01010 {B,D}          8000  0    B         11001 {A,D,E}       3000  1    A
+01011 {A,B,D}       11000  0    A         11010 {B,D,E}       3000  1    B
+01100 {C,D}         -1000  0    C         11011 {A,B,D,E}     6000  1    A
+01101 {A,C,D}        2000  0    A         11100 {C,D,E}      -6000  1    C
+01110 {B,C,D}        2000  0    B         11101 {A,C,D,E}    -3000  1    A
+01111 {A,B,C,D}      5000  1    D         11110 {B,C,D,E}    -3000  1    B
+                                          11111 {A,B,C,D,E}      0  2    A
 ```
 </details>
 
@@ -408,3 +410,103 @@ This is not decided. It is the order we would try things, cheapest first:
 | Limit raised too high | one slow, memory-hungry `GET` can hurt the server | lower the constant; consider a timeout |
 | Greedy fallback silent | users do not know the plan may not be minimal | show a hint in the UI or the response (a contract change, ask first) |
 | First participants get the cents (section 12) | one person pays a few cents more over many expenses | rule B or C of section 12.2, a change in `EqualSplit` only |
+
+## 15. The three split strategies, explained with examples
+*Added 29.11.26 with `feature/split-strategies` (design `docs/specs/2026-11-17-split-strategies/design.md`). Section 12 records the rounding decisions and their alternatives; this section explains what each strategy does, in plain words and with one worked example each. Every number below was computed by a script (a `Decimal` replica of the three Java classes), not by hand.*
+
+### 15.1 The one problem behind all of this
+Money exists only in whole cents. A split often asks for less than a cent: three friends share a **10.00 € taxi** at 33.33 %, 33.33 % and 33.34 %, so Alice owes 10.00 × 33.33 % = **3.333 €**. Nobody can pay 0.3 of a cent, so the share is cut to 3.33 €. Cut all three and they add up to **9.99 €**: one cent has vanished. A balance built from that would never reach exactly 0 (R11, L4, L5), so the missing cents must be put on somebody, and every strategy needs a rule for who.
+
+### 15.2 What the three have in common
+```
+recorder types      split function (expense.domain)       Expense.record (the aggregate)
+--------------  ->  ---------------------------------  ->  ------------------------------
+total + people      turns the input into one share        checks the group rules, then
+(+ a value each)    per person, in whole cents            "shares add up to the total" (R4)
+```
+- **Input:** the total and one entry per participant (`SplitEntry`): no value for EQUAL, an amount for EXACT, a percentage for PERCENTAGE.
+- **Output:** one `ExpenseShare` per participant. Only the shares are stored, never the typed percentages: the shares are the truth.
+- **The sum rule lives once,** in `Expense.record`, as its last check (`SHARES_NOT_TOTAL`, R4). Whatever a split function produced, an expense whose shares do not add up to the total is never saved.
+- **The form computes the same shares in the browser** (`frontend/src/lib/money.ts`) to show a preview before saving; the same table of examples is tested on both sides, so the preview matches what the server stores.
+
+| Strategy | The recorder types | Rounding needed? | Class (backend) | Preview (frontend) | Test to read |
+|---|---|---|---|---|---|
+| EQUAL | nothing | yes | `EqualSplit` | `equalShares` | `EqualSplitTest` |
+| EXACT | an amount per person | no | `ExactSplit` | none, the amounts are the shares | `ExactSplitTest` |
+| PERCENTAGE | a percentage per person | yes | `PercentageSplit` | `percentageShares` | `PercentageSplitTest`, `money.test.ts` |
+
+### 15.3 EQUAL: everybody pays the same, up to one cent
+**Rule.** Divide the total in cents by the number of people. Everybody gets the whole-cent result; the cents left over (always fewer than the number of people) go one each to the **first participants in the order given**.
+
+**Example: a 10.00 € taxi for Alice, Bob and Carol.**
+| Step | Value |
+|---|---|
+| total in cents | 1000 |
+| 1000 ÷ 3 | 333, remainder **1** |
+| everybody gets | 3.33 € |
+| the 1 leftover cent goes to the first person | Alice |
+| **shares** | **Alice 3.34 · Bob 3.33 · Carol 3.33 = 10.00 €** |
+
+More rows: 900.00 € among 3 gives 300.00 each (no remainder); 0.02 € among 3 gives 0.01 / 0.01 / 0.00 (a share can be 0.00, design D10).
+
+### 15.4 EXACT: the recorder types every share
+**Rule.** Each typed amount *is* that person's share; nothing is computed or rounded. Every amount must be greater than zero (`AMOUNT_NOT_POSITIVE`, so the recorder cannot take part with 0.00 and undo R18), and together they must add up to the total (`SHARES_NOT_TOTAL`, checked by the aggregate).
+
+**Example: Mallorca's farewell dinner, 250.00 €.**
+| Alice | Bob | Carol | David | Eve | Sum |
+|---|---|---|---|---|---|
+| 50.00 | 50.00 | 40.00 | 60.00 | 50.00 | **250.00** ✓ |
+
+If Eve's amount is typed as 40.00, the amounts add up to 240.00 and the expense is refused with `SHARES_NOT_TOTAL`. The form shows **Remaining: 10,00 €** while typing and does not send the request until the remainder is 0,00.
+
+### 15.5 PERCENTAGE: the recorder types a percentage per person
+**Rule (R4, design D4).**
+1. Every percentage must be greater than zero (`AMOUNT_NOT_POSITIVE`) and they must add up to exactly 100 (`PERCENTAGES_NOT_100`). At most two decimals (33.33).
+2. Each exact share is `total × percentage / 100`, computed in `BigDecimal` so nothing is rounded yet.
+3. Cut each share **down** to whole cents and note how much the cut took away (the *dropped fraction*).
+4. The cents still missing go one each to the people whose cut took away **the most**; on a tie, to the first in the order given.
+
+Why "the most" and not simply "the first": the result has to match what was typed. With "the first", the person who typed the bigger percentage can end up paying less (anti-goal of the design, F11).
+
+**Example 1: the taxi from 15.1, 10.00 € at 33.33 / 33.33 / 33.34.**
+| | % | exact share | cut to cents | dropped | gets the cent? | **share** |
+|---|---|---|---|---|---|---|
+| Alice | 33.33 | 3.3330 | 3.33 | 0.0030 | | **3.33** |
+| Bob | 33.33 | 3.3330 | 3.33 | 0.0030 | | **3.33** |
+| Carol | 33.34 | 3.3340 | 3.33 | 0.0040 | ✓ (dropped the most) | **3.34** |
+| | | | sum 9.99, **1 cent** missing | | | **10.00** |
+
+With the old rule (first in the list) Alice would have paid 3.34 and Carol 3.33, although Carol typed the larger percentage.
+
+**Example 2: two missing cents, 7.77 € at 45 / 35 / 20.**
+| | % | exact share | cut to cents | dropped | rank | **share** |
+|---|---|---|---|---|---|---|
+| Alice | 45 | 3.4965 | 3.49 | 0.0065 | 2nd ✓ | **3.50** |
+| Bob | 35 | 2.7195 | 2.71 | 0.0095 | 1st ✓ | **2.72** |
+| Carol | 20 | 1.554 | 1.55 | 0.0040 | 3rd | **1.55** |
+| | | | sum 7.75, **2 cents** missing | | | **7.77** |
+
+The two cents go to Bob and Alice, ranked by what they lost, not by their place in the list. (This example is computed by the script only; it is not a row of the test tables.)
+
+**More rows** (all in `PercentageSplitTest` and its twin in `money.test.ts`):
+| Total | Percentages | Shares | What it shows |
+|---|---|---|---|
+| 200.00 | 50 / 30 / 20 | 100.00 / 60.00 / 40.00 | nothing to round, nothing to hand out |
+| 0.05 | 50 / 50 | 0.03 / 0.02 | a tie: the first in the list gets the cent |
+| 0.50 | 99 / 1 | 0.50 / 0.00 | a share may round to 0.00 (D10); the person stays a participant |
+| 10.00 | 50 / 30 / 10 | refused | the percentages add up to 90, so `PERCENTAGES_NOT_100` |
+
+**Why EQUAL did not change.** In an equal split every person's cut takes away exactly the same, so every comparison is a tie, and ties go to the first in the order given: that is the EQUAL rule of 15.3. The "largest dropped fraction" rule therefore includes the equal split, which is why `EqualSplit` kept its simpler integer arithmetic.
+
+### 15.6 The errors, in the order a request meets them
+| # | Code | Status | Raised by | When |
+|---|---|---|---|---|
+| 1 | `BAD_REQUEST` | 400 | controller | a value is missing (EXACT, PERCENTAGE), present for EQUAL, not a number, or has more than two decimals; the participant list is empty |
+| 2 | `GROUP_NOT_FOUND`, `NOT_A_MEMBER` | 404, 403 | service (`requireMember`) | the caller may not see the group |
+| 3 | `AMOUNT_NOT_POSITIVE`, `PERCENTAGES_NOT_100` | 422 | `ExactSplit`, `PercentageSplit` | an amount or percentage is zero or negative; the percentages do not add up to 100 |
+| 4 | `GROUP_NOT_OPEN`, `PAYER_NOT_IN_GROUP`, `NO_PARTICIPANTS`, `PARTICIPANT_NOT_IN_GROUP`, `RECORDER_NOT_PARTICIPANT`, `AMOUNT_NOT_POSITIVE` (total) | 422 | `Expense.record` | the rules every expense meets, in this order |
+| 5 | `SHARES_NOT_TOTAL` | 422 | `Expense.record` (last check) | the shares do not add up to the total (in practice only EXACT) |
+
+Step 3 runs before step 4, so a hand-made request with bad percentages for a closed group gets `PERCENTAGES_NOT_100`, not `GROUP_NOT_OPEN` (design F7, accepted).
+
+The form checks the same things before sending, so a user normally sees its message, not a server error; the server stays the final check.

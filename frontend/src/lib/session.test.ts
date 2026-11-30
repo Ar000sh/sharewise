@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { clearedSessionCookie, readSession, safeReturnTo, sessionCookie } from "@/lib/session";
+import {
+  clearedLoginFlowCookie,
+  clearedSessionCookie,
+  loginFlowCookie,
+  readSession,
+  safeReturnTo,
+  sessionCookie,
+} from "@/lib/session";
 
 describe("safeReturnTo", () => {
   it.each([
@@ -36,6 +43,13 @@ describe("session cookie", () => {
     expect(cookie).toContain("SameSite=Lax");
     const req = new Request("http://localhost:3000/api/me", { headers: { cookie: cookie.split(";")[0] } });
     expect(readSession(req)).toEqual(tokens);
+  });
+
+  it("isSecureSoTheTokensNeverTravelOverPlainHttp", () => {
+    const flow = { state: "s", verifier: "v", returnTo: "/" };
+    for (const cookie of [sessionCookie(tokens), clearedSessionCookie(), loginFlowCookie(flow), clearedLoginFlowCookie()]) {
+      expect(cookie).toContain("; Secure");
+    }
   });
 
   it("isGoneAfterClearing", () => {

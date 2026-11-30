@@ -32,7 +32,7 @@ async function signUp(browser: Browser, firstName: string): Promise<Page> {
   await page.goto("/login");
   await page.getByRole("link", { name: "Create an account" }).click();
   await registerOnKeycloak(page, firstName);
-  await expect(page.getByText(`Signed in as ${firstName} ${LAST_NAME}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `Profile: ${firstName} ${LAST_NAME}` })).toBeVisible();
   return page;
 }
 
@@ -60,12 +60,14 @@ async function addExpense(page: Page, title: string, euros: string) {
   await expect(page.getByText(title).first()).toBeVisible();
 }
 
-/** Like addExpense, but split between the whole group as exact amounts, one per member ("Exact amounts" mode). */
+/** Like addExpense, but split as exact amounts, one per member (the form's "Exact amounts" mode). */
 async function addExactExpense(page: Page, title: string, euros: string, amounts: Record<string, string>) {
-  await page.getByLabel("Amount (EUR)", { exact: true }).fill(euros);
+  await page.getByLabel("Amount (EUR)").fill(euros);
   await page.getByLabel("What was it for?").fill(title);
   await page.getByRole("button", { name: "Select everyone" }).click();
-  await page.getByLabel("Exact amounts").check();
+  // The radio sits invisibly under its pill, so click the pill the way a person does and check the radio took it.
+  await page.getByText("Exact amounts", { exact: true }).click();
+  await expect(page.getByLabel("Exact amounts")).toBeChecked();
   for (const [name, value] of Object.entries(amounts)) {
     await page.getByLabel(`Amount for ${name}`, { exact: true }).fill(value);
   }
@@ -208,5 +210,17 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
 
   await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign In" }).click();
-  await expect(page.getByText(`Signed in as Dora ${LAST_NAME}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` })).toBeVisible();
+
+  await page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` }).click();
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(page.getByText(`@${usernameOf("Dora")}`).first()).toBeVisible();
+  await page.getByLabel("Display name").fill("Dora M.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Display name updated.");
+  await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
+  await expect(page.getByLabel("Display name")).toHaveValue("Dora M.");
 });

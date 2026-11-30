@@ -13,7 +13,7 @@ import { amountToCents, formatEuro, formatSignedEuro, yourPartCents } from "@/li
 type Expense = components["schemas"]["Expense"];
 type Member = components["schemas"]["Member"];
 
-/** How the row names the split, in the words of the form's three modes. */
+/** How a row names the split strategy, in the words of the form's modes (glossary: "split between"). */
 const SPLIT_WORDS: Record<Expense["splitStrategy"], string> = {
   EQUAL: "equally",
   EXACT: "exact amounts",
@@ -122,8 +122,7 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
                       )}
                     </span>
                     <span className="text-sm text-muted">
-                      {e.paidBy === currentUserId ? "You" : nameOf(e.paidBy)} paid · {SPLIT_WORDS[e.splitStrategy]} between{" "}
-                      {e.shares.length}
+                      {e.paidBy === currentUserId ? "You" : nameOf(e.paidBy)} paid · {SPLIT_WORDS[e.splitStrategy]} between {e.shares.length}
                     </span>
                   </div>
                   <div className="flex flex-col items-end">

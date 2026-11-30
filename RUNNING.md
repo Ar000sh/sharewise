@@ -142,6 +142,7 @@ Every pull request and every push to `main` runs `.github/workflows/ci.yml`:
 
 ```
 backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) -> e2e on the images -> publish (main only) -> ci-passed
+                                                                                                    publish -> infra -> deploy (main only, see Production)
 ```
 
 No image is built before the checks are green; the two images are then built at the same time, one job per image. The three check jobs run `node .githooks/gate.mjs ci <backend|frontend|repo>`, the same checks as the push gate, so
@@ -168,6 +169,54 @@ instead of starting its own dev server).
 
 Pull requests: `gh pr create`, wait for the checks (`gh pr checks`), merge with a merge commit (GitHub or
 `gh pr merge --merge`).
+
+## Production
+
+ShareWise runs at **https://sharewisefavs.duckdns.org** on two AWS VMs in Stockholm (`eu-north-1`), for demos only
+(design: `docs/specs/2026-11-29-production-deploy/design.md`). The name is a free DuckDNS entry, set by hand at
+duckdns.org to the Elastic IP `56.228.147.69`; that IP never changes, so no DuckDNS updater may run anywhere (it would
+overwrite the entry with a home IP). `nslookup sharewisefavs.duckdns.org` must answer `56.228.147.69`.
+
+| VM | Runs | Reachable from the internet |
+|---|---|---|
+| `sharewise-app` (t3.small) | Caddy (HTTPS), frontend, backend, Keycloak | ports 80 and 443 only; `/realms/master` and `/admin` answer 404 |
+| `sharewise-data` (t3.micro) | Postgres with the databases `sharewise` and `keycloak` | nothing |
+
+**How a change gets there.** Every merge into `main`: the pipeline publishes the images, `infra` runs
+`terraform apply` (`infra/`; usually "no changes"), `deploy` sends `deploy/deploy.sh <role> <sha>` to the data VM,
+then the app VM, through SSM Run Command (no SSH, no port 22) and waits until `/login` answers. Branches and pull
+requests never deploy, and the AWS role accepts only `main` of this repository. One rollout runs at a time; the newest
+commit wins. `ci-passed` does not wait for the deploy: look at the `deploy` job of the `main` run.
+
+**Money.** The account runs on the AWS Free Plan credit ($100, about $37 a month for both VMs). Check what is left:
+`aws freetier get-account-plan-state --region us-east-1`. When the credit or the plan ends (29.05.2027 at the
+latest), AWS closes the account and the app is gone (design F11). `aws ec2 stop-instances` on both VMs stops the VM
+cost; the next deploy needs them started again.
+
+**Working with it** (after `aws login`, region `eu-north-1`):
+```sh
+# Logs of one container (app VM; the data VM is tag sharewise-data, container sharewise-postgres-1)
+id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=sharewise-app Name=instance-state-name,Values=running \
+  --query "Reservations[0].Instances[0].InstanceId" --output text)
+cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
+  --parameters '{"commands":["docker logs --tail 50 sharewise-backend-1 2>&1"]}' --query Command.CommandId --output text)
+aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query StandardOutputContent --output text
+
+# Deploy by hand: compose files of one commit, images of another (optional third argument, e.g. a rollback)
+#   commands: curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/Ar000sh/sharewise/<sha>/deploy/deploy.sh && bash /tmp/deploy.sh app <sha> [image-sha]
+```
+
+**Keycloak in production.** The admin console is not reachable on purpose. A change (switch registration off, delete
+a user) goes through SSM with `kcadm.sh` inside the `sharewise-keycloak-1` container; the admin password is in
+`/opt/sharewise/.env` on the app VM. The realm file is imported only on the very first start: a later edit of
+`docker/keycloak/sharewise-realm.json` reaches production only by hand (design F8).
+
+**Setting it up from scratch** (once; already done for the current account): `aws login`, `bash infra/bootstrap.sh`
+(state bucket, the fixed IP, the IAM roles), point a DNS name at the printed IP, put the printed values and that name
+(`PUBLIC_HOST`) into the GitHub repository variables (`gh variable set`), the name into the realm file and into
+`infra/variables.tf` (`public_host`), then
+`terraform -chdir=infra init -backend-config=bucket=<TFSTATE_BUCKET>` and `terraform -chdir=infra apply`. Terraform
+cannot replace the data VM (`prevent_destroy`); a plan that tries fails.
 
 ## Frontend without a backend
 The Prism mock serves the examples of the contract, which has no sign-in endpoints any more, so the sign-in redirect to
