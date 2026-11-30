@@ -3,8 +3,8 @@
 #
 # Makes what Terraform and the pipeline need before Terraform can run, or what must never change (design P8, P12):
 #   - the S3 bucket for the Terraform state,
-#   - the Elastic IP of the app VM: its address gives the public name <ip-with-dashes>.sslip.io, which the Keycloak
-#     realm file needs, so it must survive any Terraform run,
+#   - the Elastic IP of the app VM: the public name (a DNS entry set by hand, see variables.tf public_host) points at
+#     it, so it must survive any Terraform run,
 #   - GitHub's OIDC provider and the role sharewise-ci the pipeline assumes (no password; only main of this repo),
 #   - the role sharewise-vm with its instance profile, which lets SSM Run Command reach the VMs (no SSH, P4).
 # Every IAM object lives here and not in Terraform: the pipeline never manages permissions, so it cannot widen its own.
@@ -65,4 +65,4 @@ echo "Done. GitHub repository variables (names and ids, not secrets):"
 echo "AWS_ROLE_ARN=arn:aws:iam::$account:role/sharewise-ci"
 echo "AWS_REGION=$region"
 echo "TFSTATE_BUCKET=$bucket"
-echo "PUBLIC_HOST=${ip//./-}.sslip.io"
+echo "PUBLIC_HOST=<the DNS name you point at $ip>   (without one: ${ip//./-}.sslip.io works at once)"
