@@ -11,7 +11,7 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:Ar000sh/sharewise:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:Ar000sh@127250252/sharewise@1433608528:ref:refs/heads/main"
         }
       }
     }
