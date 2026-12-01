@@ -71,14 +71,14 @@ describe("MemberList", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Bob" }));
 
     // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2", { method: "DELETE" });
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2/remove", { method: "POST" });
     expect(onRemoved).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("showsWhyARemovalIsRefusedInTheDialogAndTellsNobody", async () => {
     // given
-    apiMock.mockRejectedValue(new ApiError(409, "BALANCE_NOT_ZERO"));
+    apiMock.mockRejectedValue(new ApiError(409, "BALANCES_NOT_ZERO"));
     const onRemoved = vi.fn();
     render(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
 
@@ -87,7 +87,7 @@ describe("MemberList", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Bob" }));
 
     // then
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/balance must be 0/i);
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/balance must be zero/i);
     expect(onRemoved).not.toHaveBeenCalled();
   });
 

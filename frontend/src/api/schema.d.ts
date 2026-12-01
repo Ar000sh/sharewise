@@ -4,6 +4,180 @@
  */
 
 export interface paths {
+    "/groups/{groupId}/closure-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Explain closure blockers; the close command always revalidates */
+        get: operations["getClosureReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/archive-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Read archive metadata without transferring snapshots */
+        get: operations["listArchiveSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/archives/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** Read one immutable archive as an active member */
+        get: operations["getArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close at zero and atomically create an archive version */
+        post: operations["closeGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen for corrections; preserve every existing archive */
+        post: operations["reopenGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Read lifecycle as an active member */
+        get: operations["getLifecycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Read archives as an active member */
+        get: operations["listArchives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/expenses/{expenseId}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace an equal-split expense title and amount, retaining payer, participants and history */
+        post: operations["correctExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/expenses/{expenseId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Soft-remove an active expense and reverse its ledger effect */
+        post: operations["removeExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -92,102 +266,6 @@ export interface paths {
         put?: never;
         /** Make an active member an ADMIN. The caller must be an admin. Promotion is one way: there is no demotion. */
         post: operations["promoteToAdmin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/leave": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The caller leaves the group (J10). Only at balance 0 (R11); the last admin cannot leave while other members remain (R12). The caller becomes a former member and stays visible in old expenses (R13). */
-        post: operations["leaveGroup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/members/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** An admin removes another member (J11), only at that member's balance 0 (R11). Removing oneself is refused: the way out is POST /groups/{groupId}/leave. The removed person becomes a former member (R13) and gets an inbox entry MEMBER_REMOVED. */
-        delete: operations["removeMember"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/close": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** An admin closes an OPEN group for settlement (J12, L1). Balances need not be 0 (L4). From now on expenses cannot be recorded, corrected or removed (L2, L3, R5); settlement payments stay possible. The other members get an inbox entry GROUP_CLOSED. */
-        post: operations["closeForSettlement"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/reopen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** An admin reopens a group that is CLOSED_FOR_SETTLEMENT (J12b, L1, L6): expenses can be recorded and corrected again. The other members get an inbox entry GROUP_REOPENED. */
-        post: operations["reopenGroup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is final and read-only (L6). A closed group is also archived automatically when its last balance reaches 0. The other members get an inbox entry GROUP_ARCHIVED. */
-        post: operations["archiveGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -314,30 +392,9 @@ export interface paths {
         /** Expenses of the group, newest first */
         get: operations["listExpenses"];
         put?: never;
-        /** Record an expense. */
+        /** Record an expense. Only splitStrategy EQUAL is supported in Ex4. */
         post: operations["recordExpense"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/groups/{groupId}/expenses/{expenseId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-                expenseId: components["parameters"]["ExpenseId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Correct an expense (J5): the recorder, the payer or an admin (R6) replaces it with a new version while the group is OPEN (R5, L3). The old version is kept as a revision and the status becomes CORRECTED (R7); the balances follow a moment later. The new version follows the rules of recording, so a member who joined later can be added (R10). An expense that involves a former member cannot be changed. Everybody involved in the old or new version, except the caller, gets an inbox entry EXPENSE_CORRECTED. */
-        put: operations["correctExpense"];
-        post?: never;
-        /** Remove an expense (J6): a soft delete by the recorder, the payer or an admin (R6) while the group is OPEN (R5). The status becomes REMOVED, it no longer counts for balances, and it stays in the list (R8). Everybody involved, except the caller, gets an inbox entry EXPENSE_REMOVED. */
-        delete: operations["removeExpense"];
         options?: never;
         head?: never;
         patch?: never;
@@ -494,12 +551,132 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ClosureReadiness: {
+            revision: number;
+            canClose: boolean;
+            pendingPayments: number;
+            blockers: ("NOT_AN_ADMIN" | "GROUP_NOT_OPEN" | "BALANCES_NOT_ZERO" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING")[];
+        };
+        ArchiveSummary: {
+            version: number;
+            /** Format: uuid */
+            closedBy: string;
+            /** Format: date-time */
+            closedAt: string;
+        };
+        LifecycleRequest: {
+            expectedRevision: number;
+            /** @description Required and nonblank for reopening; ignored when closing. */
+            reason?: string;
+        };
+        Lifecycle: {
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED";
+            revision: number;
+            archiveCount: number;
+            history: components["schemas"]["LifecycleEntry"][];
+        };
+        LifecycleEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CLOSED" | "REOPENED";
+            /** Format: uuid */
+            actor: string;
+            reason: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        GroupArchive: {
+            version: number;
+            /** Format: uuid */
+            closedBy: string;
+            /** Format: date-time */
+            closedAt: string;
+            snapshot: components["schemas"]["ArchiveSnapshot"];
+        };
+        ArchiveSnapshot: {
+            /**
+             * @description Stored format version. Older snapshots without this field use version 1.
+             * @default 1
+             * @enum {integer}
+             */
+            schemaVersion: 1;
+            /** Format: uuid */
+            groupId: string;
+            name: string;
+            currency: string;
+            members: components["schemas"]["ArchiveMember"][];
+            finances: components["schemas"]["ArchiveFinances"];
+        };
+        ArchiveMember: {
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            role: string;
+        };
+        ArchiveFinances: {
+            expenses: components["schemas"]["ArchiveExpense"][];
+            payments: components["schemas"]["ArchivePayment"][];
+            balances: components["schemas"]["ArchiveBalance"][];
+        };
+        ArchiveExpense: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            totalAmount: components["schemas"]["MoneyAmount"];
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            paidBy: string;
+            /** Format: uuid */
+            recordedBy: string;
+            status: string;
+            shares: components["schemas"]["ArchiveShare"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            reversalId: string | null;
+            /** Format: uuid */
+            correctedFrom: string | null;
+        };
+        ArchiveShare: {
+            /** Format: uuid */
+            participantId: string;
+            owedShare: components["schemas"]["MoneyAmount"];
+        };
+        ArchivePayment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fromDebtor: string;
+            /** Format: uuid */
+            toCreditor: string;
+            amount: components["schemas"]["MoneyAmount"];
+            status: string;
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        ArchiveBalance: {
+            /** Format: uuid */
+            userId: string;
+            netBalance: components["schemas"]["MoneyAmount"];
+        };
+        CorrectExpenseRequest: {
+            title: string;
+            totalAmount: components["schemas"]["MoneyAmount"];
+        };
+        /** @example 0.00 */
+        MoneyAmount: string;
         Problem: {
             type?: string;
             title?: string;
             status: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
+            code: "LIFECYCLE_CONFLICT" | "BALANCES_NOT_ZERO" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING" | "EXPENSE_NOT_FOUND" | "EXPENSE_NOT_EDITABLE" | "ARCHIVE_NOT_FOUND" | "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SPLIT_NOT_SUPPORTED" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "CANNOT_REMOVE_YOURSELF" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN";
             detail?: string;
         };
         User: {
@@ -531,7 +708,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            status: "OPEN" | "CLOSED_FOR_SETTLEMENT" | "ARCHIVED";
+            status: "OPEN" | "CLOSED";
             memberCount: number;
         };
         Member: {
@@ -542,10 +719,7 @@ export interface components {
             role: "ADMIN" | "MEMBER";
         };
         GroupDetail: components["schemas"]["Group"] & {
-            /** @description The people currently in the group (the only ones who can pay, take part or be invited again). */
             members: components["schemas"]["Member"][];
-            /** @description People who left or were removed (R13). Old expenses still name them, shown as "Bob (left)"; their role is the one they had when they left. */
-            formerMembers: components["schemas"]["Member"][];
         };
         InviteMemberRequest: {
             /** @description Exact username or exact email of an existing account (an identifier with "@" is an email). Trimmed and compared case-insensitively; no partial matching. */
@@ -578,10 +752,10 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. An archive that happened automatically, because the last balance reached 0, has no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
+         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
          * @enum {string}
          */
-        NotificationType: "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED" | "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "GROUP_ARCHIVED";
+        NotificationType: "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -590,7 +764,7 @@ export interface components {
             occurredAt: string;
             /** Format: date-time */
             readAt: string | null;
-            /** @description Who did it (the person who joined or declined); null when the account cannot be resolved, or when nobody did it (a group archived automatically). */
+            /** @description Who did it (the person who joined or declined); null when the account cannot be resolved. */
             actor: components["schemas"]["UserSummary"] | null;
             /** @description The group it is about; null when the group cannot be resolved. */
             group: components["schemas"]["GroupRef"] | null;
@@ -628,31 +802,6 @@ export interface components {
             participants: components["schemas"]["SplitParticipant"][];
             splitStrategy: components["schemas"]["SplitStrategy"];
         };
-        /** @description The new version of the expense, with the same rules as recording, and why it was corrected. */
-        CorrectExpenseRequest: components["schemas"]["RecordExpenseRequest"] & {
-            /** @description Optional; shown in the expense's history. */
-            reason?: string;
-        };
-        /** @description What an expense looked like before a correction. */
-        ExpenseVersion: {
-            title: string;
-            totalAmount: components["schemas"]["Amount"];
-            /** Format: date */
-            date: string;
-            /** Format: uuid */
-            paidBy: string;
-            splitStrategy: components["schemas"]["SplitStrategy"];
-            shares: components["schemas"]["ExpenseShare"][];
-        };
-        /** @description One correction of an expense (R7), with the version it replaced, who corrected it, when and why. */
-        ExpenseRevision: {
-            /** Format: uuid */
-            correctedBy: string;
-            /** Format: date-time */
-            correctedAt: string;
-            reason: string | null;
-            previous: components["schemas"]["ExpenseVersion"];
-        };
         SplitParticipant: {
             /** Format: uuid */
             participantId: string;
@@ -679,11 +828,8 @@ export interface components {
             /** Format: uuid */
             recordedBy: string;
             splitStrategy: components["schemas"]["SplitStrategy"];
-            /** @description CORRECTED still counts with its current version; REMOVED no longer counts but stays in the list (R8). */
             status: components["schemas"]["ExpenseStatus"];
             shares: components["schemas"]["ExpenseShare"][];
-            /** @description Earlier versions, oldest first; empty for an expense that was never corrected (R7). */
-            revisions: components["schemas"]["ExpenseRevision"][];
         };
         Balance: {
             /** Format: uuid */
@@ -749,6 +895,9 @@ export interface components {
             /** @description Optional reason for the waiver. Leave the field out when there is none. */
             note?: string;
         };
+        RemoveExpenseRequest: {
+            reason: string;
+        };
     };
     responses: {
         /** @description Malformed JSON, missing or mistyped fields, malformed UUID */
@@ -802,51 +951,6 @@ export interface components {
                  *       "detail": "You are not a member of this group"
                  *     }
                  */
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description The caller is not a member of the group, or is a member but not an admin */
-        NotAnAdmin: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description The group is archived (L6) and can no longer change */
-        GroupArchived: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "type": "about:blank",
-                 *       "title": "Conflict",
-                 *       "status": 409,
-                 *       "code": "GROUP_ARCHIVED",
-                 *       "detail": "This group is archived and can no longer change"
-                 *     }
-                 */
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description Unknown group, or no such expense in this group */
-        ExpenseNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description The expense was removed, or it involves somebody who left the group (their balance must stay 0, R11) */
-        ExpenseCannotChange: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
@@ -940,7 +1044,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description A domain rule was violated. code is one of AMOUNT_NOT_POSITIVE, PAYER_NOT_IN_GROUP, PARTICIPANT_NOT_IN_GROUP, NO_PARTICIPANTS, RECORDER_NOT_PARTICIPANT, GROUP_NOT_OPEN, SHARES_NOT_TOTAL, PERCENTAGES_NOT_100. GROUP_NOT_OPEN means the group is archived (also for settlement calls). */
+        /** @description A domain rule was violated. code is one of AMOUNT_NOT_POSITIVE, PAYER_NOT_IN_GROUP, PARTICIPANT_NOT_IN_GROUP, NO_PARTICIPANTS, RECORDER_NOT_PARTICIPANT, GROUP_NOT_OPEN, SPLIT_NOT_SUPPORTED. GROUP_NOT_OPEN means the group is archived (also for settlement calls). */
         DomainRule: {
             headers: {
                 [name: string]: unknown;
@@ -1036,7 +1140,6 @@ export interface components {
         PaymentId: string;
         InvitationId: string;
         UserId: string;
-        ExpenseId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1044,6 +1147,612 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getClosureReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized active-member preview, including the current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "revision": 0,
+                     *       "canClose": true,
+                     *       "pendingPayments": 0,
+                     *       "blockers": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ClosureReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description NOT_A_MEMBER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GROUP_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listArchiveSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ascending archive versions, active members only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example [] */
+                    "application/json": components["schemas"]["ArchiveSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description NOT_A_MEMBER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GROUP_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Complete authorized snapshot; private response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "version": 1,
+                     *       "closedBy": "00000000-0000-4000-8000-000000000001",
+                     *       "closedAt": "2026-11-25T12:00:00Z",
+                     *       "snapshot": {
+                     *         "schemaVersion": 1,
+                     *         "groupId": "00000000-0000-4000-8000-000000000002",
+                     *         "name": "Trip",
+                     *         "currency": "EUR",
+                     *         "members": [],
+                     *         "finances": {
+                     *           "expenses": [],
+                     *           "payments": [],
+                     *           "balances": []
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["GroupArchive"];
+                };
+            };
+            /** @description BAD_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description NOT_A_MEMBER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GROUP_NOT_FOUND or ARCHIVE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    closeGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expectedRevision": 0,
+                 *       "reason": ""
+                 *     }
+                 */
+                "application/json": components["schemas"]["LifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated lifecycle. A stale revision is rejected, including a duplicate request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "status": "OPEN",
+                     *       "revision": 0,
+                     *       "archiveCount": 0,
+                     *       "history": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description BAD_REQUEST: malformed input or missing reopening reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description LIFECYCLE_CONFLICT, EXPENSE_NOT_EDITABLE, PAYMENTS_PENDING or FINANCIAL_PROCESSING_PENDING */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description BALANCES_NOT_ZERO or GROUP_NOT_OPEN */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopenGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expectedRevision": 1,
+                 *       "reason": "Correct receipt amount"
+                 *     }
+                 */
+                "application/json": components["schemas"]["LifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated lifecycle. A stale revision is rejected, including a duplicate request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "status": "OPEN",
+                     *       "revision": 0,
+                     *       "archiveCount": 0,
+                     *       "history": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description BAD_REQUEST: malformed input or missing reopening reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description LIFECYCLE_CONFLICT, EXPENSE_NOT_EDITABLE, PAYMENTS_PENDING or FINANCIAL_PROCESSING_PENDING */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description BALANCES_NOT_ZERO or GROUP_NOT_OPEN */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getLifecycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persisted history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "status": "OPEN",
+                     *       "revision": 0,
+                     *       "archiveCount": 0,
+                     *       "history": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listArchives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persisted history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example [] */
+                    "application/json": components["schemas"]["GroupArchive"][];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correctExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "title": "Corrected hotel receipt",
+                 *       "totalAmount": "80.00"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CorrectExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Replacement expense; the original is retained as CORRECTED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Expense"];
+                };
+            };
+            /** @description BAD_REQUEST: malformed input or missing reopening reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description LIFECYCLE_CONFLICT, EXPENSE_NOT_EDITABLE, PAYMENTS_PENDING or FINANCIAL_PROCESSING_PENDING */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description BALANCES_NOT_ZERO or GROUP_NOT_OPEN */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "Duplicate receipt"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RemoveExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description The retained expense with REMOVED status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Expense"];
+                };
+            };
+            /** @description BAD_REQUEST: malformed input or missing reopening reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NOT_A_MEMBER or NOT_AN_ADMIN; correction may return EXPENSE_NOT_EDITABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description GROUP_NOT_FOUND, ARCHIVE_NOT_FOUND or EXPENSE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The expense is already changed or the group is not open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -1214,13 +1923,6 @@ export interface operations {
                      *           "displayName": "Bob",
                      *           "role": "MEMBER"
                      *         }
-                     *       ],
-                     *       "formerMembers": [
-                     *         {
-                     *           "userId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "displayName": "David",
-                     *           "role": "MEMBER"
-                     *         }
                      *       ]
                      *     }
                      */
@@ -1303,21 +2005,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The group is not OPEN (closed for settlement or archived); nobody can be invited (J3) */
+            /** @description GROUP_NOT_OPEN - an admin must reopen the group first */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Only an open group takes new members"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -1370,98 +2063,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member already is an admin, or the group is archived */
+            /** @description The member already is an admin */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    leaveGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Left the group */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAMember"];
-            404: components["responses"]["GroupNotFound"];
-            /** @description The caller's balance is not zero, the caller is the last admin and others remain, or the group is archived */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    removeMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthenticated"];
-            /** @description The caller is not a member of the group, or is a member but not an admin */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Unknown group, or the person is not an active member of it */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The member's balance is not zero, or the group is archived */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The admin tried to remove themselves */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1469,144 +2072,17 @@ export interface operations {
                     /**
                      * @example {
                      *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "CANNOT_REMOVE_YOURSELF",
-                     *       "detail": "Use Leave group to leave it yourself"
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "ALREADY_ADMIN",
+                     *       "detail": "This member is already an admin"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    closeForSettlement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The group, now CLOSED_FOR_SETTLEMENT */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
-                     *       "name": "Mallorca 2027",
-                     *       "status": "CLOSED_FOR_SETTLEMENT",
-                     *       "memberCount": 4
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Group"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAnAdmin"];
-            404: components["responses"]["GroupNotFound"];
-            409: components["responses"]["GroupArchived"];
-            /** @description The group is not OPEN (it is already closed) */
+            /** @description GROUP_NOT_OPEN - an admin must reopen the group first */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Only an open group can be closed"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    reopenGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The group, now OPEN */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
-                     *       "name": "Mallorca 2027",
-                     *       "status": "OPEN",
-                     *       "memberCount": 4
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Group"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAnAdmin"];
-            404: components["responses"]["GroupNotFound"];
-            /** @description The group is archived, or it is not closed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    archiveGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The group, now ARCHIVED */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
-                     *       "name": "Mallorca 2027",
-                     *       "status": "ARCHIVED",
-                     *       "memberCount": 4
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Group"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAnAdmin"];
-            404: components["responses"]["GroupNotFound"];
-            /** @description The group is archived already, it is not closed, or a balance is not 0 */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1687,21 +2163,12 @@ export interface operations {
             404: components["responses"]["InvitationNotFound"];
             409: components["responses"]["AlreadyMember"];
             410: components["responses"]["InvitationExpired"];
-            /** @description The group is not OPEN (closed for settlement or archived); joining is not possible (J3) */
+            /** @description GROUP_NOT_OPEN - an admin must reopen the group first */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Only an open group takes new members"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -1728,6 +2195,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["InvitationNotFound"];
             410: components["responses"]["InvitationExpired"];
+            /** @description GROUP_NOT_OPEN - an admin must reopen the group first */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listNotifications: {
@@ -1865,8 +2341,7 @@ export interface operations {
                      *             "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
                      *             "owedShare": "45.00"
                      *           }
-                     *         ],
-                     *         "revisions": []
+                     *         ]
                      *       }
                      *     ]
                      */
@@ -1892,33 +2367,17 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "title": "Farewell dinner",
-                 *       "totalAmount": "250.00",
-                 *       "date": "2027-06-05",
+                 *       "title": "Hotel",
+                 *       "totalAmount": "900.00",
+                 *       "date": "2027-06-01",
                  *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000001",
                  *       "participants": [
-                 *         {
-                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                 *           "value": "50.00"
-                 *         },
-                 *         {
-                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                 *           "value": "50.00"
-                 *         },
-                 *         {
-                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                 *           "value": "40.00"
-                 *         },
-                 *         {
-                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                 *           "value": "60.00"
-                 *         },
-                 *         {
-                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000005",
-                 *           "value": "50.00"
-                 *         }
+                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000001" },
+                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000002" },
+                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000003" },
+                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000004" }
                  *       ],
-                 *       "splitStrategy": "EXACT"
+                 *       "splitStrategy": "EQUAL"
                  *     }
                  */
                 "application/json": components["schemas"]["RecordExpenseRequest"];
@@ -1934,36 +2393,31 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "cccccccc-0000-0000-0000-000000000001",
-                     *       "title": "Farewell dinner",
-                     *       "totalAmount": "250.00",
-                     *       "date": "2027-06-05",
+                     *       "title": "Hotel",
+                     *       "totalAmount": "900.00",
+                     *       "date": "2027-06-01",
                      *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000001",
                      *       "recordedBy": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "splitStrategy": "EXACT",
+                     *       "splitStrategy": "EQUAL",
                      *       "status": "ACTIVE",
                      *       "shares": [
                      *         {
                      *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "owedShare": "50.00"
+                     *           "owedShare": "225.00"
                      *         },
                      *         {
                      *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "owedShare": "50.00"
+                     *           "owedShare": "225.00"
                      *         },
                      *         {
                      *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *           "owedShare": "40.00"
+                     *           "owedShare": "225.00"
                      *         },
                      *         {
                      *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "owedShare": "60.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000005",
-                     *           "owedShare": "50.00"
+                     *           "owedShare": "225.00"
                      *         }
-                     *       ],
-                     *       "revisions": []
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["Expense"];
@@ -1973,7 +2427,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotAMember"];
             404: components["responses"]["GroupNotFound"];
-            /** @description A domain rule was violated (see the DomainRule response for the codes). RECORDER_NOT_PARTICIPANT: the member who records the expense must be one of its participants (R18). SHARES_NOT_TOTAL: with EXACT the amounts do not add up to the total (R4). PERCENTAGES_NOT_100: with PERCENTAGE the percentages do not add up to 100 (R4). AMOUNT_NOT_POSITIVE also covers a zero or negative value per participant. */
+            /** @description A domain rule was violated (see the DomainRule response for the codes). RECORDER_NOT_PARTICIPANT: the member who records the expense must be one of its participants (R18). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1986,210 +2440,6 @@ export interface operations {
                      *       "status": 422,
                      *       "code": "RECORDER_NOT_PARTICIPANT",
                      *       "detail": "The recorder must be one of the participants"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    correctExpense: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-                expenseId: components["parameters"]["ExpenseId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                /**
-                 * @example {
-                 *       "title": "Dinner",
-                 *       "totalAmount": "200.00",
-                 *       "date": "2027-06-02",
-                 *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                 *       "participants": [
-                 *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000001"
-                 *         },
-                 *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000002"
-                 *         },
-                 *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000003"
-                 *         },
-                 *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000004"
-                 *         }
-                 *       ],
-                 *       "splitStrategy": "EQUAL",
-                 *       "reason": "The receipt said 200"
-                 *     }
-                 */
-                "application/json": components["schemas"]["CorrectExpenseRequest"];
-            };
-        };
-        responses: {
-            /** @description The corrected expense with its revisions */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "id": "cccccccc-0000-0000-0000-000000000002",
-                     *       "title": "Dinner",
-                     *       "totalAmount": "200.00",
-                     *       "date": "2027-06-02",
-                     *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "recordedBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "splitStrategy": "EQUAL",
-                     *       "status": "CORRECTED",
-                     *       "shares": [
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "owedShare": "50.00"
-                     *         }
-                     *       ],
-                     *       "revisions": [
-                     *         {
-                     *           "correctedBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "correctedAt": "2027-06-03T09:00:00Z",
-                     *           "reason": "The receipt said 200",
-                     *           "previous": {
-                     *             "title": "Dinner",
-                     *             "totalAmount": "180.00",
-                     *             "date": "2027-06-02",
-                     *             "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *             "splitStrategy": "EQUAL",
-                     *             "shares": [
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *                 "owedShare": "45.00"
-                     *               }
-                     *             ]
-                     *           }
-                     *         }
-                     *       ]
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Expense"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            /** @description The caller is not a member, or not the recorder, the payer or an admin (R6) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            404: components["responses"]["ExpenseNotFound"];
-            409: components["responses"]["ExpenseCannotChange"];
-            /** @description The group is not OPEN (GROUP_NOT_OPEN), or the new version breaks a rule of recording (see the DomainRule response for the codes). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Expenses can only be changed while the group is open"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    removeExpense: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: components["parameters"]["GroupId"];
-                expenseId: components["parameters"]["ExpenseId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthenticated"];
-            /** @description The caller is not a member, or not the recorder, the payer or an admin (R6) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Forbidden",
-                     *       "status": 403,
-                     *       "code": "NOT_ALLOWED_TO_CHANGE_EXPENSE",
-                     *       "detail": "Only the recorder, the payer or an admin can change this expense"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            404: components["responses"]["ExpenseNotFound"];
-            409: components["responses"]["ExpenseCannotChange"];
-            /** @description The group is not OPEN */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Expenses can only be changed while the group is open"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];

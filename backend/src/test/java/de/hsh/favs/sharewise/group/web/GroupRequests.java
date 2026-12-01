@@ -1,7 +1,6 @@
 package de.hsh.favs.sharewise.group.web;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,19 +81,19 @@ public class GroupRequests {
 			.header(USER_HEADER, caller.bearer()));
 	}
 
-	/** Closes the group for settlement, as {@code caller}. */
-	public ResultActions close(UUID group, AccountFixture caller) throws Exception {
-		return mvc.perform(post("/groups/" + group + "/close").header(USER_HEADER, caller.bearer()));
+	/** Closes the group, as {@code caller}. */
+	public ResultActions close(UUID group, AccountFixture caller, long expectedRevision) throws Exception {
+		return mvc.perform(post("/groups/" + group + "/close").header(USER_HEADER, caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(json.writeValueAsString(Map.of("expectedRevision", expectedRevision, "reason", ""))));
 	}
 
 	/** Reopens the group, as {@code caller}. */
-	public ResultActions reopen(UUID group, AccountFixture caller) throws Exception {
-		return mvc.perform(post("/groups/" + group + "/reopen").header(USER_HEADER, caller.bearer()));
-	}
-
-	/** Archives the group, as {@code caller}. */
-	public ResultActions archive(UUID group, AccountFixture caller) throws Exception {
-		return mvc.perform(post("/groups/" + group + "/archive").header(USER_HEADER, caller.bearer()));
+	public ResultActions reopen(UUID group, AccountFixture caller, long expectedRevision, String reason)
+			throws Exception {
+		return mvc.perform(post("/groups/" + group + "/reopen").header(USER_HEADER, caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(json.writeValueAsString(Map.of("expectedRevision", expectedRevision, "reason", reason))));
 	}
 
 	/** The caller leaves the group. */
@@ -104,8 +103,8 @@ public class GroupRequests {
 
 	/** Removes {@code member} from the group, as {@code caller}. */
 	public ResultActions remove(UUID group, AccountFixture caller, AccountFixture member) throws Exception {
-		return mvc.perform(delete("/groups/" + group + "/members/" + member.userId().value()).header(USER_HEADER,
-				caller.bearer()));
+		return mvc.perform(post("/groups/" + group + "/members/" + member.userId().value() + "/remove")
+			.header(USER_HEADER, caller.bearer()));
 	}
 
 	/**

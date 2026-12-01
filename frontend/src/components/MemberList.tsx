@@ -34,7 +34,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
     if (!remove) return;
     setBusyId(member.userId);
     try {
-      await api(`/groups/${remove.groupId}/members/${member.userId}`, { method: "DELETE" });
+      await api(`/groups/${remove.groupId}/members/${member.userId}/remove`, { method: "POST" });
       setRemoving(undefined);
       setRemoveError(undefined);
       remove.onRemoved();

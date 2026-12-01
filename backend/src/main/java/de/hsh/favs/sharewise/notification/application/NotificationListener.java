@@ -1,11 +1,7 @@
 package de.hsh.favs.sharewise.notification.application;
 
-import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
-import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
-import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
@@ -32,6 +28,16 @@ class NotificationListener {
 	}
 
 	@ApplicationModuleListener
+	void on(de.hsh.favs.sharewise.group.api.GroupLifecycleChanged event) {
+		notifications.recordGroupLifecycle(event);
+	}
+
+	@ApplicationModuleListener
+	void on(de.hsh.favs.sharewise.expense.api.ExpenseCorrected event) {
+		notifications.recordExpenseCorrected(event);
+	}
+
+	@ApplicationModuleListener
 	void on(MemberJoined event) {
 		notifications.recordMemberJoined(event);
 	}
@@ -39,16 +45,6 @@ class NotificationListener {
 	@ApplicationModuleListener
 	void on(ExpenseRecorded event) {
 		notifications.recordExpenseRecorded(event);
-	}
-
-	@ApplicationModuleListener
-	void on(ExpenseCorrected event) {
-		notifications.recordExpenseCorrected(event);
-	}
-
-	@ApplicationModuleListener
-	void on(ExpenseRemoved event) {
-		notifications.recordExpenseRemoved(event);
 	}
 
 	@ApplicationModuleListener
@@ -67,21 +63,6 @@ class NotificationListener {
 	}
 
 	@ApplicationModuleListener
-	void on(GroupClosedForSettlement event) {
-		notifications.recordGroupClosed(event);
-	}
-
-	@ApplicationModuleListener
-	void on(GroupReopened event) {
-		notifications.recordGroupReopened(event);
-	}
-
-	@ApplicationModuleListener
-	void on(GroupArchived event) {
-		notifications.recordGroupArchived(event);
-	}
-
-	@ApplicationModuleListener
 	void on(SettlementPaymentConfirmed event) {
 		notifications.recordPaymentConfirmed(event);
 	}
@@ -94,6 +75,11 @@ class NotificationListener {
 	@ApplicationModuleListener
 	void on(DebtWaived event) {
 		notifications.recordDebtWaived(event);
+	}
+
+	@ApplicationModuleListener
+	void on(ExpenseRemoved event) {
+		notifications.recordExpenseRemoved(event);
 	}
 
 }

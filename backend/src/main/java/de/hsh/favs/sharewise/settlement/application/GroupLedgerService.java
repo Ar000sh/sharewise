@@ -1,8 +1,7 @@
 package de.hsh.favs.sharewise.settlement.application;
 
-import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
-import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
@@ -45,32 +44,21 @@ public class GroupLedgerService {
 	}
 
 	/**
-	 * Books an expense in its group's ledger, creating the ledger on the first event.
-	 * Applying the same event twice books it once: the event may be delivered more than
-	 * once.
+	 * Books the reversal and replacement together, once, regardless of event arrival
+	 * order.
 	 */
+	@Transactional
+	public void bookCorrection(ExpenseCorrected event) {
+		book(event.groupId(), event.reversalId(), (ledger, now) -> {
+			ledger.appendCorrectionReversal(event, now);
+			ledger.appendExpenseEntry(event.replacement(), now);
+		});
+	}
+
+	/** Books an expense once, creating the ledger on its first event. */
 	@Transactional
 	public void bookExpense(ExpenseRecorded expense) {
 		book(expense.groupId(), expense.expenseId().value(), (ledger, now) -> ledger.appendExpenseEntry(expense, now));
-	}
-
-	/**
-	 * Books a correction as the difference between the versions (R7, R14); idempotent,
-	 * because the entries reference the correction's own id.
-	 */
-	@Transactional
-	public void bookCorrection(ExpenseCorrected correction) {
-		book(correction.groupId(), correction.revisionId(),
-				(ledger, now) -> ledger.appendCorrectionReversal(correction, now));
-	}
-
-	/**
-	 * Takes a removed expense back (R8, R14); idempotent, because the entries reference
-	 * the removal's own id.
-	 */
-	@Transactional
-	public void bookRemoval(ExpenseRemoved removal) {
-		book(removal.groupId(), removal.removalId(), (ledger, now) -> ledger.appendRemovalReversal(removal, now));
 	}
 
 	/**
@@ -91,6 +79,12 @@ public class GroupLedgerService {
 	@Transactional
 	public void bookDebtWaiver(DebtWaived waiver) {
 		book(waiver.groupId(), waiver.paymentId().value(), (ledger, now) -> ledger.appendDebtWaiver(waiver, now));
+	}
+
+	/** Books a removal reversal once, like a correction reversal. */
+	@Transactional
+	public void bookRemoval(de.hsh.favs.sharewise.expense.api.ExpenseRemoved event) {
+		book(event.groupId(), event.reversalId(), (ledger, now) -> ledger.appendRemovalReversal(event, now));
 	}
 
 	/**

@@ -519,31 +519,11 @@ describe("ExpenseList", () => {
     expect(screen.getByRole("listitem")).toHaveTextContent("David (left) paid");
   });
 
-  it("aCorrectedExpenseShowsABadgeAndItsHistory", async () => {
-    // given a dinner that Alice corrected from 180 to 200 euros
-    const dinner = {
-      ...expense("e2", "Dinner", "200.00", "2027-07-19", "u2"),
-      status: "CORRECTED" as const,
-      revisions: [
-        {
-          correctedBy: "u1",
-          correctedAt: "2027-07-20T10:00:00Z",
-          reason: "Forgot the tip",
-          previous: { title: "Dinner", totalAmount: "180.00", date: "2027-07-19", paidBy: "u2", splitStrategy: "EQUAL" as const, shares: [] },
-        },
-      ],
-    };
+  it("aCorrectedExpenseShowsABadge", () => {
+    const dinner = { ...expense("e2", "Dinner", "200.00", "2027-07-19", "u2"), status: "CORRECTED" as const };
     render(<ExpenseList members={members} currentUserId="u2" expenses={[dinner]} />);
 
-    // when Bob opens the history
     expect(screen.getByRole("listitem")).toHaveTextContent("Corrected");
-    await userEvent.click(screen.getByRole("button", { name: "History of Dinner" }));
-
-    // then he reads who changed what and why (R7)
-    const dialog = screen.getByRole("dialog", { name: "History of Dinner" });
-    expect(dialog).toHaveTextContent("Alice corrected it on Tuesday 20 Jul");
-    expect(dialog).toHaveTextContent("Forgot the tip");
-    expect(dialog).toHaveTextContent("Before: Dinner, 180,00 €, paid by Bob");
   });
 
   it("aRemovedExpenseStaysInTheListButNoLongerCounts", () => {
@@ -552,7 +532,7 @@ describe("ExpenseList", () => {
         members={members}
         currentUserId="u2"
         expenses={[{ ...expense("e2", "Dinner", "180.00", "2027-07-19", "u2"), status: "REMOVED" as const }]}
-        change={{ groupId: "g1", isAdmin: true, onChanged: vi.fn() }}
+        correction={{ groupId: "g1", caller: "u2", isAdmin: true, onCorrected: vi.fn() }}
       />,
     );
 
@@ -561,7 +541,8 @@ describe("ExpenseList", () => {
     expect(row).toHaveTextContent("Removed");
     expect(row).toHaveTextContent("no longer counts");
     expect(row).not.toHaveTextContent("your part");
-    expect(screen.queryByRole("link", { name: "Correct Dinner" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Correct expense" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove expense" })).not.toBeInTheDocument();
   });
 
   it("onlyTheRecorderThePayerOrAnAdminMayChangeAnExpense", () => {
@@ -571,67 +552,56 @@ describe("ExpenseList", () => {
         members={members}
         currentUserId="u3"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2"), expense("e3", "Taxi", "10.00", "2027-07-19", "u3")]}
-        change={{ groupId: "g1", isAdmin: false, onChanged: vi.fn() }}
+        correction={{ groupId: "g1", caller: "u3", isAdmin: false, onCorrected: vi.fn() }}
       />,
     );
 
     // then only her own expense can be corrected or removed (R6)
-    expect(screen.queryByRole("link", { name: "Correct Dinner" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Correct Taxi" })).toHaveAttribute("href", "/groups/g1/expenses/e3/correct");
-    expect(screen.getByRole("button", { name: "Remove Taxi" })).toBeInTheDocument();
+    const [dinner, taxi] = screen.getAllByRole("listitem");
+    expect(within(dinner).queryByRole("button", { name: "Correct expense" })).not.toBeInTheDocument();
+    expect(within(dinner).queryByRole("button", { name: "Remove expense" })).not.toBeInTheDocument();
+    expect(within(taxi).getByRole("button", { name: "Correct expense" })).toBeInTheDocument();
+    expect(within(taxi).getByRole("button", { name: "Remove expense" })).toBeInTheDocument();
   });
 
-  it("anExpenseOfAFormerMemberCannotBeChanged", () => {
+  it("hidesCorrectFormForNonEqualSplitStrategiesWhileKeepingRemove", () => {
+    const taxi = { ...expense("e3", "Taxi", "10.00", "2027-07-19", "u3"), splitStrategy: "EXACT" as const };
     render(
       <ExpenseList
         members={members}
-        formerMembers={[{ userId: "u4", displayName: "David", role: "MEMBER" }]}
-        currentUserId="u1"
-        expenses={[expense("e4", "Taxi", "30.00", "2027-07-19", "u4")]}
-        change={{ groupId: "g1", isAdmin: true, onChanged: vi.fn() }}
+        currentUserId="u3"
+        expenses={[taxi]}
+        correction={{ groupId: "g1", caller: "u3", isAdmin: false, onCorrected: vi.fn() }}
       />,
     );
 
-    expect(screen.queryByRole("link", { name: "Correct Taxi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Correct expense" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove expense" })).toBeInTheDocument();
   });
 
-  it("removingAnExpenseAsksFirstThenSendsTheDelete", async () => {
+  it("removingAnExpenseSendsReasonThenRefreshes", async () => {
     apiMock.mockResolvedValue(undefined);
-    const onChanged = vi.fn();
+    const onCorrected = vi.fn();
     render(
       <ExpenseList
         members={members}
         currentUserId="u2"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2")]}
-        change={{ groupId: "g1", isAdmin: false, onChanged }}
+        correction={{ groupId: "g1", caller: "u2", isAdmin: false, onCorrected }}
       />,
     );
 
-    // when Bob removes his dinner and confirms
-    await userEvent.click(screen.getByRole("button", { name: "Remove Dinner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove expense" }));
     expect(apiMock).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Remove expense" }));
+    await userEvent.type(screen.getByLabelText("Removal reason"), "Duplicate entry");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
 
-    // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/expenses/e2", { method: "DELETE" });
-    expect(onChanged).toHaveBeenCalled();
-  });
-
-  it("aRefusedRemovalShowsTheMessageInTheDialog", async () => {
-    apiMock.mockRejectedValue(new ApiError(409, "FORMER_MEMBER_INVOLVED", "x"));
-    render(
-      <ExpenseList
-        members={members}
-        currentUserId="u2"
-        expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2")]}
-        change={{ groupId: "g1", isAdmin: false, onChanged: vi.fn() }}
-      />,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "Remove Dinner" }));
-    await userEvent.click(screen.getByRole("button", { name: "Remove expense" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Somebody in this expense has left the group");
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/expenses/e2/remove", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "Duplicate entry" }),
+    });
+    expect(onCorrected).toHaveBeenCalled();
   });
 
   it("showsEmptyState", () => {

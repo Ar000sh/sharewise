@@ -305,7 +305,7 @@ class ExpenseControllerTest {
 	}
 
 	@Test
-	void putCorrectsTheExpenseAnswersWithItsRevisionAndTheBalancesFollow() throws Exception {
+	void postCorrectCreatesReplacementMarksOriginalCorrectedAndBalancesFollow() throws Exception {
 		// given alice paid 90.00 for the three of them (alice +60.00)
 		UUID dinner = expenses.withTitle("Dinner")
 			.withTotalAmount("90.00")
@@ -314,33 +314,33 @@ class ExpenseControllerTest {
 			.recorded(alice);
 
 		// when it is corrected to 120.00
-		expenses.withTotalAmount("120.00")
-			.correct(dinner, alice, "Receipt said 120")
+		expenses.withTitle("Dinner corrected")
+			.withTotalAmount("120.00")
+			.correct(dinner, alice)
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.status").value("CORRECTED"))
-			.andExpect(jsonPath("$.totalAmount").value("120.00"))
-			.andExpect(jsonPath("$.revisions[0].previous.totalAmount").value("90.00"))
-			.andExpect(jsonPath("$.revisions[0].previous.shares[0].owedShare").value("30.00"))
-			.andExpect(jsonPath("$.revisions[0].correctedBy").value(alice.idString()))
-			.andExpect(jsonPath("$.revisions[0].reason").value("Receipt said 120"));
+			.andExpect(jsonPath("$.status").value("ACTIVE"))
+			.andExpect(jsonPath("$.totalAmount").value("120.00"));
 
 		// then the event went out and alice's balance becomes +80.00 a moment later (R7,
 		// R14)
-		assertThat(events.stream(ExpenseCorrected.class).filter(e -> e.expenseId().value().equals(dinner)))
+		assertThat(events.stream(ExpenseCorrected.class).filter(e -> e.groupId().value().equals(group)))
 			.singleElement();
 		awaitBalanceOf(alice, "80.00");
+		expenses.list(alice)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[?(@.id=='" + dinner + "')].status").value("CORRECTED"));
 	}
 
 	@Test
-	void putByAMemberWhoIsNeitherRecorderNorPayerNorAdminIs403AndChangesNothing() throws Exception {
+	void correctByAMemberWhoIsNeitherRecorderNorPayerNorAdminIs409AndChangesNothing() throws Exception {
 		// given bob paid and recorded it; alice is the admin
 		UUID taxi = expenses.withTotalAmount("30.00").paidBy(bob).splitBetween(bob, carol).recorded(bob);
 
 		// when / then (R6)
 		expenses.withTotalAmount("60.00")
-			.correct(taxi, carol, null)
-			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("NOT_ALLOWED_TO_CHANGE_EXPENSE"));
+			.correct(taxi, carol)
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("EXPENSE_NOT_EDITABLE"));
 		expenses.list(alice).andExpect(jsonPath("$[0].totalAmount").value("30.00"));
 		assertThat(events.stream(ExpenseCorrected.class)).isEmpty();
 	}
@@ -349,50 +349,53 @@ class ExpenseControllerTest {
 	void changingAnExpenseOfAClosedGroupIs422GroupNotOpen() throws Exception {
 		// given
 		UUID taxi = expenses.withTotalAmount("30.00").paidBy(bob).splitBetween(bob, carol).recorded(bob);
-		new GroupRequests(mvc, json).close(group, alice).andExpect(status().isOk());
+		new GroupRequests(mvc, json).close(group, alice, 0).andExpect(status().isOk());
 
 		// when / then (R5, L3)
-		expenses.correct(taxi, bob, null)
+		expenses.correct(taxi, bob)
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
-		expenses.remove(taxi, bob).andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
+		expenses.remove(taxi, bob, "mistake").andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
 	}
 
 	@Test
-	void deleteRemovesTheExpenseItStaysInTheListAndTheBalancesGoBack() throws Exception {
+	void postRemoveMarksTheExpenseRemovedItStaysInTheListAndTheBalancesGoBack() throws Exception {
 		// given alice paid 90.00 for the three of them
 		UUID dinner = expenses.withTotalAmount("90.00").paidBy(alice).splitBetween(alice, bob, carol).recorded(alice);
 		awaitBalanceOf(alice, "60.00");
 
 		// when alice, who paid and recorded it, removes it
-		expenses.remove(dinner, alice).andExpect(status().isNoContent());
+		expenses.remove(dinner, alice, "Duplicate entry")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("REMOVED"));
 
 		// then (R8)
 		expenses.list(alice).andExpect(jsonPath("$[0].status").value("REMOVED"));
 		awaitBalanceOf(alice, "0.00");
-		expenses.remove(dinner, alice)
+		expenses.remove(dinner, alice, "Again")
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("EXPENSE_REMOVED"));
+			.andExpect(jsonPath("$.code").value("EXPENSE_NOT_EDITABLE"));
 	}
 
 	@Test
 	void anUnknownExpenseIs404ExpenseNotFound() throws Exception {
-		expenses.remove(UUID.randomUUID(), alice)
+		expenses.remove(UUID.randomUUID(), alice, "mistake")
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("EXPENSE_NOT_FOUND"));
 	}
 
 	@Test
-	void anExpenseOfSomebodyWhoLeftCannotBeRemovedAnyMore() throws Exception {
+	void anExpenseOfSomebodyWhoLeftCannotBeCorrectedAnyMore() throws Exception {
 		// given carol paid a 30.00 museum ticket for herself only (her balance stays 0)
 		// and then left
 		UUID museum = expenses.withTotalAmount("30.00").paidBy(carol).splitBetween(carol).recorded(carol);
 		new GroupRequests(mvc, json).leave(group, carol).andExpect(status().isNoContent());
 
-		// when / then (design 2026-11-28-expense-correction E3)
-		expenses.remove(museum, alice)
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("FORMER_MEMBER_INVOLVED"));
+		// when / then
+		expenses.withTotalAmount("35.00")
+			.correct(museum, alice)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("PARTICIPANT_NOT_IN_GROUP"));
 	}
 
 	private void awaitBalanceOf(AccountFixture person, String amount) {

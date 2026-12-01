@@ -6,8 +6,8 @@ import { BalancesTab } from "@/components/BalancesTab";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExpenseList } from "@/components/ExpenseList";
 import { GroupHero } from "@/components/GroupHero";
-import { InviteForm } from "@/components/InviteForm";
 import { GroupLifecycle } from "@/components/GroupLifecycle";
+import { InviteForm } from "@/components/InviteForm";
 import { LeaveGroup } from "@/components/LeaveGroup";
 import { MemberList } from "@/components/MemberList";
 import { SettleUpTab } from "@/components/SettleUpTab";
@@ -41,13 +41,13 @@ export function GroupDetail({ groupId }: { groupId: string }) {
 
   // Only a hint for the screen: the backend refuses non-admins with 403 NOT_AN_ADMIN whatever the UI shows.
   const isAdmin = group.members.some((m) => m.userId === me?.userId && m.role === "ADMIN");
-  // An archived group is read-only history (L6): no member changes either.
-  const archived = group.status === "ARCHIVED";
+  // A closed group is read-only until reopened (L6): no member changes either.
+  const closed = group.status !== "OPEN";
 
   return (
     <div className="flex flex-col gap-6 pb-20 sm:pb-0">
       <GroupHero group={group} currentUserId={me?.userId} waiting={waiting} onOpenSettleUp={() => setTab("Settle up")} />
-      <GroupLifecycle groupId={group.id} status={group.status} isAdmin={isAdmin} onChanged={markChanged} />
+      <GroupLifecycle groupId={group.id} isAdmin={isAdmin} />
       <ErrorBanner error={error} />
       <div role="tablist" aria-label="Group sections" className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => (
@@ -77,9 +77,12 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             <ExpenseList
               expenses={expenses}
               members={group.members}
-              formerMembers={group.formerMembers}
               currentUserId={me.userId}
-              change={group.status === "OPEN" ? { groupId: group.id, isAdmin, onChanged: markChanged } : undefined}
+              correction={
+                group.status === "OPEN"
+                  ? { groupId: group.id, caller: me.userId, isAdmin, onCorrected: markChanged }
+                  : undefined
+              }
             />
           ) : (
             <p>Loading…</p>
@@ -92,14 +95,13 @@ export function GroupDetail({ groupId }: { groupId: string }) {
         <section className="flex flex-col gap-3">
           <MemberList
             members={group.members}
-            formerMembers={group.formerMembers}
             currentUserId={me?.userId}
             balances={balances}
-            promote={isAdmin && !archived ? { groupId: group.id, onPromoted: markChanged } : undefined}
-            remove={isAdmin && !archived ? { groupId: group.id, onRemoved: markChanged } : undefined}
+            promote={isAdmin && !closed ? { groupId: group.id, onPromoted: markChanged } : undefined}
+            remove={isAdmin && !closed ? { groupId: group.id, onRemoved: markChanged } : undefined}
           />
-          {isAdmin && group.status === "OPEN" && <InviteForm groupId={group.id} />}
-          {!archived && <LeaveGroup groupId={group.id} groupName={group.name} />}
+          {isAdmin && !closed && <InviteForm groupId={group.id} />}
+          {!closed && <LeaveGroup groupId={group.id} groupName={group.name} />}
         </section>
       )}
     </div>

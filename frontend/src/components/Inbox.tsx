@@ -28,12 +28,9 @@ function describe(entry: Notification): string {
     case "MEMBER_REMOVED":
       return `${who} removed you from ${group}`;
     case "GROUP_CLOSED":
-      return `${who} closed ${group} for settlement`;
+      return `${who} closed ${group}`;
     case "GROUP_REOPENED":
-      return `${who} reopened ${group}`;
-    case "GROUP_ARCHIVED":
-      // An automatic archive has no actor: the last balance reached 0.
-      return entry.actor ? `${who} archived ${group}` : `${group} was archived: everybody is settled`;
+      return `${who} reopened ${group} for corrections`;
     case "PAYMENT_CONFIRMED":
       return `${who} confirmed your payment in ${group}`;
     case "PAYMENT_REJECTED":

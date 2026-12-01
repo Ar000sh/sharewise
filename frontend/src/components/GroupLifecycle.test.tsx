@@ -1,77 +1,58 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api } from "@/lib/api";
+import { afterEach, expect, it, vi } from "vitest";
 import { GroupLifecycle } from "@/components/GroupLifecycle";
+import { api, ApiError } from "@/lib/api";
+import { renderWithQueryClient } from "@/lib/renderWithQueryClient";
 
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
-const apiMock = vi.mocked(api);
+vi.mock("@/lib/api", async orig => ({ ...await orig<typeof import("@/lib/api")>(), api: vi.fn() }));
+const mock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());
 
-describe("GroupLifecycle", () => {
-  it("showsNothingToAMemberOfAnOpenGroup", () => {
-    // when
-    const { container } = render(<GroupLifecycle groupId="g1" status="OPEN" isAdmin={false} onChanged={vi.fn()} />);
-
-    // then
-    expect(container).toBeEmptyDOMElement();
+function serve(status: "OPEN" | "CLOSED" = "OPEN", reject = false) {
+  mock.mockImplementation(async (path, init) => {
+    if (init?.method === "POST") {
+      if (reject) throw new ApiError(422, "BALANCES_NOT_ZERO");
+      return { status: status === "OPEN" ? "CLOSED" : "OPEN", revision: 1, archiveCount: 1, history: [] };
+    }
+    if (path.endsWith("/archive-summaries")) return [];
+    if (path.endsWith("/closure-readiness")) return { revision: 0, canClose: !reject, pendingPayments: 0, blockers: reject ? ["BALANCES_NOT_ZERO"] : [] };
+    return { status, revision: 0, archiveCount: 0, history: [] };
   });
+}
 
-  it("anAdminClosesAnOpenGroupOnlyAfterConfirming", async () => {
-    // given
-    apiMock.mockResolvedValue({});
-    const onChanged = vi.fn();
-    render(<GroupLifecycle groupId="g1" status="OPEN" isAdmin onChanged={onChanged} />);
+it("warns before closing and sends the revision only after confirmation", async () => {
+  serve(); const user = userEvent.setup();
+  renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin />);
+  await user.click(await screen.findByRole("button", { name: "Close group" }));
+  expect(await screen.findByText(/All recorded balances are settled/)).toBeInTheDocument();
+  expect(screen.getByText(/Only an admin can reopen/)).toBeInTheDocument();
+  expect(mock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Confirm closure" }));
+  expect(mock).toHaveBeenCalledWith("/groups/g1/close", expect.objectContaining({ body: JSON.stringify({ expectedRevision: 0, reason: "" }) }));
+});
 
-    // when
-    await userEvent.click(screen.getByRole("button", { name: "Close for settlement" }));
-    expect(apiMock).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog", { name: "Close for settlement?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close for settlement" }));
+it("requires a reopening reason and explains that archives are preserved", async () => {
+  serve("CLOSED"); const user = userEvent.setup();
+  renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin />);
+  await user.click(await screen.findByRole("button", { name: "Reopen for corrections" }));
+  expect(screen.getByRole("button", { name: "Confirm reopening" })).toBeDisabled();
+  await user.type(screen.getByLabelText("Reason for reopening"), "Wrong receipt");
+  await user.click(screen.getByRole("button", { name: "Confirm reopening" }));
+  expect(mock).toHaveBeenCalledWith("/groups/g1/reopen", expect.objectContaining({ body: JSON.stringify({ expectedRevision: 0, reason: "Wrong receipt" }) }));
+});
 
-    // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/close", { method: "POST" });
-    expect(onChanged).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
+it("does not offer lifecycle writes to a member", async () => {
+  serve(); renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin={false} />);
+  await screen.findByText(/0 archive versions/);
+  expect(screen.queryByRole("button", { name: "Close group" })).not.toBeInTheDocument();
+});
 
-  it("aClosedGroupShowsTheBannerToEverybodyAndReopenAndArchiveOnlyToAnAdmin", () => {
-    // given
-    const { rerender } = render(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin={false} onChanged={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Closed for settlement.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-
-    // when
-    rerender(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin onChanged={vi.fn()} />);
-
-    // then
-    expect(screen.getByRole("button", { name: "Reopen group" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Archive group" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Close for settlement" })).not.toBeInTheDocument();
-  });
-
-  it("aRefusedArchiveShowsWhyInTheDialogAndChangesNothing", async () => {
-    // given
-    apiMock.mockRejectedValue(new ApiError(409, "BALANCE_NOT_ZERO"));
-    const onChanged = vi.fn();
-    render(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin onChanged={onChanged} />);
-
-    // when
-    await userEvent.click(screen.getByRole("button", { name: "Archive group" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Archive group" }));
-
-    // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/archive", { method: "POST" });
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/balance must be 0/i);
-    expect(onChanged).not.toHaveBeenCalled();
-  });
-
-  it("anArchivedGroupShowsTheBannerAndNoActionsEvenToAnAdmin", () => {
-    // when
-    render(<GroupLifecycle groupId="g1" status="ARCHIVED" isAdmin onChanged={vi.fn()} />);
-
-    // then
-    expect(screen.getByRole("status")).toHaveTextContent("Archived.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
+it("keeps the confirmation open and explains outstanding balances", async () => {
+  serve("OPEN", true); const user = userEvent.setup();
+  renderWithQueryClient(<GroupLifecycle groupId="g1" isAdmin />);
+  await user.click(await screen.findByRole("button", { name: "Close group" }));
+  expect(await screen.findByText(/Some members still owe/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirm closure" }));
+  expect(await screen.findByText("Every balance must be zero before closing the group.")).toBeInTheDocument();
 });

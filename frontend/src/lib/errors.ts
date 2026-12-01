@@ -1,6 +1,13 @@
 import { ApiError } from "@/lib/api";
 
 const MESSAGES: Record<string, string> = {
+  LIFECYCLE_CONFLICT: "The group changed. Review its current status and try again.",
+  BALANCES_NOT_ZERO: "Every balance must be zero before closing the group.",
+  PAYMENTS_PENDING: "Answer all pending payments before closing.",
+  FINANCIAL_PROCESSING_PENDING: "Financial updates are still processing. Please try again shortly.",
+  EXPENSE_NOT_FOUND: "This expense does not exist.",
+  EXPENSE_NOT_EDITABLE: "This expense was already corrected, or you do not have permission to correct it.",
+  ARCHIVE_NOT_FOUND: "This archive does not exist.",
   UNAUTHENTICATED: "You are not signed in. Please sign in.",
   NOT_A_MEMBER: "You are not a member of this group.",
   GROUP_NOT_FOUND: "This group does not exist.",
@@ -12,30 +19,25 @@ const MESSAGES: Record<string, string> = {
   NOT_AN_ADMIN: "Only an admin can do this.",
   MEMBER_NOT_FOUND: "This person is not a member of this group.",
   ALREADY_ADMIN: "This member is already an admin.",
-  BALANCE_NOT_ZERO: "The balance must be 0 first. Settle up, then try again.",
   LAST_ADMIN: "You are the last admin. Make another member an admin before you leave.",
   CANNOT_REMOVE_YOURSELF: "You cannot remove yourself. Use Leave group instead.",
-  GROUP_NOT_CLOSED: "The group is not closed for settlement.",
-  GROUP_ARCHIVED: "This group is archived and can no longer change.",
-  EXPENSE_NOT_FOUND: "This expense does not exist.",
-  NOT_ALLOWED_TO_CHANGE_EXPENSE: "Only the person who recorded or paid this expense, or an admin, can change it.",
-  EXPENSE_REMOVED: "This expense was removed and can no longer change.",
-  FORMER_MEMBER_INVOLVED: "Somebody in this expense has left the group, so it can no longer change.",
   NOTIFICATION_NOT_FOUND: "This entry no longer exists.",
   AMOUNT_NOT_POSITIVE: "Amounts and percentages must be greater than zero.",
   PAYER_NOT_IN_GROUP: "The payer is not a member of this group.",
   PARTICIPANT_NOT_IN_GROUP: "A participant is not a member of this group.",
   NO_PARTICIPANTS: "Select at least one participant.",
   RECORDER_NOT_PARTICIPANT: "The person recording an expense must be one of its participants.",
-  GROUP_NOT_OPEN: "This group is closed for settlement or archived, so this is not possible right now.",
+  GROUP_NOT_OPEN: "This group is closed. An admin must reopen it before changes can be made.",
   SHARES_NOT_TOTAL: "The amounts must add up to the total.",
   PERCENTAGES_NOT_100: "The percentages must add up to 100 %.",
+  SPLIT_NOT_SUPPORTED: "Only equal splits are supported for now.",
   PAYMENT_EXCEEDS_OPEN_DEBT: "You can only pay up to what you owe.",
   SETTLEMENT_PAYMENT_NOT_FOUND: "This settlement payment does not exist.",
   PAYMENT_NOT_PENDING: "This settlement payment was already answered.",
   NOT_THE_CREDITOR: "Only the person who is owed can do this.",
   BACKEND_UNREACHABLE: "The server is not reachable right now. Please try again later.",
   NETWORK_ERROR: "Could not reach the server. Check your connection and try again.",
+  INVALID_RESPONSE: "The server returned an unexpected response. Refresh the page to check whether your action completed.",
 };
 
 /**
@@ -45,5 +47,11 @@ const MESSAGES: Record<string, string> = {
 export function messageFor(error: unknown): string {
   if (typeof error === "string") return error;
   if (!(error instanceof ApiError)) return "Something went wrong.";
-  return MESSAGES[error.code] ?? error.detail ?? "Something went wrong.";
+  const message = MESSAGES[error.code] ?? error.detail;
+  if (message) return message;
+  if (error.status === 401) return MESSAGES.UNAUTHENTICATED;
+  if (error.status === 403) return "This request could not be verified. Refresh the page and try again.";
+  if (error.status === 404) return "The requested service could not be found. Please check that the ShareWise backend is running at the configured address.";
+  if (error.status >= 500) return "The server could not complete this request. Please try again in a moment.";
+  return "The request could not be completed. Please check your entries and try again.";
 }

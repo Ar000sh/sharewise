@@ -1,19 +1,17 @@
 package de.hsh.favs.sharewise.group.domain;
 
-import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
+import de.hsh.favs.sharewise.group.api.GroupLifecycleChanged;
 import de.hsh.favs.sharewise.group.api.GroupMembershipView;
-import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
-import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
 import de.hsh.favs.sharewise.group.api.MemberRemoved;
+import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
@@ -33,7 +31,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -83,6 +80,74 @@ public class Group {
 	@JoinColumn(name = "group_id", nullable = false)
 	private List<Invitation> invitations = new ArrayList<>();
 
+	@Column(name = "lifecycle_revision", nullable = false)
+	private long lifecycleRevision;
+
+	@OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+	@JoinColumn(name = "group_id", nullable = false)
+	@OrderBy("version ASC")
+	private List<GroupArchive> archives = new ArrayList<>();
+
+	@OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+	@JoinColumn(name = "group_id", nullable = false)
+	@OrderBy("revision ASC")
+	private List<GroupLifecycleEntry> lifecycleEntries = new ArrayList<>();
+
+	/** Checks the revision before gathering financial facts (L1, L4). */
+	public void requireLifecycle(UserId caller, long expected, GroupStatus source) {
+		requireAdmin(caller);
+		if (lifecycleRevision != expected || status != source)
+			throw new DomainException(ErrorCode.LIFECYCLE_CONFLICT, "The group changed. Refresh before trying again.");
+	}
+
+	/** Closes at zero and creates its immutable archive atomically (revised L1-L5). */
+	public GroupLifecycleChanged closeGroup(UserId caller, long expected, boolean allZero, String snapshot,
+			Instant now) {
+		requireLifecycle(caller, expected, GroupStatus.OPEN);
+		if (!allZero)
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO, "Every balance must be zero before closing.");
+		if (snapshot == null || snapshot.isBlank())
+			throw new IllegalArgumentException("An archive snapshot is required");
+		archives.add(new GroupArchive(archives.size() + 1, caller.value(), now, snapshot));
+		return transition(caller, GroupStatus.CLOSED, "", now);
+	}
+
+	/** Reopens for corrections, preserving all earlier archives (revised L6). */
+	public GroupLifecycleChanged reopenGroup(UserId caller, long expected, String reason, Instant now) {
+		requireLifecycle(caller, expected, GroupStatus.CLOSED);
+		if (reason == null || reason.isBlank() || reason.length() > 500)
+			throw new DomainException(ErrorCode.BAD_REQUEST, "A reopening reason of 1 to 500 characters is required.");
+		return transition(caller, GroupStatus.OPEN, reason.strip(), now);
+	}
+
+	private GroupLifecycleChanged transition(UserId caller, GroupStatus next, String reason, Instant now) {
+		status = next;
+		lifecycleRevision++;
+		var entry = new GroupLifecycleEntry(lifecycleRevision, next == GroupStatus.CLOSED ? "CLOSED" : "REOPENED",
+				caller.value(), reason, now);
+		lifecycleEntries.add(entry);
+		return new GroupLifecycleChanged(entry.id(), groupId(), caller, next,
+				activeMemberships().stream().map(Membership::userId).toList(), now);
+	}
+
+	/** All writes must stop at closure (R5). */
+	public void requireOpen() {
+		if (status != GroupStatus.OPEN)
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "An admin must reopen this group first.");
+	}
+
+	public long lifecycleRevision() {
+		return lifecycleRevision;
+	}
+
+	public List<GroupArchive> archives() {
+		return List.copyOf(archives);
+	}
+
+	public List<GroupLifecycleEntry> lifecycleEntries() {
+		return List.copyOf(lifecycleEntries);
+	}
+
 	protected Group() {
 	}
 
@@ -123,12 +188,11 @@ public class Group {
 	 * The inviter is <em>not</em> checked here: the service calls {@link #requireAdmin}
 	 * first, as its own step, before it looks up the invitee.
 	 * @return the invitation and the {@link MemberInvited} event
-	 * @throws DomainException GROUP_NOT_OPEN when the group is closed or archived (J3),
-	 * ALREADY_MEMBER when the invitee already is a member, ALREADY_INVITED when the
-	 * invitee has an open invitation to this group
+	 * @throws DomainException ALREADY_MEMBER when the invitee already is a member,
+	 * ALREADY_INVITED when the invitee has an open invitation to this group
 	 */
 	public Invited inviteMember(UserId invitee, UserId inviter, GroupRole role, Instant now) {
-		requireOpenForNewMembers();
+		requireOpen();
 		if (hasActiveMember(invitee)) {
 			throw new DomainException(ErrorCode.ALREADY_MEMBER, "This person is already a member of this group");
 		}
@@ -143,14 +207,13 @@ public class Group {
 	/**
 	 * Makes an active member an admin; one way, nobody is demoted. Only an admin may
 	 * promote (J10). The checks run in this order: the promoter is an admin
-	 * (NOT_A_MEMBER, NOT_AN_ADMIN), the group is not archived (GROUP_ARCHIVED, L6), the
-	 * user is an active member (MEMBER_NOT_FOUND), the user is not an admin yet
-	 * (ALREADY_ADMIN).
+	 * (NOT_A_MEMBER, NOT_AN_ADMIN), the user is an active member (MEMBER_NOT_FOUND), the
+	 * user is not an admin yet (ALREADY_ADMIN).
 	 * @return the {@link MemberPromoted} event
 	 */
 	public MemberPromoted promoteToAdmin(UserId user, UserId promotedBy, Instant now) {
+		requireOpen();
 		requireAdmin(promotedBy);
-		requireNotArchived();
 		Membership membership = activeMemberships().stream()
 			.filter(m -> m.userId().equals(user))
 			.findFirst()
@@ -166,19 +229,17 @@ public class Group {
 	/**
 	 * Joins the user with the role the invitation carries (R9). The checks run in this
 	 * order: the invitation exists, is for this user and still pending
-	 * (INVITATION_NOT_FOUND), is not expired (INVITATION_EXPIRED), the user is not a
-	 * member yet (ALREADY_MEMBER), and the group is OPEN (GROUP_NOT_OPEN, J3). A former
-	 * member gets their old membership back with the invitation's role (design 2026-11-28
-	 * M3).
+	 * (INVITATION_NOT_FOUND), is not expired (INVITATION_EXPIRED), and the user is not a
+	 * member yet (ALREADY_MEMBER). Closed groups reject joining (GROUP_NOT_OPEN).
 	 * @return the {@link MemberJoined} event, carrying who invited the user
 	 */
 	public MemberJoined acceptInvitation(InvitationId invitationId, UserId user, Instant now) {
+		requireOpen();
 		Invitation invitation = invitation(invitationId);
 		invitation.requireAnswerableBy(user, now);
 		if (hasActiveMember(user)) {
 			throw new DomainException(ErrorCode.ALREADY_MEMBER, "You are already a member of this group");
 		}
-		requireOpenForNewMembers();
 		invitation.accept();
 		memberships.stream()
 			.filter(m -> m.userId().equals(user))
@@ -189,167 +250,13 @@ public class Group {
 	}
 
 	/**
-	 * The member leaves the group and becomes a former member, still shown in old
-	 * expenses (J10, R13). Only at balance 0 (R11), as the ledger last reported it; the
-	 * last admin cannot leave while other members remain (R12). The checks run in this
-	 * order: the user is an active member (NOT_A_MEMBER), the group is not archived
-	 * (GROUP_ARCHIVED, L6), their balance is zero (BALANCE_NOT_ZERO), they are not the
-	 * last admin of a group with other members (LAST_ADMIN).
-	 * @return the {@link MemberLeft} event
-	 * @throws DomainException NOT_A_MEMBER, GROUP_ARCHIVED, BALANCE_NOT_ZERO, LAST_ADMIN
-	 */
-	public MemberLeft leaveGroup(UserId member, Instant now) {
-		Membership membership = activeMemberships().stream()
-			.filter(m -> m.userId().equals(member))
-			.findFirst()
-			.orElseThrow(() -> new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group"));
-		requireNotArchived();
-		if (!membership.hasZeroBalance()) {
-			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO, "Settle your balance before leaving the group");
-		}
-		boolean othersRemain = activeMemberships().size() > 1;
-		long admins = activeMemberships().stream().filter(m -> m.role() == GroupRole.ADMIN).count();
-		if (membership.role() == GroupRole.ADMIN && admins == 1 && othersRemain) {
-			throw new DomainException(ErrorCode.LAST_ADMIN, "Make another member an admin before you leave");
-		}
-		membership.leave();
-		return new MemberLeft(groupId(), member, now);
-	}
-
-	/**
-	 * An admin removes another member, who becomes a former member, still shown in old
-	 * expenses (J11, R13). Only at that member's balance 0 (R11). An admin cannot remove
-	 * themselves; leaving goes through {@link #leaveGroup}, where R12 applies (design
-	 * 2026-11-28 M5). The checks run in this order: the caller is an admin (NOT_A_MEMBER,
-	 * NOT_AN_ADMIN), the group is not archived (GROUP_ARCHIVED, L6), the target is not
-	 * the caller (CANNOT_REMOVE_YOURSELF), the target is an active member
-	 * (MEMBER_NOT_FOUND), the target's balance is zero (BALANCE_NOT_ZERO).
-	 * @return the {@link MemberRemoved} event
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * CANNOT_REMOVE_YOURSELF, MEMBER_NOT_FOUND, BALANCE_NOT_ZERO
-	 */
-	public MemberRemoved removeMember(UserId targetMember, UserId actingAdmin, Instant now) {
-		requireAdmin(actingAdmin);
-		requireNotArchived();
-		if (targetMember.equals(actingAdmin)) {
-			throw new DomainException(ErrorCode.CANNOT_REMOVE_YOURSELF, "Use Leave group to leave it yourself");
-		}
-		Membership membership = activeMemberships().stream()
-			.filter(m -> m.userId().equals(targetMember))
-			.findFirst()
-			.orElseThrow(
-					() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND, "This person is not a member of this group"));
-		if (!membership.hasZeroBalance()) {
-			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO, "This member's balance must be settled first");
-		}
-		membership.leave();
-		return new MemberRemoved(groupId(), targetMember, actingAdmin, now);
-	}
-
-	/**
-	 * An admin closes the group for settlement: expenses are frozen, settlement payments
-	 * stay possible (J12, L1 to L4). Balances need not be 0 (L4). The checks run in this
-	 * order: the caller is an admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group is not
-	 * archived (GROUP_ARCHIVED), it is OPEN (GROUP_NOT_OPEN).
-	 * @return the {@link GroupClosedForSettlement} event
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED, GROUP_NOT_OPEN
-	 */
-	public GroupClosedForSettlement closeForSettlement(UserId actingAdmin, Instant now) {
-		requireAdmin(actingAdmin);
-		requireNotArchived();
-		if (status != GroupStatus.OPEN) {
-			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group can be closed");
-		}
-		status = GroupStatus.CLOSED_FOR_SETTLEMENT;
-		return new GroupClosedForSettlement(groupId(), actingAdmin, now);
-	}
-
-	/**
-	 * An admin reopens a group that is closed for settlement, so expenses can be recorded
-	 * and corrected again (J12b, L1, L6). The checks run in this order: the caller is an
-	 * admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group is not archived (GROUP_ARCHIVED), it
-	 * is closed (GROUP_NOT_CLOSED).
-	 * @return the {@link GroupReopened} event
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * GROUP_NOT_CLOSED
-	 */
-	public GroupReopened reopenGroup(UserId actingAdmin, Instant now) {
-		requireAdmin(actingAdmin);
-		requireNotArchived();
-		requireClosed();
-		status = GroupStatus.OPEN;
-		return new GroupReopened(groupId(), actingAdmin, now);
-	}
-
-	/**
-	 * An admin archives a closed group whose balances are all 0; archiving is final (J13,
-	 * L4 to L6). The balances are the group's flags as the ledger last reported them
-	 * (design 2026-11-28-group-lifecycle G3); former members are zero by R11. The checks
-	 * run in this order: the caller is an admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group
-	 * is not archived (GROUP_ARCHIVED), it is closed (GROUP_NOT_CLOSED), every active
-	 * member's balance is zero (BALANCE_NOT_ZERO).
-	 * @return the {@link GroupArchived} event, carrying the admin
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * GROUP_NOT_CLOSED, BALANCE_NOT_ZERO
-	 */
-	public GroupArchived archiveGroup(UserId actingAdmin, Instant now) {
-		requireAdmin(actingAdmin);
-		requireNotArchived();
-		requireClosed();
-		if (!activeMemberships().stream().allMatch(Membership::hasZeroBalance)) {
-			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO,
-					"Every balance must be 0 before the group is archived");
-		}
-		status = GroupStatus.ARCHIVED;
-		return new GroupArchived(groupId(), actingAdmin, now);
-	}
-
-	/**
-	 * Archives a closed group because the ledger reported that every balance is 0 (L5).
-	 * Reacts to {@code AllBalancesSettled}; an OPEN group whose balances happen to reach
-	 * 0 stays open, and an archived group stays as it is (design
-	 * 2026-11-28-group-lifecycle G1, G2).
-	 * @return the {@link GroupArchived} event without an acting admin, or empty when the
-	 * group was not closed
-	 */
-	public Optional<GroupArchived> archiveWhenAllBalancesSettled(Instant now) {
-		if (status != GroupStatus.CLOSED_FOR_SETTLEMENT) {
-			return Optional.empty();
-		}
-		status = GroupStatus.ARCHIVED;
-		return Optional.of(new GroupArchived(groupId(), null, now));
-	}
-
-	/** An archived group is read-only (L6). */
-	private void requireNotArchived() {
-		if (status == GroupStatus.ARCHIVED) {
-			throw new DomainException(ErrorCode.GROUP_ARCHIVED, "This group is archived and can no longer change");
-		}
-	}
-
-	private void requireClosed() {
-		if (status != GroupStatus.CLOSED_FOR_SETTLEMENT) {
-			throw new DomainException(ErrorCode.GROUP_NOT_CLOSED, "The group is not closed for settlement");
-		}
-	}
-
-	/**
-	 * Only an OPEN group takes new members: closed and archived groups cannot be joined
-	 * (J3).
-	 */
-	private void requireOpenForNewMembers() {
-		if (status != GroupStatus.OPEN) {
-			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group takes new members");
-		}
-	}
-
-	/**
 	 * Turns an invitation down; nobody joins. The same checks as accepting, except that
 	 * membership is irrelevant.
 	 * @return the {@link InvitationDeclined} event, carrying who invited the user
 	 * @throws DomainException INVITATION_NOT_FOUND, INVITATION_EXPIRED
 	 */
 	public InvitationDeclined declineInvitation(InvitationId invitationId, UserId user, Instant now) {
+		requireOpen();
 		Invitation invitation = invitation(invitationId);
 		invitation.requireAnswerableBy(user, now);
 		invitation.decline();
@@ -412,11 +319,6 @@ public class Group {
 		return memberships.stream().filter(Membership::isActiveMember).toList();
 	}
 
-	/** The memberships of people who left or were removed (R13). */
-	public List<Membership> formerMemberships() {
-		return memberships.stream().filter(m -> !m.isActiveMember()).toList();
-	}
-
 	/**
 	 * A snapshot of who is in the group and whether it is open, for other contexts'
 	 * rules.
@@ -452,6 +354,49 @@ public class Group {
 
 	public int memberCount() {
 		return activeMemberships().size();
+	}
+
+	/**
+	 * A member leaves only after its balance is zero and, if it is the last admin,
+	 * another member must exist.
+	 */
+	public de.hsh.favs.sharewise.group.api.MemberLeft leaveGroup(UserId member, Instant now) {
+		requireOpen();
+		Membership membership = activeMemberships().stream()
+			.filter(m -> m.userId().equals(member))
+			.findFirst()
+			.orElseThrow(() -> new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group"));
+		if (!membership.hasZeroBalance()) {
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO,
+					"Settle all of this member's balance before leaving");
+		}
+		if (membership.role() == GroupRole.ADMIN && activeMemberships().size() > 1
+				&& activeMemberships().stream().filter(m -> m.role() == GroupRole.ADMIN).count() == 1) {
+			throw new DomainException(ErrorCode.NOT_AN_ADMIN,
+					"Promote another member before leaving as the last admin");
+		}
+		membership.leave();
+		return new de.hsh.favs.sharewise.group.api.MemberLeft(groupId(), member, now);
+	}
+
+	/** An admin removes an active member only at zero balance. */
+	public de.hsh.favs.sharewise.group.api.MemberRemoved removeMember(UserId caller, UserId member, Instant now) {
+		requireOpen();
+		requireAdmin(caller);
+		if (caller.equals(member)) {
+			throw new DomainException(ErrorCode.CANNOT_REMOVE_YOURSELF, "Use Leave group to leave it yourself");
+		}
+		Membership membership = activeMemberships().stream()
+			.filter(m -> m.userId().equals(member))
+			.findFirst()
+			.orElseThrow(
+					() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND, "This person is not a member of this group"));
+		if (!membership.hasZeroBalance()) {
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO,
+					"Settle all of this member's balance before removal");
+		}
+		membership.leave();
+		return new de.hsh.favs.sharewise.group.api.MemberRemoved(groupId(), member, caller, now);
 	}
 
 }

@@ -1,10 +1,8 @@
 package de.hsh.favs.sharewise.expense.web;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
@@ -99,19 +97,19 @@ public class ExpenseRequests {
 			.content(json.writeValueAsString(body())));
 	}
 
-	/** Corrects the expense to what this builder describes, with {@code reason}. */
-	public ResultActions correct(UUID expenseId, AccountFixture caller, String reason) throws Exception {
-		Map<String, Object> body = body();
-		body.put("reason", reason);
-		return mvc.perform(
-				put("/groups/{id}/expenses/{expenseId}", groupId, expenseId).header("Authorization", caller.bearer())
-					.contentType(APPLICATION_JSON)
-					.content(json.writeValueAsString(body)));
+	/** Corrects the expense's title and total amount. */
+	public ResultActions correct(UUID expenseId, AccountFixture caller) throws Exception {
+		return mvc.perform(post("/groups/{id}/expenses/{expenseId}/correct", groupId, expenseId)
+			.header("Authorization", caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(json.writeValueAsString(Map.of("title", title, "totalAmount", totalAmount))));
 	}
 
-	public ResultActions remove(UUID expenseId, AccountFixture caller) throws Exception {
-		return mvc.perform(delete("/groups/{id}/expenses/{expenseId}", groupId, expenseId).header("Authorization",
-				caller.bearer()));
+	public ResultActions remove(UUID expenseId, AccountFixture caller, String reason) throws Exception {
+		return mvc.perform(post("/groups/{id}/expenses/{expenseId}/remove", groupId, expenseId)
+			.header("Authorization", caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(json.writeValueAsString(Map.of("reason", reason))));
 	}
 
 	/** Records what this builder describes (expects 201) and returns the expense id. */

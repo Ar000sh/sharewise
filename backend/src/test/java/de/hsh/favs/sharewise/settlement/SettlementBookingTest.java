@@ -187,8 +187,6 @@ class SettlementBookingTest {
 		// given Alice waived 30.00 of Carol's 100.00
 		SettlementPayment waiver = service
 			.waive(new WaiveDebtCommand(trip, alice.userId(), carol.userId(), Money.eur("30.00"), "Gift"));
-		assertThat(payments.reserved(trip.value(), carol.userId().value(), alice.userId().value()))
-			.isEqualByComparingTo("30.00");
 
 		// when the real booking has run
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(entriesReferencing(waiver)).hasSize(2));

@@ -5,6 +5,7 @@ import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.expense.domain.EqualSplit;
 import de.hsh.favs.sharewise.expense.domain.ExactSplit;
 import de.hsh.favs.sharewise.expense.domain.Expense;
+import de.hsh.favs.sharewise.expense.domain.ExpenseTitle;
 import de.hsh.favs.sharewise.expense.domain.PercentageSplit;
 import de.hsh.favs.sharewise.expense.domain.SplitEntry;
 import de.hsh.favs.sharewise.expense.domain.SplitStrategy;
@@ -55,6 +56,7 @@ public class ExpenseService {
 	@Transactional
 	public Expense recordExpense(RecordExpenseCommand command) {
 		groups.requireMember(command.groupId(), command.caller());
+		groups.lockOpen(command.groupId());
 		var view = groups.view(command.groupId());
 		var shares = shares(command.totalAmount(), command.participants(), command.splitStrategy());
 		var recorded = Expense.record(view, command.title(), command.paidBy(), command.caller(), command.totalAmount(),
@@ -64,39 +66,39 @@ public class ExpenseService {
 		return recorded.expense();
 	}
 
-	/**
-	 * Corrects an expense (J5): the same split as recording, then the rules of
-	 * {@link Expense#correct}. The expense row is locked, so two corrections at the same
-	 * moment become two revisions in order.
-	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, EXPENSE_NOT_FOUND, the codes
-	 * of the split, or those of {@link Expense#correct}
-	 */
+	/** Preserves the original expense and books a reversal plus replacement (R5-R7). */
 	@Transactional
-	public Expense correctExpense(CorrectExpenseCommand command) {
-		groups.requireMember(command.groupId(), command.caller());
-		Expense expense = lockedExpense(command.groupId(), command.expenseId());
-		var view = groups.view(command.groupId());
-		var shares = shares(command.totalAmount(), command.participants(), command.splitStrategy());
-		var corrected = expense.correct(view, command.title(), command.paidBy(), command.totalAmount(), command.date(),
-				shares, command.splitStrategy(), command.reason(), command.caller(), clock.instant());
-		expenses.save(expense);
-		events.publishEvent(corrected);
-		return expense;
+	public Expense correctExpense(GroupId group, ExpenseId id, UserId caller, ExpenseTitle title, Money amount) {
+		groups.requireMember(group, caller);
+		groups.lockOpen(group);
+		Expense original = lockedExpense(group, id);
+		var corrected = original.correct(groups.view(group), caller, title, amount, clock.instant());
+		expenses.save(original);
+		expenses.save(corrected.replacement());
+		events.publishEvent(corrected.reversal());
+		return corrected.replacement();
 	}
 
 	/**
-	 * Removes an expense (J6, a soft delete). The expense row is locked like for a
-	 * correction.
-	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, EXPENSE_NOT_FOUND, or those
-	 * of {@link Expense#remove}
+	 * Removes an active expense by retaining the row and publishing an authoritative
+	 * reversal.
 	 */
 	@Transactional
-	public void removeExpense(GroupId groupId, ExpenseId expenseId, UserId caller) {
+	public Expense removeExpense(GroupId groupId, ExpenseId id, UserId caller, String reason) {
 		groups.requireMember(groupId, caller);
-		Expense expense = lockedExpense(groupId, expenseId);
-		var removed = expense.remove(groups.view(groupId), caller, clock.instant());
-		expenses.save(expense);
-		events.publishEvent(removed);
+		groups.lockOpen(groupId);
+		Expense original = lockedExpense(groupId, id);
+		var removal = original.remove(groups.view(groupId), caller, reason, clock.instant());
+		expenses.save(original);
+		events.publishEvent(removal.event());
+		return original;
+	}
+
+	/** The group's expenses, newest first: by date, then by creation time. */
+	@Transactional(readOnly = true)
+	public List<Expense> listExpenses(GroupId groupId, UserId caller) {
+		groups.requireMember(groupId, caller);
+		return expenses.findByGroupIdOrderByDateDescCreatedAtDesc(groupId.value());
 	}
 
 	private Expense lockedExpense(GroupId groupId, ExpenseId expenseId) {
@@ -111,13 +113,6 @@ public class ExpenseService {
 			case EXACT -> ExactSplit.split(total, entries);
 			case PERCENTAGE -> PercentageSplit.split(total, entries);
 		};
-	}
-
-	/** The group's expenses, newest first: by date, then by creation time. */
-	@Transactional(readOnly = true)
-	public List<Expense> listExpenses(GroupId groupId, UserId caller) {
-		groups.requireMember(groupId, caller);
-		return expenses.findByGroupIdOrderByDateDescCreatedAtDesc(groupId.value());
 	}
 
 }

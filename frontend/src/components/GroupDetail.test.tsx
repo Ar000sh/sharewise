@@ -44,6 +44,11 @@ function serve(me: Promise<unknown> | unknown, theGroup: object = group) {
     if (path === "/groups/g1/balances") return [];
     if (path === "/groups/g1/settlement-plan") return [];
     if (path === "/groups/g1/settlement-payments") return [];
+    if (path === "/groups/g1/lifecycle") {
+      const closed = (theGroup as { status?: string }).status === "CLOSED";
+      return { status: closed ? "CLOSED" : "OPEN", revision: closed ? 1 : 0, archiveCount: closed ? 1 : 0, history: [] };
+    }
+    if (path === "/groups/g1/archive-summaries") return [];
     if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
     throw new Error(`unexpected call ${path}`);
   });
@@ -67,18 +72,18 @@ function clientAfterAChange() {
 
 describe("GroupDetail", () => {
   it("aClosedGroupOffersNoAddExpenseAndNoInviteFormButShowsTheBanner", async () => {
-    // given Alice, an admin, opens a group that is closed for settlement
-    serve({ userId: "u1", displayName: "Alice" }, { ...group, status: "CLOSED_FOR_SETTLEMENT" });
+    // given Alice, an admin, opens a closed group
+    serve({ userId: "u1", displayName: "Alice" }, { ...group, status: "CLOSED" });
 
     // when
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: "Members" }));
 
     // then (R5, J3)
-    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Closed for settlement.");
+    expect(await screen.findByText(/Closed · 1 archive versions/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Add expense" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reopen group" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reopen for corrections" })).toBeInTheDocument();
   });
 
   it("leadsToTheAddExpensePageInsteadOfShowingTheFormOnTheList", async () => {
@@ -245,6 +250,8 @@ describe("GroupDetail", () => {
       if (path === "/groups/g1" && offline) throw new ApiError(0, "NETWORK_ERROR", "Could not reach the server");
       if (path === "/groups/g1") return group;
       if (path === "/groups/g1/expenses" || path === "/groups/g1/balances") return [];
+      if (path === "/groups/g1/lifecycle") return { status: "OPEN", revision: 0, archiveCount: 0, history: [] };
+      if (path === "/groups/g1/archive-summaries") return [];
       throw new Error(`unexpected call ${path}`);
     });
     renderPage();

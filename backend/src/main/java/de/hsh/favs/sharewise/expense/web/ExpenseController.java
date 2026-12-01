@@ -2,7 +2,6 @@ package de.hsh.favs.sharewise.expense.web;
 
 import de.hsh.favs.sharewise.account.api.CurrentUser;
 import de.hsh.favs.sharewise.expense.api.ExpenseId;
-import de.hsh.favs.sharewise.expense.application.CorrectExpenseCommand;
 import de.hsh.favs.sharewise.expense.application.ExpenseService;
 import de.hsh.favs.sharewise.expense.application.RecordExpenseCommand;
 import de.hsh.favs.sharewise.expense.domain.ExpenseTitle;
@@ -14,16 +13,17 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -55,20 +55,25 @@ class ExpenseController {
 		return ExpenseResponse.of(expenses.recordExpense(command));
 	}
 
-	@PutMapping("/{expenseId}")
-	ExpenseResponse correctExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
-			@Valid @RequestBody CorrectExpenseRequest request) {
-		var command = new CorrectExpenseCommand(new GroupId(groupId), new ExpenseId(expenseId), caller(),
-				new ExpenseTitle(request.title()), Money.eur(request.totalAmount()), request.date(),
-				new UserId(request.paidBy()), entries(request.splitStrategy(), request.participants()),
-				request.splitStrategy(), request.reason());
-		return ExpenseResponse.of(expenses.correctExpense(command));
+	record CorrectExpenseRequest(@NotBlank @Size(max = 200) String title,
+			@NotNull @jakarta.validation.constraints.Pattern(regexp = "[0-9]+[.][0-9]{2}") String totalAmount) {
 	}
 
-	@DeleteMapping("/{expenseId}")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void removeExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId) {
-		expenses.removeExpense(new GroupId(groupId), new ExpenseId(expenseId), caller());
+	@PostMapping("/{expenseId}/correct")
+	ExpenseResponse correctExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
+			@Valid @RequestBody CorrectExpenseRequest request) {
+		return ExpenseResponse.of(expenses.correctExpense(new GroupId(groupId), new ExpenseId(expenseId), caller(),
+				new ExpenseTitle(request.title()), Money.eur(request.totalAmount())));
+	}
+
+	record RemoveExpenseRequest(@NotBlank @Size(max = 500) String reason) {
+	}
+
+	@PostMapping("/{expenseId}/remove")
+	ExpenseResponse removeExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
+			@Valid @RequestBody RemoveExpenseRequest request) {
+		return ExpenseResponse
+			.of(expenses.removeExpense(new GroupId(groupId), new ExpenseId(expenseId), caller(), request.reason()));
 	}
 
 	private static List<SplitEntry> entries(SplitStrategy strategy,
