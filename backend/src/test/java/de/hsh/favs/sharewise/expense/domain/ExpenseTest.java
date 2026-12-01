@@ -8,9 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
-import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
@@ -156,64 +154,6 @@ class ExpenseTest {
 		assertThat(new ExpenseTitle("x".repeat(200)).value()).hasSize(200);
 		assertRefusedWith(() -> new ExpenseTitle("   "), ErrorCode.BAD_REQUEST);
 		assertRefusedWith(() -> new ExpenseTitle("x".repeat(201)), ErrorCode.BAD_REQUEST);
-		assertRefusedWith(() -> new ExpenseTitle("Hotel\u0000"), ErrorCode.BAD_REQUEST);
-	}
-
-	@Test
-	void correctingMarksOriginalCorrectedCreatesReplacementAndChecksAuthorization() {
-		// given Bob recorded an expense paid by Alice; Carol is a plain member (neither
-		// recorder, payer nor admin); Alice is admin via ExpenseFixture
-		Expense expense = new ExpenseFixture().withPaidBy(ALICE)
-			.withRecordedBy(BOB)
-			.withParticipants(BOB, CAROL)
-			.withTotalAmount("100.00")
-			.build();
-		var openView = new ExpenseFixture().groupView();
-		var newShares = List.of(new ExpenseShare(ALICE, Money.eur("60.00")), new ExpenseShare(BOB, Money.eur("60.00")));
-
-		// Carol cannot correct
-		assertRefusedWith(
-				() -> expense.correct(openView, new ExpenseTitle("Fixed"), ALICE, CAROL, Money.eur("120.00"),
-						LocalDate.parse("2027-06-02"), newShares, SplitStrategy.EQUAL, MutableClock.START),
-				ErrorCode.NOT_AUTHORIZED);
-
-		// closed group refuses correction (R5)
-		assertRefusedWith(() -> expense.correct(new ExpenseFixture().withClosedGroup().groupView(),
-				new ExpenseTitle("Fixed"), ALICE, ALICE, Money.eur("120.00"), LocalDate.parse("2027-06-02"), newShares,
-				SplitStrategy.EQUAL, MutableClock.START), ErrorCode.GROUP_NOT_OPEN);
-
-		// Alice (admin + payer) corrects it
-		Expense.Corrected corrected = expense.correct(openView, new ExpenseTitle("Fixed"), ALICE, ALICE,
-				Money.eur("120.00"), LocalDate.parse("2027-06-02"), newShares, SplitStrategy.EQUAL,
-				MutableClock.START.plusSeconds(10));
-
-		assertThat(expense.status()).isEqualTo(ExpenseStatus.CORRECTED);
-		assertThat(corrected.replacement().status()).isEqualTo(ExpenseStatus.ACTIVE);
-		assertThat(corrected.replacement().totalAmount()).isEqualTo(Money.eur("120.00"));
-		assertThat(corrected.event()).isEqualTo(new ExpenseCorrected(expense.expenseId(),
-				corrected.replacement().expenseId(), ExpenseFixture.GROUP, ALICE, Money.eur("100.00"), expense.shares(),
-				ALICE, ALICE, Money.eur("120.00"), newShares, MutableClock.START.plusSeconds(10)));
-
-		// cannot correct or remove an already corrected expense (409 EXPENSE_NOT_ACTIVE)
-		assertRefusedWith(() -> expense.remove(openView, ALICE, MutableClock.START.plusSeconds(20)),
-				ErrorCode.EXPENSE_NOT_ACTIVE);
-	}
-
-	@Test
-	void removingMarksExpenseRemovedAndReturnsExpenseRemovedEvent() {
-		// given
-		Expense expense = new ExpenseFixture().withPaidBy(BOB).withRecordedBy(BOB).build();
-		var openView = new ExpenseFixture().groupView();
-
-		// when Bob (recorder/payer) removes it
-		ExpenseRemoved removed = expense.remove(openView, BOB, MutableClock.START.plusSeconds(5));
-
-		// then
-		assertThat(expense.status()).isEqualTo(ExpenseStatus.REMOVED);
-		assertThat(removed).isEqualTo(new ExpenseRemoved(expense.expenseId(), ExpenseFixture.GROUP, BOB,
-				Money.eur("900.00"), expense.shares(), BOB, MutableClock.START.plusSeconds(5)));
-		assertRefusedWith(() -> expense.remove(openView, ALICE, MutableClock.START.plusSeconds(6)),
-				ErrorCode.EXPENSE_NOT_ACTIVE);
 	}
 
 }

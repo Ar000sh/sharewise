@@ -5,13 +5,15 @@ import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * An active expense was soft-deleted (R8). Its status becomes {@code REMOVED} and the
- * settlement ledger reverses its original booking.
+ * An expense was removed (J6, R8): it no longer counts for balances but stays visible.
+ * Carries the version that counted until now, so the ledger takes it back without calling
+ * back. {@code removalId} is the ledger's booking reference (design 2026-11-28 E5).
  */
-public record ExpenseRemoved(ExpenseId expenseId, GroupId groupId, UserId paidBy, Money totalAmount,
-		List<ExpenseShare> shares, UserId removedBy, Instant occurredAt) {
+public record ExpenseRemoved(ExpenseId expenseId, GroupId groupId, UUID removalId, UserId removedBy, UserId paidBy,
+		Money totalAmount, List<ExpenseShare> shares, Instant occurredAt) {
 
 	public ExpenseRemoved {
 		shares = List.copyOf(shares);

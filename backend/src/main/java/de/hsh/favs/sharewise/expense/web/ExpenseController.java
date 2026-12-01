@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Record and list the expenses of a group. */
+/** Record, correct, remove and list the expenses of a group. */
 @RestController
 @RequestMapping("/groups/{groupId}/expenses")
 class ExpenseController {
@@ -50,17 +50,18 @@ class ExpenseController {
 	@ResponseStatus(HttpStatus.CREATED)
 	ExpenseResponse recordExpense(@PathVariable UUID groupId, @Valid @RequestBody RecordExpenseRequest request) {
 		var command = new RecordExpenseCommand(new GroupId(groupId), caller(), new ExpenseTitle(request.title()),
-				Money.eur(request.totalAmount()), request.date(), new UserId(request.paidBy()), toSplitEntries(request),
-				request.splitStrategy());
+				Money.eur(request.totalAmount()), request.date(), new UserId(request.paidBy()),
+				entries(request.splitStrategy(), request.participants()), request.splitStrategy());
 		return ExpenseResponse.of(expenses.recordExpense(command));
 	}
 
 	@PutMapping("/{expenseId}")
 	ExpenseResponse correctExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
-			@Valid @RequestBody RecordExpenseRequest request) {
+			@Valid @RequestBody CorrectExpenseRequest request) {
 		var command = new CorrectExpenseCommand(new GroupId(groupId), new ExpenseId(expenseId), caller(),
 				new ExpenseTitle(request.title()), Money.eur(request.totalAmount()), request.date(),
-				new UserId(request.paidBy()), toSplitEntries(request), request.splitStrategy());
+				new UserId(request.paidBy()), entries(request.splitStrategy(), request.participants()),
+				request.splitStrategy(), request.reason());
 		return ExpenseResponse.of(expenses.correctExpense(command));
 	}
 
@@ -70,11 +71,11 @@ class ExpenseController {
 		expenses.removeExpense(new GroupId(groupId), new ExpenseId(expenseId), caller());
 	}
 
-	private static List<SplitEntry> toSplitEntries(RecordExpenseRequest request) {
-		return request.participants()
-			.stream()
+	private static List<SplitEntry> entries(SplitStrategy strategy,
+			List<RecordExpenseRequest.Participant> participants) {
+		return participants.stream()
 			.map(participant -> new SplitEntry(new UserId(participant.participantId()),
-					typedValue(request.splitStrategy(), participant.value())))
+					typedValue(strategy, participant.value())))
 			.toList();
 	}
 

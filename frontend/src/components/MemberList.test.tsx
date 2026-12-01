@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/lib/api";
@@ -30,7 +30,6 @@ describe("MemberList", () => {
     render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm promotion" }));
 
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2/promote", { method: "POST" });
     expect(onPromoted).toHaveBeenCalledOnce();
@@ -42,37 +41,64 @@ describe("MemberList", () => {
     render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm promotion" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only an admin can do this.");
     expect(onPromoted).not.toHaveBeenCalled();
   });
 
-  it("allowsAdminToRemoveAnotherMemberAndAnyMemberToLeave", async () => {
+  it("offersRemoveOnlyToAnAdminAndNeverForThemselves", () => {
+    // given
+    const { rerender } = render(<MemberList members={members} currentUserId="u1" />);
+    expect(screen.queryByRole("button", { name: /^remove/i })).not.toBeInTheDocument();
+
+    // when
+    rerender(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
+
+    // then
+    expect(screen.getByRole("button", { name: "Remove Bob" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Alice" })).not.toBeInTheDocument();
+  });
+
+  it("removesTheMemberOnlyAfterConfirmingAndTellsTheParent", async () => {
+    // given
     apiMock.mockResolvedValue(undefined);
-    const onChanged = vi.fn();
-    const onLeft = vi.fn();
-    render(
-      <MemberList
-        members={members}
-        currentUserId="u1"
-        groupId="g1"
-        groupStatus="OPEN"
-        isAdmin={true}
-        onChanged={onChanged}
-        onLeft={onLeft}
-      />,
-    );
+    const onRemoved = vi.fn();
+    render(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
 
+    // when
     await userEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2", { method: "DELETE" });
-    expect(onChanged).toHaveBeenCalledOnce();
+    expect(apiMock).not.toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Bob" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Leave group" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm leave" }));
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/leave", { method: "POST" });
-    expect(onLeft).toHaveBeenCalledOnce();
+    // then
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/members/u2", { method: "DELETE" });
+    expect(onRemoved).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("showsWhyARemovalIsRefusedInTheDialogAndTellsNobody", async () => {
+    // given
+    apiMock.mockRejectedValue(new ApiError(409, "BALANCE_NOT_ZERO"));
+    const onRemoved = vi.fn();
+    render(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
+
+    // when
+    await userEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Bob" }));
+
+    // then
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/balance must be 0/i);
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it("listsFormerMembersUnderTheMembers", () => {
+    // when
+    render(<MemberList members={members} formerMembers={[{ userId: "u4", displayName: "David", role: "MEMBER" }]} />);
+
+    // then
+    expect(screen.getByRole("heading", { name: "Former members" })).toBeInTheDocument();
+    expect(screen.getByText("David")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("showsMembersWithRoles", () => {

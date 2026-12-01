@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { clearedSessionCookie, readSession, safeReturnTo, sessionCookie } from "@/lib/session";
+import {
+  clearedLoginFlowCookie,
+  clearedSessionCookie,
+  loginFlowCookie,
+  readSession,
+  safeReturnTo,
+  sessionCookie,
+} from "@/lib/session";
 
 describe("safeReturnTo", () => {
   it.each([
@@ -38,24 +45,16 @@ describe("session cookie", () => {
     expect(readSession(req)).toEqual(tokens);
   });
 
+  it("isSecureSoTheTokensNeverTravelOverPlainHttp", () => {
+    const flow = { state: "s", verifier: "v", returnTo: "/" };
+    for (const cookie of [sessionCookie(tokens), clearedSessionCookie(), loginFlowCookie(flow), clearedLoginFlowCookie()]) {
+      expect(cookie).toContain("; Secure");
+    }
+  });
+
   it("isGoneAfterClearing", () => {
     expect(clearedSessionCookie()).toContain("Max-Age=0");
     const req = new Request("http://localhost:3000/", { headers: { cookie: "sw_session=garbage" } });
     expect(readSession(req)).toBeUndefined();
-  });
-
-  it("addsSecureFlagOnlyWhenAppUrlUsesHttps", () => {
-    const prev = process.env.APP_URL;
-    try {
-      process.env.APP_URL = "http://10.0.30.181";
-      expect(sessionCookie(tokens)).not.toContain("Secure");
-
-      process.env.APP_URL = "https://sharewise.example";
-      expect(sessionCookie(tokens)).toContain("; Secure");
-      expect(clearedSessionCookie()).toContain("; Secure");
-    } finally {
-      if (prev === undefined) delete process.env.APP_URL;
-      else process.env.APP_URL = prev;
-    }
   });
 });

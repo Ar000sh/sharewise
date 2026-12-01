@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
+import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
-import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
@@ -154,6 +155,66 @@ class GroupLedgerTest {
 	}
 
 	@Test
+	void aCorrectionBooksOnlyTheDifferenceWithItsOwnReference() {
+		// given the dinner of the Mallorca example: 180.00 by bob, four ways (45.00 each)
+		ExpenseRecorded dinner = new ExpenseRecordedFixture().paidBy(bob).withTotalAmount("180.00").build();
+		ledger.appendExpenseEntry(dinner, MutableClock.START);
+		UUID revision = UUID.randomUUID();
+
+		// when it is corrected to 200.00 (50.00 each; numbers checked by script, design
+		// 2026-11-28-expense-correction)
+		ledger.appendCorrectionReversal(corrected(dinner, revision, "200.00"), MutableClock.START);
+
+		// then bob's paid +20.00 and four owed -5.00, all with the correction's id
+		assertThat(ledger.entries()).filteredOn(e -> e.referenceId().equals(revision))
+			.extracting(LedgerEntry::userId, LedgerEntry::type, LedgerEntry::deltaAmount)
+			.containsExactlyInAnyOrder(tuple(bob, LedgerEntryType.EXPENSE_PAID, Money.eur("20.00")),
+					tuple(alice, LedgerEntryType.EXPENSE_OWED, Money.eur("-5.00")),
+					tuple(bob, LedgerEntryType.EXPENSE_OWED, Money.eur("-5.00")),
+					tuple(carol, LedgerEntryType.EXPENSE_OWED, Money.eur("-5.00")),
+					tuple(david, LedgerEntryType.EXPENSE_OWED, Money.eur("-5.00")));
+		assertThat(balanceOf(bob)).isEqualTo(Money.eur("150.00"));
+		assertThat(balanceOf(alice)).isEqualTo(Money.eur("-50.00"));
+	}
+
+	@Test
+	void aCorrectionThatChangesNobodysAmountBooksNothing() {
+		// given
+		ExpenseRecorded dinner = new ExpenseRecordedFixture().paidBy(bob).withTotalAmount("180.00").build();
+		ledger.appendExpenseEntry(dinner, MutableClock.START);
+
+		// when only the title or the date changed
+		ledger.appendCorrectionReversal(corrected(dinner, UUID.randomUUID(), "180.00"), MutableClock.START);
+
+		// then
+		assertThat(ledger.entries()).hasSize(5);
+	}
+
+	@Test
+	void aRemovalTakesTheExpenseBackSoEveryBalanceIsZeroAgain() {
+		// given
+		ExpenseRecorded dinner = new ExpenseRecordedFixture().paidBy(bob).withTotalAmount("180.00").build();
+		ledger.appendExpenseEntry(dinner, MutableClock.START);
+
+		// when (R8)
+		ledger.appendRemovalReversal(new ExpenseRemoved(dinner.expenseId(), dinner.groupId(), UUID.randomUUID(), bob,
+				dinner.paidBy(), dinner.totalAmount(), dinner.shares(), MutableClock.START), MutableClock.START);
+
+		// then
+		assertThat(ledger.projectBalances()).extracting(MemberBalance::netBalance).containsOnly(Money.eur("0.00"));
+	}
+
+	/**
+	 * The same expense, corrected to {@code total} split equally between the same four.
+	 */
+	private ExpenseCorrected corrected(ExpenseRecorded expense, UUID revision, String total) {
+		ExpenseRecorded after = new ExpenseRecordedFixture().paidBy(expense.paidBy()).withTotalAmount(total).build();
+		return new ExpenseCorrected(expense.expenseId(), expense.groupId(), revision, bob, expense.paidBy(),
+				expense.totalAmount(), expense.shares(), after.paidBy(), after.totalAmount(), after.shares(),
+				MutableClock.START);
+	}
+
+	@Test
 	void theBalancesOfAGroupAlwaysAddUpToZeroWhateverTheExpenses() {
 		// given 200 random expenses between a random number of people, with amounts that
 		// divide badly
@@ -175,35 +236,6 @@ class GroupLedgerTest {
 			.map(MemberBalance::netBalance)
 			.reduce(Money.zero(java.util.Currency.getInstance("EUR")), Money::plus);
 		assertThat(sum).isEqualTo(Money.eur("0.00"));
-	}
-
-	@Test
-	void removalAndCorrectionReversalsRestoreBalancesAndKeepSumZero() {
-		// given Alice paid 900.00 split 4 ways
-		var recorded = new ExpenseRecordedFixture().build();
-		ledger.appendExpenseEntry(recorded, MutableClock.START);
-
-		// when corrected to Bob paying 200.00 split between Alice and Bob
-		UUID newId = UUID.randomUUID();
-		var newShares = List.of(new ExpenseShare(alice, Money.eur("100.00")),
-				new ExpenseShare(bob, Money.eur("100.00")));
-		ledger.appendCorrectionReversal(recorded.expenseId().value(), recorded.paidBy(), recorded.totalAmount(),
-				recorded.shares(), newId, bob, Money.eur("200.00"), newShares, MutableClock.START.plusSeconds(1));
-
-		// then Alice -100.00, Bob +100.00, Carol 0.00, David 0.00
-		assertThat(balanceOf(alice)).isEqualTo(Money.eur("-100.00"));
-		assertThat(balanceOf(bob)).isEqualTo(Money.eur("100.00"));
-		assertThat(balanceOf(carol)).isEqualTo(Money.eur("0.00"));
-		assertThat(balanceOf(david)).isEqualTo(Money.eur("0.00"));
-
-		// when that replacement expense is removed, everybody returns to 0.00
-		ledger.appendRemovalReversal(
-				new ExpenseRemoved(new de.hsh.favs.sharewise.expense.api.ExpenseId(newId), ExpenseRecordedFixture.GROUP,
-						bob, Money.eur("200.00"), newShares, bob, MutableClock.START.plusSeconds(2)),
-				MutableClock.START.plusSeconds(2));
-		assertThat(balanceOf(alice)).isEqualTo(Money.eur("0.00"));
-		assertThat(balanceOf(bob)).isEqualTo(Money.eur("0.00"));
-		assertThat(sumOfBalances()).isEqualTo(Money.eur("0.00"));
 	}
 
 }

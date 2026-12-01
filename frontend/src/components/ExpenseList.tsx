@@ -1,30 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { Dialog } from "@/components/Dialog";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { Toast } from "@/components/Toast";
 import { api } from "@/lib/api";
 import { formatDay } from "@/lib/dates";
 import { amountToCents, formatEuro, formatSignedEuro, yourPartCents } from "@/lib/money";
 
 type Expense = components["schemas"]["Expense"];
 type Member = components["schemas"]["Member"];
-type GroupStatus = components["schemas"]["GroupDetail"]["status"];
 
 /** How a row names the split strategy, in the words of the form's modes (glossary: "split between"). */
 const SPLIT_WORDS: Record<Expense["splitStrategy"], string> = {
   EQUAL: "equally",
   EXACT: "exact amounts",
   PERCENTAGE: "by percentages",
-};
-
-const STATUS_LABELS: Record<Exclude<Expense["status"], "ACTIVE">, string> = {
-  CORRECTED: "Corrected",
-  REMOVED: "Removed",
 };
 
 /** Consecutive expenses of the same date, in the order the API gives them (newest first). */
@@ -38,33 +31,30 @@ function byDay(expenses: Expense[]): { date: string; expenses: Expense[] }[] {
   return days;
 }
 
-/**
- * The expenses of a group grouped by day (board B-04). Each row says who paid, how it is split and what it means for
- * the person looking: their part, plus or minus, with the sign and not only the colour telling the direction.
- */
-export function ExpenseList({
-  expenses,
-  members,
-  currentUserId,
-  groupId,
-  groupStatus = "OPEN",
-  isAdmin = false,
-  onChanged,
-}: {
+type Props = {
   expenses: Expense[];
   members: Member[];
+  /** People who left or were removed: old expenses name them as "Bob (left)" (R13). */
+  formerMembers?: Member[];
   currentUserId: string;
-  groupId?: string;
-  groupStatus?: GroupStatus;
-  isAdmin?: boolean;
-  onChanged?: () => void;
-}) {
-  const [expandedId, setExpandedId] = useState<string>();
+  /**
+   * Set only while the group is open (R5): then the recorder, the payer and an admin get "Correct" and "Remove" on an
+   * expense that is not removed (R6). Only a hint for the screen: the backend checks the same rules.
+   */
+  change?: { groupId: string; isAdmin: boolean; onChanged: () => void };
+};
+
+/**
+ * The expenses of a group grouped by day (board B-04). Each row says who paid, how it is split and what it means for
+ * the person looking: their part, plus or minus, with the sign and not only the colour telling the direction. A
+ * corrected expense carries a badge and its history (R7); a removed one stays in the list, struck through, and no
+ * longer counts (R8).
+ */
+export function ExpenseList({ expenses, members, formerMembers = [], currentUserId, change }: Props) {
+  const [history, setHistory] = useState<Expense>();
   const [removing, setRemoving] = useState<Expense>();
+  const [removeError, setRemoveError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const [notice, setNotice] = useState<string>();
-  const dismissNotice = useCallback(() => setNotice(undefined), []);
 
   if (expenses.length === 0) {
     return (
@@ -75,22 +65,39 @@ export function ExpenseList({
     );
   }
 
-  const nameOf = (id: string) => members.find((m) => m.userId === id)?.displayName ?? "Former member";
+  const nameOf = (id: string) => {
+    const member = members.find((m) => m.userId === id);
+    if (member) return member.displayName;
+    const former = formerMembers.find((m) => m.userId === id);
+    return former ? `${former.displayName} (left)` : "Former member";
+  };
 
-  async function confirmRemove() {
-    if (!removing || !groupId || busy) return;
+  const isMember = (id: string) => members.some((m) => m.userId === id);
+  // An expense that involves somebody who has left cannot change (FORMER_MEMBER_INVOLVED): their balance is closed.
+  const canChange = (e: Expense) =>
+    change !== undefined &&
+    e.status !== "REMOVED" &&
+    (change.isAdmin || e.recordedBy === currentUserId || e.paidBy === currentUserId) &&
+    isMember(e.paidBy) &&
+    e.shares.every((s) => isMember(s.participantId));
+
+  async function remove(expense: Expense) {
+    if (!change) return;
     setBusy(true);
-    setError(undefined);
     try {
-      await api(`/groups/${groupId}/expenses/${removing.id}`, { method: "DELETE" });
-      setRemoving(undefined);
-      onChanged?.();
-      setNotice("Expense removed.");
+      await api(`/groups/${change.groupId}/expenses/${expense.id}`, { method: "DELETE" });
+      closeRemove();
+      change.onChanged();
     } catch (err) {
-      setError(err);
+      setRemoveError(err);
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeRemove() {
+    setRemoving(undefined);
+    setRemoveError(undefined);
   }
 
   return (
@@ -100,78 +107,68 @@ export function ExpenseList({
           <h2 className="px-1 pt-3 pb-1 font-sans text-sm font-bold tracking-normal text-muted">{formatDay(day.date)}</h2>
           <ul className="card divide-y">
             {day.expenses.map((e) => {
+              const removed = e.status === "REMOVED";
               const part = yourPartCents(e, currentUserId);
-              const inactive = e.status !== "ACTIVE";
-              const expanded = expandedId === e.id;
-              const canEdit =
-                Boolean(groupId) &&
-                groupStatus === "OPEN" &&
-                e.status === "ACTIVE" &&
-                (isAdmin || e.recordedBy === currentUserId || e.paidBy === currentUserId);
-
               return (
-                <li key={e.id} className="flex flex-col gap-3 px-5 py-4">
-                  <div className="flex items-center gap-4">
-                    <Avatar userId={e.paidBy} name={nameOf(e.paidBy)} />
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => setExpandedId(expanded ? undefined : e.id)}
-                      className="flex min-w-0 flex-1 flex-col text-left"
-                    >
-                      <span className="flex flex-wrap items-center gap-2 font-bold">
-                        <span className={inactive ? "text-muted line-through" : ""}>{e.title}</span>
-                        {e.status !== "ACTIVE" && (
-                          <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-muted">
-                            {STATUS_LABELS[e.status]}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-sm text-muted">
-                        {e.paidBy === currentUserId ? "You" : nameOf(e.paidBy)} paid · {SPLIT_WORDS[e.splitStrategy]} between{" "}
-                        {e.shares.length}
-                      </span>
-                    </button>
-                    <div className="flex flex-col items-end">
-                      <span className={`font-bold whitespace-nowrap tabular-nums ${inactive ? "text-muted line-through" : ""}`}>
-                        {formatEuro(amountToCents(e.totalAmount))}
-                      </span>
+                <li key={e.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                  <Avatar userId={e.paidBy} name={nameOf(e.paidBy)} />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className={`font-bold ${removed ? "text-muted line-through" : ""}`}>{e.title}</span>
+                      {e.status !== "ACTIVE" && (
+                        <span className="rounded-full border-2 border-muted px-2 text-xs font-bold text-muted">
+                          {removed ? "Removed" : "Corrected"}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-sm text-muted">
+                      {e.paidBy === currentUserId ? "You" : nameOf(e.paidBy)} paid · {SPLIT_WORDS[e.splitStrategy]} between {e.shares.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-end">
+                    <span className={`font-bold whitespace-nowrap tabular-nums ${removed ? "text-muted line-through" : ""}`}>
+                      {formatEuro(amountToCents(e.totalAmount))}
+                    </span>
+                    {removed ? (
+                      <span className="text-sm text-muted">no longer counts</span>
+                    ) : (
                       <span
-                        className={`text-sm whitespace-nowrap tabular-nums ${
-                          inactive ? "text-muted" : part > 0 ? "text-positive" : part < 0 ? "text-negative" : "text-muted"
-                        }`}
+                        className={`text-sm whitespace-nowrap tabular-nums ${part > 0 ? "text-positive" : part < 0 ? "text-negative" : "text-muted"}`}
                       >
                         your part {formatSignedEuro(part)}
                       </span>
-                    </div>
+                    )}
                   </div>
-                  {expanded && (
-                    <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 text-sm">
-                      <p className="text-muted">Recorded by {e.recordedBy === currentUserId ? "You" : nameOf(e.recordedBy)}</p>
-                      <ul aria-label={`Split details for ${e.title}`} className="flex flex-col gap-1">
-                        {e.shares.map((s) => (
-                          <li key={s.participantId} className="flex justify-between gap-2">
-                            <span>{nameOf(s.participantId)}</span>
-                            <span className="font-bold tabular-nums">{formatEuro(amountToCents(s.owedShare))}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      {canEdit && groupId && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <Link href={`/groups/${groupId}/expenses/${e.id}/edit`} className="btn-secondary">
+                  {(e.revisions.length > 0 || canChange(e)) && (
+                    <div className="flex w-full flex-wrap justify-end gap-2">
+                      {e.revisions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setHistory(e)}
+                          aria-label={`History of ${e.title}`}
+                          className="btn-secondary"
+                        >
+                          History
+                        </button>
+                      )}
+                      {canChange(e) && change && (
+                        <>
+                          <Link
+                            href={`/groups/${change.groupId}/expenses/${e.id}/correct`}
+                            aria-label={`Correct ${e.title}`}
+                            className="btn-secondary"
+                          >
                             Correct
                           </Link>
                           <button
                             type="button"
-                            onClick={() => {
-                              setError(undefined);
-                              setRemoving(e);
-                            }}
+                            onClick={() => setRemoving(e)}
+                            aria-label={`Remove ${e.title}`}
                             className="btn-secondary"
                           >
                             Remove
                           </button>
-                        </div>
+                        </>
                       )}
                     </div>
                   )}
@@ -181,21 +178,45 @@ export function ExpenseList({
           </ul>
         </section>
       ))}
+      {history && (
+        <Dialog title={`History of ${history.title}`} onClose={() => setHistory(undefined)}>
+          <ol className="flex flex-col gap-3">
+            {history.revisions.map((r, i) => (
+              <li key={i} className="flex flex-col gap-1 rounded-2xl bg-surface-2 px-4 py-3 text-sm">
+                <span className="font-bold">
+                  {nameOf(r.correctedBy)} corrected it on {formatDay(r.correctedAt.slice(0, 10))}
+                </span>
+                {r.reason && <span>“{r.reason}”</span>}
+                <span className="text-muted">
+                  Before: {r.previous.title}, {formatEuro(amountToCents(r.previous.totalAmount))}, paid by{" "}
+                  {nameOf(r.previous.paidBy)}, {SPLIT_WORDS[r.previous.splitStrategy]} between {r.previous.shares.length}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {history.status === "REMOVED" && <p className="text-sm text-muted">It was removed afterwards.</p>}
+          <button type="button" onClick={() => setHistory(undefined)} className="btn-secondary self-start">
+            Close
+          </button>
+        </Dialog>
+      )}
       {removing && (
-        <Dialog title={`Remove “${removing.title}”?`} onClose={() => !busy && setRemoving(undefined)}>
-          <p className="text-muted">The expense stays visible as removed, and balances will be reversed automatically.</p>
-          <ErrorBanner error={error} />
+        <Dialog title={`Remove ${removing.title}?`} onClose={closeRemove}>
+          <p>
+            The expense stays in the list, struck through, but no longer counts. Balances are booked back for everybody in
+            it.
+          </p>
+          <ErrorBanner error={removeError} />
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void confirmRemove()} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void remove(removing)} disabled={busy} className="btn-primary">
               Remove expense
             </button>
-            <button type="button" onClick={() => setRemoving(undefined)} disabled={busy} className="btn-secondary">
+            <button type="button" onClick={closeRemove} className="btn-secondary">
               Cancel
             </button>
           </div>
         </Dialog>
       )}
-      {notice && <Toast message={notice} onDismiss={dismissNotice} />}
     </div>
   );
 }

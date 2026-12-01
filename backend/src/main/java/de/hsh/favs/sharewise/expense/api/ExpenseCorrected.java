@@ -5,19 +5,21 @@ import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * An active expense was corrected (R7). The old expense is marked {@code CORRECTED} and a
- * new {@code ACTIVE} expense takes its place. Carries both versions so the ledger can
- * reverse the old booking and book the new one in one step.
+ * An expense was corrected (J5, R7): its old version became a revision and the new one
+ * counts from now on. Carries both versions, so the ledger books the difference and the
+ * inbox tells everybody involved without calling back. {@code revisionId} identifies this
+ * one correction; the ledger uses it as its booking reference (design 2026-11-28 E5).
  */
-public record ExpenseCorrected(ExpenseId oldExpenseId, ExpenseId newExpenseId, GroupId groupId, UserId oldPaidBy,
-		Money oldTotalAmount, List<ExpenseShare> oldShares, UserId newPaidBy, UserId correctedBy, Money newTotalAmount,
-		List<ExpenseShare> newShares, Instant occurredAt) {
+public record ExpenseCorrected(ExpenseId expenseId, GroupId groupId, UUID revisionId, UserId correctedBy,
+		UserId previousPaidBy, Money previousTotalAmount, List<ExpenseShare> previousShares, UserId paidBy,
+		Money totalAmount, List<ExpenseShare> shares, Instant occurredAt) {
 
 	public ExpenseCorrected {
-		oldShares = List.copyOf(oldShares);
-		newShares = List.copyOf(newShares);
+		previousShares = List.copyOf(previousShares);
+		shares = List.copyOf(shares);
 	}
 
 }

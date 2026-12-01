@@ -5,8 +5,9 @@ import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
 /**
- * The group was archived, either manually by an admin or automatically when all balances
- * reached zero ({@code archivedBy} is {@code null} for auto-archive, L4, L5).
+ * The group is archived: final and read-only (J13, L6). {@code archivedBy} is the admin
+ * who archived it, or null when it happened automatically because the last balance
+ * reached 0 (L5).
  */
 public record GroupArchived(GroupId groupId, UserId archivedBy, Instant occurredAt) {
 

@@ -389,12 +389,13 @@ class GroupServiceTest {
 		assertThat(service.reopenGroup(trip.groupId(), alice).status()).isEqualTo(GroupStatus.OPEN);
 		verify(events).publishEvent(new GroupReopened(trip.groupId(), alice, MutableClock.START));
 
+		service.closeForSettlement(trip.groupId(), alice);
 		assertThat(service.archiveGroup(trip.groupId(), alice).status()).isEqualTo(GroupStatus.ARCHIVED);
 		verify(events).publishEvent(new GroupArchived(trip.groupId(), alice, MutableClock.START));
 	}
 
 	@Test
-	void autoArchiveIfSettledArchivesClosedGroupAndPublishesGroupArchived() {
+	void archiveWhenAllBalancesSettledArchivesClosedGroupAndPublishesGroupArchived() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
 		trip.closeForSettlement(alice, MutableClock.START);
@@ -402,11 +403,11 @@ class GroupServiceTest {
 		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
 
 		// when
-		service.autoArchiveIfSettled(trip.groupId(), MutableClock.START.plusSeconds(5));
+		service.archiveWhenAllBalancesSettled(trip.groupId());
 
 		// then
 		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
-		verify(events).publishEvent(new GroupArchived(trip.groupId(), null, MutableClock.START.plusSeconds(5)));
+		verify(events).publishEvent(new GroupArchived(trip.groupId(), null, MutableClock.START));
 	}
 
 	@Test

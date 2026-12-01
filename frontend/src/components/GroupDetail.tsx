@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { BalancesTab } from "@/components/BalancesTab";
@@ -8,6 +7,8 @@ import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExpenseList } from "@/components/ExpenseList";
 import { GroupHero } from "@/components/GroupHero";
 import { InviteForm } from "@/components/InviteForm";
+import { GroupLifecycle } from "@/components/GroupLifecycle";
+import { LeaveGroup } from "@/components/LeaveGroup";
 import { MemberList } from "@/components/MemberList";
 import { SettleUpTab } from "@/components/SettleUpTab";
 import { useCurrentUserState } from "@/lib/currentUser";
@@ -31,7 +32,6 @@ function panelId(t: Tab): string {
 }
 
 export function GroupDetail({ groupId }: { groupId: string }) {
-  const router = useRouter();
   const [tab, setTab] = useState<Tab>("Expenses");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // The open page asks again every few seconds: other members change the group while it is open (design 2026-11-11, L2).
@@ -53,6 +53,8 @@ export function GroupDetail({ groupId }: { groupId: string }) {
 
   // Only a hint for the screen: the backend refuses non-admins with 403 NOT_AN_ADMIN whatever the UI shows.
   const isAdmin = group.members.some((m) => m.userId === me?.userId && m.role === "ADMIN");
+  // An archived group is read-only history (L6): no member changes either.
+  const archived = group.status === "ARCHIVED";
 
   function onTabKeyDown(e: React.KeyboardEvent, index: number) {
     let next: number | undefined;
@@ -68,14 +70,8 @@ export function GroupDetail({ groupId }: { groupId: string }) {
 
   return (
     <div className="flex flex-col gap-6 pb-20 sm:pb-0">
-      <GroupHero
-        group={group}
-        currentUserId={me?.userId}
-        waiting={waiting}
-        isAdmin={isAdmin}
-        onOpenSettleUp={() => setTab("Settle up")}
-        onChanged={markChanged}
-      />
+      <GroupHero group={group} currentUserId={me?.userId} waiting={waiting} onOpenSettleUp={() => setTab("Settle up")} />
+      <GroupLifecycle groupId={group.id} status={group.status} isAdmin={isAdmin} onChanged={markChanged} />
       <ErrorBanner error={error} />
       <div role="tablist" aria-label="Group sections" className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t, index) => (
@@ -113,11 +109,9 @@ export function GroupDetail({ groupId }: { groupId: string }) {
               <ExpenseList
                 expenses={expenses}
                 members={group.members}
+                formerMembers={group.formerMembers}
                 currentUserId={me.userId}
-                groupId={group.id}
-                groupStatus={group.status}
-                isAdmin={isAdmin}
-                onChanged={markChanged}
+                change={group.status === "OPEN" ? { groupId: group.id, isAdmin, onChanged: markChanged } : undefined}
               />
             ) : (
               <p>Loading…</p>
@@ -130,16 +124,14 @@ export function GroupDetail({ groupId }: { groupId: string }) {
           <section className="flex flex-col gap-3">
             <MemberList
               members={group.members}
+              formerMembers={group.formerMembers}
               currentUserId={me?.userId}
               balances={balances}
-              groupId={group.id}
-              groupStatus={group.status}
-              isAdmin={isAdmin}
-              promote={isAdmin ? { groupId: group.id, onPromoted: markChanged } : undefined}
-              onChanged={markChanged}
-              onLeft={() => router.push("/")}
+              promote={isAdmin && !archived ? { groupId: group.id, onPromoted: markChanged } : undefined}
+              remove={isAdmin && !archived ? { groupId: group.id, onRemoved: markChanged } : undefined}
             />
             {isAdmin && group.status === "OPEN" && <InviteForm groupId={group.id} />}
+            {!archived && <LeaveGroup groupId={group.id} groupName={group.name} />}
           </section>
         )}
       </div>

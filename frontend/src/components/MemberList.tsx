@@ -1,87 +1,66 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { Dialog } from "@/components/Dialog";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { Toast } from "@/components/Toast";
 import { api } from "@/lib/api";
 import { amountToCents, formatSignedEuro } from "@/lib/money";
 
 type Member = components["schemas"]["Member"];
 type Balance = components["schemas"]["Balance"];
-type GroupStatus = components["schemas"]["GroupDetail"]["status"];
-
-type MemberDialog =
-  | { kind: "promote"; member: Member }
-  | { kind: "remove"; member: Member }
-  | { kind: "leave" };
 
 type Props = {
   members: Member[];
   currentUserId?: string;
   /** Each member's balance, shown next to the name (board B-09); absent while it loads. */
   balances?: Balance[];
-  groupId?: string;
-  groupStatus?: GroupStatus;
-  isAdmin?: boolean;
   /** Set only for an admin: then every member who is not an admin yet gets a "Make admin" button. */
   promote?: { groupId: string; onPromoted: () => void };
-  onChanged?: () => void;
-  onLeft?: () => void;
+  /** Set only for an admin: then every other member gets a "Remove" button (J11; the backend checks R11). */
+  remove?: { groupId: string; onRemoved: () => void };
+  /** People who left or were removed (R13), listed under the members. */
+  formerMembers?: Member[];
 };
 
-export function MemberList({
-  members,
-  currentUserId,
-  balances,
-  groupId,
-  groupStatus,
-  isAdmin = false,
-  promote,
-  onChanged,
-  onLeft,
-}: Props) {
-  const [dialog, setDialog] = useState<MemberDialog>();
-  const [busy, setBusy] = useState(false);
+export function MemberList({ members, currentUserId, balances, promote, remove, formerMembers = [] }: Props) {
+  const [busyId, setBusyId] = useState<string>();
   const [error, setError] = useState<unknown>();
-  const [notice, setNotice] = useState<string>();
-  const dismissNotice = useCallback(() => setNotice(undefined), []);
+  const [removing, setRemoving] = useState<Member>();
+  const [removeError, setRemoveError] = useState<unknown>();
 
-  const resolvedGroupId = groupId ?? promote?.groupId;
-  const mutable = groupStatus !== "ARCHIVED";
-
-  function openDialog(next: MemberDialog) {
-    setError(undefined);
-    setDialog(next);
+  async function removeMember(member: Member) {
+    if (!remove) return;
+    setBusyId(member.userId);
+    try {
+      await api(`/groups/${remove.groupId}/members/${member.userId}`, { method: "DELETE" });
+      setRemoving(undefined);
+      setRemoveError(undefined);
+      remove.onRemoved();
+    } catch (e) {
+      setRemoveError(e);
+    } finally {
+      setBusyId(undefined);
+    }
   }
 
-  async function confirmDialog() {
-    if (!dialog || !resolvedGroupId || busy) return;
-    setBusy(true);
-    setError(undefined);
+  function closeRemove() {
+    setRemoving(undefined);
+    setRemoveError(undefined);
+  }
+
+  async function makeAdmin(member: Member) {
+    if (!promote) return;
+    setBusyId(member.userId);
     try {
-      if (dialog.kind === "promote") {
-        await api(`/groups/${resolvedGroupId}/members/${dialog.member.userId}/promote`, { method: "POST" });
-        setDialog(undefined);
-        promote?.onPromoted();
-        onChanged?.();
-        setNotice(`${dialog.member.displayName} is now an admin.`);
-      } else if (dialog.kind === "remove") {
-        await api(`/groups/${resolvedGroupId}/members/${dialog.member.userId}`, { method: "DELETE" });
-        setDialog(undefined);
-        onChanged?.();
-        setNotice(`${dialog.member.displayName} was removed from the group.`);
-      } else {
-        await api(`/groups/${resolvedGroupId}/leave`, { method: "POST" });
-        setDialog(undefined);
-        onLeft?.();
-      }
+      await api(`/groups/${promote.groupId}/members/${member.userId}/promote`, { method: "POST" });
+      setError(undefined);
+      promote.onPromoted();
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(false);
+      setBusyId(undefined);
     }
   }
 
@@ -92,88 +71,76 @@ export function MemberList({
         {members.map((m) => {
           const balance = balances?.find((b) => b.userId === m.userId);
           const cents = balance ? amountToCents(balance.netBalance) : undefined;
-          const isSelf = m.userId === currentUserId;
           return (
-            <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4">
-              <Avatar userId={m.userId} name={m.displayName} />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-bold">
-                  {m.displayName}
-                  {isSelf && <span className="font-normal text-muted"> (you)</span>}
-                </span>
-                <span className="text-sm text-muted">{m.role === "ADMIN" ? "Admin" : "Member"}</span>
-              </div>
-              {cents !== undefined && (
-                <span className={`font-bold tabular-nums ${cents > 0 ? "text-positive" : cents < 0 ? "text-negative" : "text-muted"}`}>
-                  {formatSignedEuro(cents)}
-                </span>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {promote && mutable && m.role !== "ADMIN" && (
-                  <button
-                    type="button"
-                    onClick={() => openDialog({ kind: "promote", member: m })}
-                    aria-label={`Make ${m.displayName} an admin`}
-                    className="btn-secondary"
-                  >
-                    Make admin
-                  </button>
-                )}
-                {resolvedGroupId && mutable && isAdmin && !isSelf && (
-                  <button
-                    type="button"
-                    onClick={() => openDialog({ kind: "remove", member: m })}
-                    aria-label={`Remove ${m.displayName}`}
-                    className="btn-secondary"
-                  >
-                    Remove
-                  </button>
-                )}
-                {resolvedGroupId && mutable && isSelf && (
-                  <button
-                    type="button"
-                    onClick={() => openDialog({ kind: "leave" })}
-                    aria-label="Leave group"
-                    className="btn-secondary"
-                  >
-                    Leave group
-                  </button>
-                )}
-              </div>
-            </li>
+          <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4">
+            <Avatar userId={m.userId} name={m.displayName} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="font-bold">
+                {m.displayName}
+                {m.userId === currentUserId && <span className="font-normal text-muted"> (you)</span>}
+              </span>
+              <span className="text-sm text-muted">{m.role === "ADMIN" ? "Admin" : "Member"}</span>
+            </div>
+            {cents !== undefined && (
+              <span className={`font-bold tabular-nums ${cents > 0 ? "text-positive" : cents < 0 ? "text-negative" : "text-muted"}`}>
+                {formatSignedEuro(cents)}
+              </span>
+            )}
+            {promote && m.role !== "ADMIN" && (
+              <button
+                type="button"
+                onClick={() => void makeAdmin(m)}
+                disabled={busyId === m.userId}
+                aria-label={`Make ${m.displayName} an admin`}
+                className="btn-secondary"
+              >
+                Make admin
+              </button>
+            )}
+            {remove && m.userId !== currentUserId && (
+              <button
+                type="button"
+                onClick={() => setRemoving(m)}
+                disabled={busyId === m.userId}
+                aria-label={`Remove ${m.displayName}`}
+                className="btn-secondary"
+              >
+                Remove
+              </button>
+            )}
+          </li>
           );
         })}
       </ul>
-      {dialog && (
-        <Dialog
-          title={
-            dialog.kind === "promote"
-              ? `Make ${dialog.member.displayName} an admin?`
-              : dialog.kind === "remove"
-                ? `Remove ${dialog.member.displayName}?`
-                : "Leave group?"
-          }
-          onClose={() => !busy && setDialog(undefined)}
-        >
-          <p className="text-muted">
-            {dialog.kind === "promote"
-              ? `${dialog.member.displayName} will be able to invite or remove members and manage the group lifecycle.`
-              : dialog.kind === "remove"
-                ? "Members can only be removed once their net balance in this group is zero."
-                : "You can only leave once your net balance in this group is zero."}
+      <ErrorBanner error={error} />
+      {formerMembers.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-sm font-bold text-muted">Former members</h3>
+          <p className="text-sm text-muted">{formerMembers.map((m) => m.displayName).join(", ")}</p>
+        </div>
+      )}
+      {removing && (
+        <Dialog title={`Remove ${removing.displayName}?`} onClose={closeRemove}>
+          <p>
+            {removing.displayName} will no longer be in the group, but stays visible in old expenses. This only works when
+            their balance is 0.
           </p>
-          <ErrorBanner error={error} />
+          <ErrorBanner error={removeError} />
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void confirmDialog()} disabled={busy} className="btn-primary">
-              {dialog.kind === "promote" ? "Confirm promotion" : dialog.kind === "remove" ? "Confirm removal" : "Confirm leave"}
+            <button
+              type="button"
+              onClick={() => void removeMember(removing)}
+              disabled={busyId === removing.userId}
+              className="btn-primary"
+            >
+              Remove {removing.displayName}
             </button>
-            <button type="button" onClick={() => setDialog(undefined)} disabled={busy} className="btn-secondary">
+            <button type="button" onClick={closeRemove} className="btn-secondary">
               Cancel
             </button>
           </div>
         </Dialog>
       )}
-      {notice && <Toast message={notice} onDismiss={dismissNotice} />}
     </section>
   );
 }

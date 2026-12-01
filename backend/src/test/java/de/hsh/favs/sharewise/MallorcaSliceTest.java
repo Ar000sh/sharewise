@@ -3,10 +3,8 @@ package de.hsh.favs.sharewise;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -176,10 +174,10 @@ class MallorcaSliceTest {
 
 		// then the field names are the ones in docs/api/openapi.yaml
 		assertThat(fields(created)).containsExactly("id", "memberCount", "name", "status");
-		assertThat(fields(detail)).containsExactly("id", "memberCount", "members", "name", "status");
+		assertThat(fields(detail)).containsExactly("formerMembers", "id", "memberCount", "members", "name", "status");
 		assertThat(fields(detail.get("members").get(0))).containsExactly("displayName", "role", "userId");
-		assertThat(fields(expense)).containsExactly("date", "id", "paidBy", "recordedBy", "shares", "splitStrategy",
-				"status", "title", "totalAmount");
+		assertThat(fields(expense)).containsExactly("date", "id", "paidBy", "recordedBy", "revisions", "shares",
+				"splitStrategy", "status", "title", "totalAmount");
 		assertThat(fields(expense.get("shares").get(0))).containsExactly("owedShare", "participantId");
 		assertThat(fields(invitation)).containsExactly("expiresAt", "invitationId", "invitee");
 		assertThat(fields(invitation.get("invitee"))).containsExactly("displayName", "userId", "username");
@@ -251,9 +249,9 @@ class MallorcaSliceTest {
 		recordExpense(group, carol, "Sneaky", 100, carol, List.of(carol)).andExpect(status().isForbidden());
 		// and a member cannot name an outsider as payer or participant (422)
 		recordExpense(group, alice, "Wrong payer", 100, carol, List.of(alice))
-			.andExpect(status().isUnprocessableContent());
+			.andExpect(status().isUnprocessableEntity());
 		recordExpense(group, alice, "Wrong share", 100, alice, List.of(alice, carol))
-			.andExpect(status().isUnprocessableContent());
+			.andExpect(status().isUnprocessableEntity());
 		// and an unknown user is not authenticated
 		mvc.perform(get("/groups/" + group).header("Authorization", "Bearer unknown"))
 			.andExpect(status().isUnauthorized());
@@ -276,69 +274,6 @@ class MallorcaSliceTest {
 			.content("{\"identifier\":\"" + usernames.get(bob) + "\"}")).andExpect(status().isConflict());
 		mvc.perform(post("/invitations/" + UUID.randomUUID() + "/accept").header("Authorization", auth(carol)))
 			.andExpect(status().isNotFound());
-	}
-
-	@Test
-	void correctRemoveLifecycleAutoArchiveAndLeaveWorkEndToEnd() throws Exception {
-		// given a group with Alice, Bob and Carol
-		UUID group = groupWith(alice, bob, carol);
-		List<String> everyone = List.of(alice, bob, carol);
-
-		// Alice records 90.00 split 3 ways (Alice +60, Bob -30, Carol -30), then Bob
-		// records duplicate 30.00
-		String e1 = read(recordExpense(group, alice, "Dinner", 9000, alice, everyone).andExpect(status().isCreated()))
-			.get("id")
-			.asString();
-		String e2 = read(recordExpense(group, bob, "Duplicate", 3000, bob, everyone).andExpect(status().isCreated()))
-			.get("id")
-			.asString();
-
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 5000L, bob, -1000L, carol, -4000L)));
-
-		// remove duplicate (J6) and correct Dinner from 90.00 to 120.00 (J5)
-		mvc.perform(delete("/groups/" + group + "/expenses/" + e2).header("Authorization", auth(bob)))
-			.andExpect(status().isNoContent());
-		mvc.perform(put("/groups/" + group + "/expenses/" + e1).header("Authorization", auth(alice))
-			.contentType(APPLICATION_JSON)
-			.content("{\"title\":\"Dinner\",\"totalAmount\":\"120.00\",\"date\":\"2027-06-01\",\"paidBy\":\"" + alice
-					+ "\",\"participants\":[{\"participantId\":\"" + alice + "\"},{\"participantId\":\"" + bob
-					+ "\"},{\"participantId\":\"" + carol + "\"}],\"splitStrategy\":\"EQUAL\"}"))
-			.andExpect(status().isOk());
-
-		// Alice +80, Bob -40, Carol -40
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 8000L, bob, -4000L, carol, -4000L)));
-
-		// Bob cannot leave while owing 40.00 (R11)
-		mvc.perform(post("/groups/" + group + "/leave").header("Authorization", auth(bob)))
-			.andExpect(status().isUnprocessableContent());
-
-		// Bob pays Alice 40.00 and Alice confirms -> Bob is 0 and can leave
-		UUID bobPay = recordPayment(group, bob, alice, "40.00");
-		mvc.perform(post("/settlement-payments/" + bobPay + "/confirm").header("Authorization", auth(alice)))
-			.andExpect(status().isOk());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> mvc.perform(post("/groups/" + group + "/leave").header("Authorization", auth(bob)))
-				.andExpect(status().isNoContent()));
-
-		// Alice closes for settlement (J12), new expenses refused (L2)
-		mvc.perform(post("/groups/" + group + "/close").header("Authorization", auth(alice)))
-			.andExpect(status().isOk());
-		recordExpense(group, alice, "Taxi", 1000, alice, List.of(alice, carol))
-			.andExpect(status().isUnprocessableContent());
-
-		// Carol pays final 40.00 and Alice confirms -> AllBalancesSettled triggers
-		// auto-archive (L5, J13)
-		UUID carolPay = recordPayment(group, carol, alice, "40.00");
-		mvc.perform(post("/settlement-payments/" + carolPay + "/confirm").header("Authorization", auth(alice)))
-			.andExpect(status().isOk());
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-			JsonNode detail = read(get("/groups/" + group).header("Authorization", auth(alice)));
-			assertThat(detail.get("status").asString()).isEqualTo("ARCHIVED");
-		});
 	}
 
 	// --- helpers

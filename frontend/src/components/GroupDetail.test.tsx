@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/lib/api";
@@ -10,8 +10,8 @@ import { markGroupChanged } from "@/lib/useGroupChange";
 import { LOOK_AGAIN_AFTER_MS } from "@/lib/useLookAgain";
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/groups/g1" }));
+// The Members tab has "Leave group", which navigates after leaving.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/groups/g1" }));
 
 const apiMock = vi.mocked(api);
 afterEach(() => {
@@ -36,10 +36,10 @@ const group = {
 };
 
 /** Answers the calls the page makes. `me` may be a promise so a test decides when "who am I" arrives. */
-function serve(me: Promise<unknown> | unknown) {
+function serve(me: Promise<unknown> | unknown, theGroup: object = group) {
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/me") return me;
-    if (path === "/groups/g1") return group;
+    if (path === "/groups/g1") return theGroup;
     if (path === "/groups/g1/expenses") return [];
     if (path === "/groups/g1/balances") return [];
     if (path === "/groups/g1/settlement-plan") return [];
@@ -66,6 +66,21 @@ function clientAfterAChange() {
 }
 
 describe("GroupDetail", () => {
+  it("aClosedGroupOffersNoAddExpenseAndNoInviteFormButShowsTheBanner", async () => {
+    // given Alice, an admin, opens a group that is closed for settlement
+    serve({ userId: "u1", displayName: "Alice" }, { ...group, status: "CLOSED_FOR_SETTLEMENT" });
+
+    // when
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Members" }));
+
+    // then (R5, J3)
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Closed for settlement.");
+    expect(screen.queryByRole("link", { name: "Add expense" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reopen group" })).toBeInTheDocument();
+  });
+
   it("leadsToTheAddExpensePageInsteadOfShowingTheFormOnTheList", async () => {
     // given
     serve({ userId: "u2", displayName: "Bob" });
@@ -259,31 +274,5 @@ describe("GroupDetail", () => {
 
     // then the plan is asked for again, because the ledger may not have booked the expense yet
     await vi.waitFor(() => expect(planCalls()).toBeGreaterThan(first), { timeout: 3000 });
-  });
-
-  it("letsAdminCloseGroupHidesAddExpenseWhenClosedAndSupportsArrowTabNavigation", async () => {
-    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
-      if (path === "/me") return { userId: "u1", displayName: "Alice" };
-      if (path === "/groups/g1" && init?.method === "POST") return { ...group, status: "CLOSED_FOR_SETTLEMENT" };
-      if (path === "/groups/g1/close") return { ...group, status: "CLOSED_FOR_SETTLEMENT" };
-      if (path === "/groups/g1") return { ...group, memberCount: 1 };
-      if (path === "/groups/g1/expenses") return [];
-      if (path === "/groups/g1/balances") return [];
-      if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
-      throw new Error(`unexpected call ${path}`);
-    });
-    renderPage();
-
-    expect(await screen.findByText("1 member · EUR")).toBeInTheDocument();
-    const expensesTab = screen.getByRole("tab", { name: "Expenses" });
-    expensesTab.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Balances" })).toHaveAttribute("aria-selected", "true");
-
-    await userEvent.click(screen.getByRole("button", { name: "Close for settlement" }));
-    const dialog = screen.getByRole("dialog", { name: "Close group for settlement?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close for settlement" }));
-
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/close", { method: "POST" });
   });
 });

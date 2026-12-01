@@ -1,8 +1,8 @@
 package de.hsh.favs.sharewise.settlement.domain;
 
+import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
-import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
@@ -14,7 +14,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.Persistence;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,66 +50,56 @@ public class GroupLedger {
 
 	/**
 	 * Books the expense: the payer is credited the total, every participant debited their
-	 * share (R14). Returns the newly created entries so the application service can
-	 * persist them without initializing the lazy history collection.
+	 * share (R14).
 	 */
-	public List<LedgerEntry> appendExpenseEntry(ExpenseRecorded expense, Instant occurredAt) {
-		return appendExpense(expense.expenseId().value(), expense.paidBy(), expense.totalAmount(), expense.shares(),
-				occurredAt);
+	public void appendExpenseEntry(ExpenseRecorded expense, Instant occurredAt) {
+		entries.add(new LedgerEntry(this, expense.paidBy(), expense.totalAmount(), LedgerEntryType.EXPENSE_PAID,
+				expense.expenseId().value(), occurredAt));
+		for (var share : expense.shares()) {
+			entries.add(new LedgerEntry(this, share.participantId(), share.owedShare().negate(),
+					LedgerEntryType.EXPENSE_OWED, expense.expenseId().value(), occurredAt));
+		}
 	}
 
 	/**
-	 * Reverses a soft-deleted expense: debits the original payer and credits every
-	 * original participant so its net impact returns to zero (R8, R14).
+	 * Books a correction as the difference between the new and the old version: one
+	 * {@code EXPENSE_PAID} and one {@code EXPENSE_OWED} entry per person whose amount
+	 * changed, all referencing the correction (R7, R14, design
+	 * 2026-11-28-expense-correction E5). The booking adds up to zero, and the result is
+	 * the same in whatever order the events arrive, because it only adds.
 	 */
-	public List<LedgerEntry> appendRemovalReversal(ExpenseRemoved expense, Instant occurredAt) {
-		return appendReversal(expense.expenseId().value(), expense.paidBy(), expense.totalAmount(), expense.shares(),
-				occurredAt);
+	public void appendCorrectionReversal(ExpenseCorrected correction, Instant occurredAt) {
+		Map<UserId, Money> paid = new LinkedHashMap<>();
+		paid.merge(correction.previousPaidBy(), correction.previousTotalAmount().negate(), Money::plus);
+		paid.merge(correction.paidBy(), correction.totalAmount(), Money::plus);
+		Map<UserId, Money> owed = new LinkedHashMap<>();
+		correction.previousShares().forEach(share -> owed.merge(share.participantId(), share.owedShare(), Money::plus));
+		correction.shares()
+			.forEach(share -> owed.merge(share.participantId(), share.owedShare().negate(), Money::plus));
+		appendChanges(paid, LedgerEntryType.EXPENSE_PAID, correction.revisionId(), occurredAt);
+		appendChanges(owed, LedgerEntryType.EXPENSE_OWED, correction.revisionId(), occurredAt);
 	}
 
 	/**
-	 * Reverses the old expense and books the replacement expense in one step (R7, R14).
+	 * Takes a removed expense back: the payer is debited what they paid, every
+	 * participant credited their share, all referencing the removal (R8, R14, design
+	 * 2026-11-28-expense-correction E5).
 	 */
-	public List<LedgerEntry> appendCorrectionReversal(UUID oldExpenseId, UserId oldPaidBy, Money oldTotalAmount,
-			List<ExpenseShare> oldShares, UUID newExpenseId, UserId newPaidBy, Money newTotalAmount,
-			List<ExpenseShare> newShares, Instant occurredAt) {
-		List<LedgerEntry> created = new ArrayList<>();
-		created.addAll(buildReversal(oldExpenseId, oldPaidBy, oldTotalAmount, oldShares, occurredAt));
-		created.addAll(buildExpense(newExpenseId, newPaidBy, newTotalAmount, newShares, occurredAt));
-		return recordCreated(created);
-	}
-
-	private List<LedgerEntry> appendExpense(UUID expenseId, UserId paidBy, Money totalAmount, List<ExpenseShare> shares,
-			Instant occurredAt) {
-		return recordCreated(buildExpense(expenseId, paidBy, totalAmount, shares, occurredAt));
-	}
-
-	private List<LedgerEntry> appendReversal(UUID expenseId, UserId paidBy, Money totalAmount,
-			List<ExpenseShare> shares, Instant occurredAt) {
-		return recordCreated(buildReversal(expenseId, paidBy, totalAmount, shares, occurredAt));
-	}
-
-	private List<LedgerEntry> buildExpense(UUID expenseId, UserId paidBy, Money totalAmount, List<ExpenseShare> shares,
-			Instant occurredAt) {
-		List<LedgerEntry> created = new ArrayList<>(1 + shares.size());
-		created.add(new LedgerEntry(this, paidBy, totalAmount, LedgerEntryType.EXPENSE_PAID, expenseId, occurredAt));
-		for (var share : shares) {
-			created.add(new LedgerEntry(this, share.participantId(), share.owedShare().negate(),
-					LedgerEntryType.EXPENSE_OWED, expenseId, occurredAt));
+	public void appendRemovalReversal(ExpenseRemoved removal, Instant occurredAt) {
+		entries.add(new LedgerEntry(this, removal.paidBy(), removal.totalAmount().negate(),
+				LedgerEntryType.EXPENSE_PAID, removal.removalId(), occurredAt));
+		for (var share : removal.shares()) {
+			entries.add(new LedgerEntry(this, share.participantId(), share.owedShare(), LedgerEntryType.EXPENSE_OWED,
+					removal.removalId(), occurredAt));
 		}
-		return created;
 	}
 
-	private List<LedgerEntry> buildReversal(UUID expenseId, UserId paidBy, Money totalAmount, List<ExpenseShare> shares,
-			Instant occurredAt) {
-		List<LedgerEntry> created = new ArrayList<>(1 + shares.size());
-		created.add(new LedgerEntry(this, paidBy, totalAmount.negate(), LedgerEntryType.EXPENSE_REVERSAL_PAID,
-				expenseId, occurredAt));
-		for (var share : shares) {
-			created.add(new LedgerEntry(this, share.participantId(), share.owedShare(),
-					LedgerEntryType.EXPENSE_REVERSAL_OWED, expenseId, occurredAt));
-		}
-		return created;
+	private void appendChanges(Map<UserId, Money> changes, LedgerEntryType type, UUID referenceId, Instant occurredAt) {
+		changes.forEach((user, delta) -> {
+			if (!delta.isZero()) {
+				entries.add(new LedgerEntry(this, user, delta, type, referenceId, occurredAt));
+			}
+		});
 	}
 
 	/**
@@ -118,12 +107,11 @@ public class GroupLedger {
 	 * ({@code PAYMENT_SENT}), the creditor's falls by it ({@code PAYMENT_RECEIVED}), so
 	 * the sum stays zero. Both entries reference the payment id (R14, R16, design D8).
 	 */
-	public List<LedgerEntry> appendSettlementPayment(SettlementPaymentConfirmed event, Instant now) {
-		return recordCreated(List.of(
-				new LedgerEntry(this, event.fromDebtor(), event.amount(), LedgerEntryType.PAYMENT_SENT,
-						event.paymentId().value(), now),
-				new LedgerEntry(this, event.toCreditor(), event.amount().negate(), LedgerEntryType.PAYMENT_RECEIVED,
-						event.paymentId().value(), now)));
+	public void appendSettlementPayment(SettlementPaymentConfirmed event, Instant now) {
+		entries.add(new LedgerEntry(this, event.fromDebtor(), event.amount(), LedgerEntryType.PAYMENT_SENT,
+				event.paymentId().value(), now));
+		entries.add(new LedgerEntry(this, event.toCreditor(), event.amount().negate(), LedgerEntryType.PAYMENT_RECEIVED,
+				event.paymentId().value(), now));
 	}
 
 	/**
@@ -131,21 +119,11 @@ public class GroupLedger {
 	 * by it, both as {@code DEBT_WAIVED} referencing the payment id (R14, R17, design
 	 * D8).
 	 */
-	public List<LedgerEntry> appendDebtWaiver(DebtWaived event, Instant now) {
-		return recordCreated(List.of(
-				new LedgerEntry(this, event.fromDebtor(), event.amount(), LedgerEntryType.DEBT_WAIVED,
-						event.paymentId().value(), now),
-				new LedgerEntry(this, event.toCreditor(), event.amount().negate(), LedgerEntryType.DEBT_WAIVED,
-						event.paymentId().value(), now)));
-	}
-
-	private List<LedgerEntry> recordCreated(List<LedgerEntry> created) {
-		// Only mutate the collection when already initialized (e.g. unit tests) so JPA
-		// never fetches the entire historical ledger just to insert new rows.
-		if (Persistence.getPersistenceUtil().isLoaded(this, "entries")) {
-			entries.addAll(created);
-		}
-		return List.copyOf(created);
+	public void appendDebtWaiver(DebtWaived event, Instant now) {
+		entries.add(new LedgerEntry(this, event.fromDebtor(), event.amount(), LedgerEntryType.DEBT_WAIVED,
+				event.paymentId().value(), now));
+		entries.add(new LedgerEntry(this, event.toCreditor(), event.amount().negate(), LedgerEntryType.DEBT_WAIVED,
+				event.paymentId().value(), now));
 	}
 
 	/**

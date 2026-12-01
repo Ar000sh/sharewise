@@ -9,10 +9,11 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * The events that change the ledger, each handed to the ledger service: an expense of the
- * expense context, and a confirmed settlement payment and a waived debt of this context
- * (R14, R16, R17, design D7). Every method is asynchronous, runs after the commit in its
- * own transaction and has its own entry in the event publication registry.
+ * The events that change the ledger, each handed to the ledger service: an expense, its
+ * correction and its removal of the expense context, and a confirmed settlement payment
+ * and a waived debt of this context (R14, R16, R17, design D7). Every method is
+ * asynchronous, runs after the commit in its own transaction and has its own entry in the
+ * event publication registry.
  */
 @Component
 class GroupLedgerListener {

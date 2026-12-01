@@ -40,17 +40,6 @@ public interface GroupLedgerRepository extends JpaRepository<GroupLedger, UUID> 
 	boolean isBooked(@Param("groupId") UUID groupId, @Param("referenceId") UUID referenceId);
 
 	/**
-	 * Whether an expense reversal for {@code expenseId} is already booked.
-	 */
-	@Query("""
-			select count(e) > 0 from LedgerEntry e
-			where e.ledger.groupId = :groupId and e.referenceId = :expenseId
-			and e.type in (
-				de.hsh.favs.sharewise.settlement.domain.LedgerEntryType.EXPENSE_REVERSAL_PAID,
-				de.hsh.favs.sharewise.settlement.domain.LedgerEntryType.EXPENSE_REVERSAL_OWED)""")
-	boolean isReversalBooked(@Param("groupId") UUID groupId, @Param("expenseId") UUID expenseId);
-
-	/**
 	 * The balance of every person that has entries, summed by the database instead of
 	 * loading all entries.
 	 */

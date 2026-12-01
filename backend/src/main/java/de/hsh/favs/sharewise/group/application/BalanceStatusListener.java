@@ -6,8 +6,9 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns the ledger's balance status into calls on the group service (R11, L5, D12).
- * Asynchronous, after the commit.
+ * Turns the ledger's balance events into calls on the group service: one member's balance
+ * flag (R11, D12), and the automatic archive of a closed group once nobody owes anything
+ * (L5). Asynchronous, after the commit.
  */
 @Component
 class BalanceStatusListener {
@@ -25,7 +26,7 @@ class BalanceStatusListener {
 
 	@ApplicationModuleListener
 	void on(AllBalancesSettled event) {
-		groups.autoArchiveIfSettled(event.groupId(), event.occurredAt());
+		groups.archiveWhenAllBalancesSettled(event.groupId());
 	}
 
 }

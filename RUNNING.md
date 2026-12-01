@@ -56,10 +56,10 @@ If port 5432 is taken by another local Postgres, stop that one first (the compos
   back.
 - Admin console: http://localhost:8180 with `admin` / `admin`. These credentials are in `docker-compose.yml` and are
   for local development only.
-- **Custom Login Theme (`sharewise`):** The realm uses the custom Journey-styled theme mounted from
+- **Custom Login Theme (`sharewise`):** The local realm uses the Journey-styled theme mounted from
   `docker/keycloak-themes/sharewise`. If you already had a local `sharewise-keycloak` volume before this theme was
-  added, either run `docker compose up -d keycloak` and pick **sharewise** in the Admin Console under *Realm settings
-  -> Themes -> Login theme*, or reset with `docker compose down -v`.
+  added, pick **sharewise** once in Admin Console (*Realm settings -> Themes -> Login theme*) or reset via
+  `docker compose down -v`.
 
 ### Changing or wiping Keycloak
 - Keycloak keeps its data (users and realm) in the named volume `sharewise-keycloak`. Users survive a restart and
@@ -98,13 +98,21 @@ cookie is per browser.
    -180,00 €, Carol 0,00 €. The payment history at the bottom of Settle up lists Carol's payment as confirmed.
 7. **Alice:** **Waive debt** on Bob's row opens a dialog about Bob; give a reason and **Waive debt**. Bob's debt is
    forgiven at once, no confirmation needed, and the plan says "Everybody is settled."
-8. **Profile, expense edits & group lifecycle:** Click your name in the header (`/profile`) to update your visible display
-   name (your sign-in username `@...` stays unchanged). Expand any expense row to see the exact shares, **Correct** it
-   or **Remove** it while the group is `OPEN`. Admins can **Close for settlement**, **Reopen group**, **Archive group**
-   (and remove settled members), and settled members can **Leave group** from the Members tab.
-
-## Production deployment & automated CD
-See `deploy/README.md` and `.github/workflows/cd.yml` for the persistent Postgres + Keycloak Compose stack and self-hosted GitHub Actions CD setup.
+8. **Leaving and removal** (balances must be 0, R11): **Carol** opens the Members tab and presses **Leave group**; the
+   group disappears from her list, and the expense list shows her as "Carol Tester (left)". **Alice** can press
+   **Remove** next to a member instead; the removed person's inbox says "… removed you from Mallorca 2027". With a
+   balance the dialog says "The balance must be 0 first"; the last admin is told to make another member an admin first.
+9. **Closing and archiving** (L1 to L6): **Alice** presses **Close for settlement** under the group header and confirms.
+   Everybody sees "Closed for settlement" and no **Add expense** any more; settling up still works, and the others' inbox
+   says "Alice … closed Mallorca 2027 for settlement". **Reopen group** undoes it. When the last payment is confirmed
+   the group archives itself ("Mallorca 2027 was archived: everybody is settled"); with all balances at 0 already,
+   Alice presses **Archive group**. An archived group is read-only.
+10. **Correcting and removing an expense** (R6 to R8, R10; do it while the group is open, before step 8): on the
+    Expenses tab the recorder, the payer or an admin sees **Correct** and **Remove** on an expense. **Correct** opens
+    the form with the old values; change the amount, give a reason and **Save correction**. The row gets a "Corrected"
+    badge, **History** shows the old version, and the balances move by the difference only. **Remove** asks first; the
+    row stays struck through with "no longer counts". The others' inbox says "… corrected (removed) an expense in
+    Mallorca 2027". An expense of somebody who has left can no longer change.
 
 ## Tests
 
@@ -138,6 +146,7 @@ Every pull request and every push to `main` runs `.github/workflows/ci.yml`:
 
 ```
 backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) -> e2e on the images -> publish (main only) -> ci-passed
+                                                                                                    publish -> infra -> deploy (main only, see Production)
 ```
 
 No image is built before the checks are green; the two images are then built at the same time, one job per image. The three check jobs run `node .githooks/gate.mjs ci <backend|frontend|repo>`, the same checks as the push gate, so
@@ -164,6 +173,54 @@ instead of starting its own dev server).
 
 Pull requests: `gh pr create`, wait for the checks (`gh pr checks`), merge with a merge commit (GitHub or
 `gh pr merge --merge`).
+
+## Production
+
+ShareWise runs at **https://sharewisefavs.duckdns.org** on two AWS VMs in Stockholm (`eu-north-1`), for demos only
+(design: `docs/specs/2026-11-29-production-deploy/design.md`). The name is a free DuckDNS entry, set by hand at
+duckdns.org to the Elastic IP `56.228.147.69`; that IP never changes, so no DuckDNS updater may run anywhere (it would
+overwrite the entry with a home IP). `nslookup sharewisefavs.duckdns.org` must answer `56.228.147.69`.
+
+| VM | Runs | Reachable from the internet |
+|---|---|---|
+| `sharewise-app` (t3.small) | Caddy (HTTPS), frontend, backend, Keycloak | ports 80 and 443 only; `/realms/master` and `/admin` answer 404 |
+| `sharewise-data` (t3.micro) | Postgres with the databases `sharewise` and `keycloak` | nothing |
+
+**How a change gets there.** Every merge into `main`: the pipeline publishes the images, `infra` runs
+`terraform apply` (`infra/`; usually "no changes"), `deploy` sends `deploy/deploy.sh <role> <sha>` to the data VM,
+then the app VM, through SSM Run Command (no SSH, no port 22) and waits until `/login` answers. Branches and pull
+requests never deploy, and the AWS role accepts only `main` of this repository. One rollout runs at a time; the newest
+commit wins. `ci-passed` does not wait for the deploy: look at the `deploy` job of the `main` run.
+
+**Money.** The account runs on the AWS Free Plan credit ($100, about $37 a month for both VMs). Check what is left:
+`aws freetier get-account-plan-state --region us-east-1`. When the credit or the plan ends (29.05.2027 at the
+latest), AWS closes the account and the app is gone (design F11). `aws ec2 stop-instances` on both VMs stops the VM
+cost; the next deploy needs them started again.
+
+**Working with it** (after `aws login`, region `eu-north-1`):
+```sh
+# Logs of one container (app VM; the data VM is tag sharewise-data, container sharewise-postgres-1)
+id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=sharewise-app Name=instance-state-name,Values=running \
+  --query "Reservations[0].Instances[0].InstanceId" --output text)
+cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
+  --parameters '{"commands":["docker logs --tail 50 sharewise-backend-1 2>&1"]}' --query Command.CommandId --output text)
+aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query StandardOutputContent --output text
+
+# Deploy by hand: compose files of one commit, images of another (optional third argument, e.g. a rollback)
+#   commands: curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/Ar000sh/sharewise/<sha>/deploy/deploy.sh && bash /tmp/deploy.sh app <sha> [image-sha]
+```
+
+**Keycloak in production.** The admin console is not reachable on purpose. A change (switch registration off, delete
+a user) goes through SSM with `kcadm.sh` inside the `sharewise-keycloak-1` container; the admin password is in
+`/opt/sharewise/.env` on the app VM. The realm file is imported only on the very first start: a later edit of
+`docker/keycloak/sharewise-realm.json` reaches production only by hand (design F8).
+
+**Setting it up from scratch** (once; already done for the current account): `aws login`, `bash infra/bootstrap.sh`
+(state bucket, the fixed IP, the IAM roles), point a DNS name at the printed IP, put the printed values and that name
+(`PUBLIC_HOST`) into the GitHub repository variables (`gh variable set`), the name into the realm file and into
+`infra/variables.tf` (`public_host`), then
+`terraform -chdir=infra init -backend-config=bucket=<TFSTATE_BUCKET>` and `terraform -chdir=infra apply`. Terraform
+cannot replace the data VM (`prevent_destroy`); a plan that tries fails.
 
 ## Frontend without a backend
 The Prism mock serves the examples of the contract, which has no sign-in endpoints any more, so the sign-in redirect to

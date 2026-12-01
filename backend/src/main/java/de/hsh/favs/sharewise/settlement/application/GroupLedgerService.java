@@ -6,24 +6,20 @@ import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
-import de.hsh.favs.sharewise.settlement.domain.LedgerEntry;
 import de.hsh.favs.sharewise.settlement.persistence.GroupLedgerRepository;
 import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.UserId;
 import de.hsh.favs.sharewise.shared.events.AllBalancesSettled;
 import de.hsh.favs.sharewise.shared.events.MemberBalanceStatusChanged;
-import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.BiFunction;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,19 +38,10 @@ public class GroupLedgerService {
 
 	private final Clock clock;
 
-	private final EntityManager entityManager;
-
-	@Autowired
-	GroupLedgerService(GroupLedgerRepository ledgers, ApplicationEventPublisher events, Clock clock,
-			EntityManager entityManager) {
+	GroupLedgerService(GroupLedgerRepository ledgers, ApplicationEventPublisher events, Clock clock) {
 		this.ledgers = ledgers;
 		this.events = events;
 		this.clock = clock;
-		this.entityManager = entityManager;
-	}
-
-	GroupLedgerService(GroupLedgerRepository ledgers, ApplicationEventPublisher events, Clock clock) {
-		this(ledgers, events, clock, null);
 	}
 
 	/**
@@ -64,32 +51,26 @@ public class GroupLedgerService {
 	 */
 	@Transactional
 	public void bookExpense(ExpenseRecorded expense) {
-		book(expense.groupId(), () -> ledgers.isBooked(expense.groupId().value(), expense.expenseId().value()),
-				(ledger, now) -> ledger.appendExpenseEntry(expense, now));
+		book(expense.groupId(), expense.expenseId().value(), (ledger, now) -> ledger.appendExpenseEntry(expense, now));
 	}
 
 	/**
-	 * Reverses the original expense and books its replacement in one atomic ledger
-	 * booking (R7, R14). Idempotent across redeliveries.
+	 * Books a correction as the difference between the versions (R7, R14); idempotent,
+	 * because the entries reference the correction's own id.
 	 */
 	@Transactional
 	public void bookCorrection(ExpenseCorrected correction) {
-		book(correction.groupId(),
-				() -> ledgers.isReversalBooked(correction.groupId().value(), correction.oldExpenseId().value())
-						&& ledgers.isBooked(correction.groupId().value(), correction.newExpenseId().value()),
-				(ledger, now) -> ledger.appendCorrectionReversal(correction.oldExpenseId().value(),
-						correction.oldPaidBy(), correction.oldTotalAmount(), correction.oldShares(),
-						correction.newExpenseId().value(), correction.newPaidBy(), correction.newTotalAmount(),
-						correction.newShares(), now));
+		book(correction.groupId(), correction.revisionId(),
+				(ledger, now) -> ledger.appendCorrectionReversal(correction, now));
 	}
 
 	/**
-	 * Reverses a soft-deleted expense in its group's ledger (R8, R14). Idempotent.
+	 * Takes a removed expense back (R8, R14); idempotent, because the entries reference
+	 * the removal's own id.
 	 */
 	@Transactional
 	public void bookRemoval(ExpenseRemoved removal) {
-		book(removal.groupId(), () -> ledgers.isReversalBooked(removal.groupId().value(), removal.expenseId().value()),
-				(ledger, now) -> ledger.appendRemovalReversal(removal, now));
+		book(removal.groupId(), removal.removalId(), (ledger, now) -> ledger.appendRemovalReversal(removal, now));
 	}
 
 	/**
@@ -99,7 +80,7 @@ public class GroupLedgerService {
 	 */
 	@Transactional
 	public void bookSettlementPayment(SettlementPaymentConfirmed payment) {
-		book(payment.groupId(), () -> ledgers.isBooked(payment.groupId().value(), payment.paymentId().value()),
+		book(payment.groupId(), payment.paymentId().value(),
 				(ledger, now) -> ledger.appendSettlementPayment(payment, now));
 	}
 
@@ -109,35 +90,27 @@ public class GroupLedgerService {
 	 */
 	@Transactional
 	public void bookDebtWaiver(DebtWaived waiver) {
-		book(waiver.groupId(), () -> ledgers.isBooked(waiver.groupId().value(), waiver.paymentId().value()),
-				(ledger, now) -> ledger.appendDebtWaiver(waiver, now));
+		book(waiver.groupId(), waiver.paymentId().value(), (ledger, now) -> ledger.appendDebtWaiver(waiver, now));
 	}
 
 	/**
-	 * Lock, check, append, persist; then compare every person's net balance before and
-	 * after and publish the zero-state flips. New entries are persisted directly via
-	 * {@link EntityManager} when available so Hibernate never loads the full ledger
-	 * history just to append rows. A redelivery books nothing and so publishes nothing.
+	 * Lock, check, append, save; then compare every person's net balance before and after
+	 * and publish the zero-state flips. A redelivery books nothing and so publishes
+	 * nothing.
 	 */
-	private void book(GroupId groupId, java.util.function.BooleanSupplier alreadyBooked,
-			BiFunction<GroupLedger, Instant, List<LedgerEntry>> append) {
+	private void book(GroupId groupId, UUID referenceId, BiConsumer<GroupLedger, Instant> append) {
 		var group = groupId.value();
 		ledgers.createIfAbsent(group);
 		GroupLedger ledger = ledgers.findForUpdate(group).orElseThrow();
-		if (alreadyBooked.getAsBoolean()) {
+		if (ledgers.isBooked(group, referenceId)) {
 			return;
 		}
 		Map<UUID, BigDecimal> balancesBefore = netBalancesByPerson(group);
 		Instant now = clock.instant();
-		List<LedgerEntry> created = append.apply(ledger, now);
-		if (entityManager != null) {
-			created.forEach(entityManager::persist);
-			entityManager.flush();
-		}
-		else {
-			ledgers.save(ledger);
-			ledgers.flush();
-		}
+		append.accept(ledger, now);
+		ledgers.save(ledger);
+		// the balances query must see the entries just appended
+		ledgers.flush();
 		publishZeroStateFlips(groupId, balancesBefore, netBalancesByPerson(group), now);
 	}
 

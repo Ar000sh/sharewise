@@ -224,10 +224,12 @@ class GroupLedgerServiceTest {
 	@Test
 	void bookingRemovalAndCorrectionAreIdempotentAndPublishFlips() {
 		// given
-		var removed = new ExpenseRemoved(event.expenseId(), event.groupId(), alice, Money.eur("100.00"),
-				List.of(new ExpenseShare(alice, Money.eur("50.00")), new ExpenseShare(bob, Money.eur("50.00"))), alice,
+		var removalId = UUID.randomUUID();
+		var removed = new ExpenseRemoved(event.expenseId(), event.groupId(), removalId, alice, alice,
+				Money.eur("100.00"),
+				List.of(new ExpenseShare(alice, Money.eur("50.00")), new ExpenseShare(bob, Money.eur("50.00"))),
 				MutableClock.START);
-		when(ledgers.isReversalBooked(event.groupId().value(), event.expenseId().value())).thenReturn(false, true);
+		when(ledgers.isBooked(event.groupId().value(), removalId)).thenReturn(false, true);
 		when(ledgers.balances(event.groupId()))
 			.thenReturn(List.of(memberBalance(alice, "50.00"), memberBalance(bob, "-50.00")))
 			.thenReturn(List.of(memberBalance(alice, "0.00"), memberBalance(bob, "0.00")));
@@ -242,11 +244,10 @@ class GroupLedgerServiceTest {
 				new AllBalancesSettled(event.groupId(), MutableClock.START));
 
 		// correction idempotency
-		var newId = new ExpenseId(UUID.randomUUID());
-		var corrected = new ExpenseCorrected(event.expenseId(), newId, event.groupId(), alice, Money.eur("100.00"),
-				removed.shares(), bob, alice, Money.eur("100.00"), removed.shares(), MutableClock.START);
-		when(ledgers.isReversalBooked(event.groupId().value(), event.expenseId().value())).thenReturn(true);
-		when(ledgers.isBooked(event.groupId().value(), newId.value())).thenReturn(true);
+		var revisionId = UUID.randomUUID();
+		var corrected = new ExpenseCorrected(event.expenseId(), event.groupId(), revisionId, alice, alice,
+				Money.eur("100.00"), removed.shares(), bob, Money.eur("100.00"), removed.shares(), MutableClock.START);
+		when(ledgers.isBooked(event.groupId().value(), revisionId)).thenReturn(true);
 
 		service.bookCorrection(corrected);
 		verify(ledgers, times(1)).save(ledger);

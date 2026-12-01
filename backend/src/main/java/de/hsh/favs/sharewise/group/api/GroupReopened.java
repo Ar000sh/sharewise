@@ -4,7 +4,10 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
-/** A closed group was reopened; expenses may be recorded again (L1, L6). */
+/**
+ * An admin reopened a group that was closed for settlement (J12b): expenses can be
+ * recorded and corrected again (L6).
+ */
 public record GroupReopened(GroupId groupId, UserId reopenedBy, Instant occurredAt) {
 
 }

@@ -4,7 +4,10 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
-/** The group was closed for settlement; expenses are now frozen (L1-L4). */
+/**
+ * An admin closed the group for settlement (J12): expenses are frozen, only settlement
+ * payments remain possible (L2, L3).
+ */
 public record GroupClosedForSettlement(GroupId groupId, UserId closedBy, Instant occurredAt) {
 
 }

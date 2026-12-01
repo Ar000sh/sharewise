@@ -30,19 +30,19 @@ export function readCookie(req: Request, name: string): string | undefined {
   return undefined;
 }
 
-function secureFlag(): string {
-  return appUrl().startsWith("https://") ? "; Secure" : "";
-}
-
-/** Set-Cookie value that stores access and refresh token where only the server can read them. */
+/**
+ * Set-Cookie value that stores access and refresh token where only the server can read them. `Secure` keeps the
+ * tokens off plain HTTP, e.g. a first visit to http:// before the redirect (production deploy F1); browsers treat
+ * http://localhost as secure, so development and the e2e test still get the cookie.
+ */
 export function sessionCookie(t: Tokens): string {
   const value = [t.accessToken, t.refreshToken, String(t.expiresAt)].join(SEPARATOR);
-  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax${secureFlag()}; Max-Age=${WEEK_SECONDS}`;
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${WEEK_SECONDS}`;
 }
 
 /** Set-Cookie value that deletes the session cookie. */
 export function clearedSessionCookie(): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax${secureFlag()}; Max-Age=0`;
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
 /** The tokens in the request's session cookie, or undefined when there is none or it is not ours. */
@@ -58,12 +58,12 @@ export function readSession(req: Request): Tokens | undefined {
 /** Set-Cookie value for the short-lived cookie that carries state, PKCE verifier and returnTo through Keycloak. */
 export function loginFlowCookie(flow: LoginFlow): string {
   const value = encodeURIComponent(JSON.stringify(flow));
-  return `${LOGIN_FLOW_COOKIE}=${value}; Path=/api/auth; HttpOnly; SameSite=Lax${secureFlag()}; Max-Age=${LOGIN_FLOW_SECONDS}`;
+  return `${LOGIN_FLOW_COOKIE}=${value}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${LOGIN_FLOW_SECONDS}`;
 }
 
 /** Set-Cookie value that deletes the login-flow cookie once the callback has used it. */
 export function clearedLoginFlowCookie(): string {
-  return `${LOGIN_FLOW_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax${secureFlag()}; Max-Age=0`;
+  return `${LOGIN_FLOW_COOKIE}=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
 /** The login flow stored by the login route, or undefined when missing or damaged. */

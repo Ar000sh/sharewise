@@ -37,11 +37,11 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:3000/*", "http://localhost:3100/*"],
-      "webOrigins": ["http://localhost:3000", "http://localhost:3100"],
+      "redirectUris": ["http://localhost:3000/*", "http://localhost:3100/*", "https://sharewisefavs.duckdns.org/*"],
+      "webOrigins": ["http://localhost:3000", "http://localhost:3100", "https://sharewisefavs.duckdns.org"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3100/*"
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3100/*##https://sharewisefavs.duckdns.org/*"
       },
       "defaultClientScopes": ["basic", "web-origins", "profile", "email", "roles"],
       "optionalClientScopes": []
