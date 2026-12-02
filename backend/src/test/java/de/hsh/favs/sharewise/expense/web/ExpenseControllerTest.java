@@ -347,9 +347,11 @@ class ExpenseControllerTest {
 
 	@Test
 	void changingAnExpenseOfAClosedGroupIs422GroupNotOpen() throws Exception {
-		// given
-		UUID taxi = expenses.withTotalAmount("30.00").paidBy(bob).splitBetween(bob, carol).recorded(bob);
-		new GroupRequests(mvc, json).close(group, alice, 0).andExpect(status().isOk());
+		// given bob paid for himself so every balance stays 0 and the admin can close
+		// once booked
+		UUID taxi = expenses.withTotalAmount("30.00").paidBy(bob).splitBetween(bob).recorded(bob);
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> new GroupRequests(mvc, json).close(group, alice, 0).andExpect(status().isOk()));
 
 		// when / then (R5, L3)
 		expenses.correct(taxi, bob)
@@ -395,7 +397,7 @@ class ExpenseControllerTest {
 		expenses.withTotalAmount("35.00")
 			.correct(museum, alice)
 			.andExpect(status().isUnprocessableContent())
-			.andExpect(jsonPath("$.code").value("PARTICIPANT_NOT_IN_GROUP"));
+			.andExpect(jsonPath("$.code").value("PAYER_NOT_IN_GROUP"));
 	}
 
 	private void awaitBalanceOf(AccountFixture person, String amount) {
