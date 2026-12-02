@@ -33,7 +33,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -219,14 +218,16 @@ public class Group {
 	/**
 	 * An admin removes another member, who becomes a former member, still shown in old
 	 * expenses (J11, R13). Only at that member's balance 0 (R11). An admin cannot remove
-	 * themselves; leaving goes through {@link #leaveGroup}, where R12 applies (design
-	 * 2026-11-28 M5). The checks run in this order: the caller is an admin (NOT_A_MEMBER,
+	 * themselves or another admin; an admin leaves on their own through
+	 * {@link #leaveGroup}, where R12 applies (design 2026-11-28 M5; admins protected
+	 * 02.12.26). The checks run in this order: the caller is an admin (NOT_A_MEMBER,
 	 * NOT_AN_ADMIN), the group is not archived (GROUP_ARCHIVED, L6), the target is not
 	 * the caller (CANNOT_REMOVE_YOURSELF), the target is an active member
-	 * (MEMBER_NOT_FOUND), the target's balance is zero (BALANCE_NOT_ZERO).
+	 * (MEMBER_NOT_FOUND), the target is no admin (CANNOT_REMOVE_ADMIN), the target's
+	 * balance is zero (BALANCE_NOT_ZERO).
 	 * @return the {@link MemberRemoved} event
 	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * CANNOT_REMOVE_YOURSELF, MEMBER_NOT_FOUND, BALANCE_NOT_ZERO
+	 * CANNOT_REMOVE_YOURSELF, MEMBER_NOT_FOUND, CANNOT_REMOVE_ADMIN, BALANCE_NOT_ZERO
 	 */
 	public MemberRemoved removeMember(UserId targetMember, UserId actingAdmin, Instant now) {
 		requireAdmin(actingAdmin);
@@ -239,6 +240,9 @@ public class Group {
 			.findFirst()
 			.orElseThrow(
 					() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND, "This person is not a member of this group"));
+		if (membership.role() == GroupRole.ADMIN) {
+			throw new DomainException(ErrorCode.CANNOT_REMOVE_ADMIN, "An admin cannot remove another admin");
+		}
 		if (!membership.hasZeroBalance()) {
 			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO, "This member's balance must be settled first");
 		}
@@ -302,22 +306,6 @@ public class Group {
 		}
 		status = GroupStatus.ARCHIVED;
 		return new GroupArchived(groupId(), actingAdmin, now);
-	}
-
-	/**
-	 * Archives a closed group because the ledger reported that every balance is 0 (L5).
-	 * Reacts to {@code AllBalancesSettled}; an OPEN group whose balances happen to reach
-	 * 0 stays open, and an archived group stays as it is (design
-	 * 2026-11-28-group-lifecycle G1, G2).
-	 * @return the {@link GroupArchived} event without an acting admin, or empty when the
-	 * group was not closed
-	 */
-	public Optional<GroupArchived> archiveWhenAllBalancesSettled(Instant now) {
-		if (status != GroupStatus.CLOSED_FOR_SETTLEMENT) {
-			return Optional.empty();
-		}
-		status = GroupStatus.ARCHIVED;
-		return Optional.of(new GroupArchived(groupId(), null, now));
 	}
 
 	/** An archived group is read-only (L6). */

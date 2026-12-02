@@ -28,10 +28,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code Membership.hasZeroBalance} follows the ledger across the module boundary (D12),
- * and a closed group archives itself on {@code AllBalancesSettled} (L5): the ledger
- * publishes both events in {@code shared.events}, the group reacts asynchronously after
- * the commit, so every assertion waits for it. Real accounts and a real group; the flag
- * is read through the repository because no public API exposes it yet.
+ * and a closed group stays closed on {@code AllBalancesSettled} (L5 changed 02.12.26):
+ * the ledger publishes both events in {@code shared.events}, the group reacts
+ * asynchronously after the commit, so every assertion waits for it. Real accounts and a
+ * real group; the flag is read through the repository because no public API exposes it
+ * yet.
  */
 @ModuleIntegrationTest
 class GroupBalanceStatusTest {
@@ -106,7 +107,7 @@ class GroupBalanceStatusTest {
 	}
 
 	@Test
-	void theLastConfirmedPaymentOfAClosedGroupArchivesItAutomatically() throws Exception {
+	void aClosedGroupStaysClosedWhenTheLastPaymentSettlesEverybody() throws Exception {
 		// given Bob owes Alice 10.00, and Alice closed the group for settlement (L4:
 		// balances need not be 0)
 		bookExpenseByAliceForAliceAndBob();
@@ -118,9 +119,9 @@ class GroupBalanceStatusTest {
 			.record(new RecordSettlementPaymentCommand(trip, bob.userId(), alice.userId(), Money.eur("10.00"), null));
 		payments.confirm(alice.userId(), payment.paymentId());
 
-		// then the group archives itself (L5)
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(status()).isEqualTo(GroupStatus.ARCHIVED));
+		// then the balances are 0, but only an admin archives (L5 changed 02.12.26)
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isTrue());
+		assertThat(status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
 	}
 
 	@Test

@@ -590,6 +590,18 @@ class GroupTest {
 	}
 
 	@Test
+	void anAdminCannotRemoveAnotherAdminWhoStays() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		trip.promoteToAdmin(bob, alice, NOW);
+
+		// when / then
+		assertThatThrownBy(() -> trip.removeMember(bob, alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.CANNOT_REMOVE_ADMIN));
+		assertThat(trip.hasActiveMember(bob)).isTrue();
+	}
+
+	@Test
 	void anAdminCannotRemoveThemselves() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
@@ -784,29 +796,6 @@ class GroupTest {
 				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_OPEN));
 		assertThat(group.hasActiveMember(bob)).isFalse();
 		assertThat(open.status()).isEqualTo(InvitationStatus.PENDING);
-	}
-
-	@Test
-	void whenAllBalancesAreSettledAClosedGroupIsArchivedWithoutAnActor() {
-		// given
-		group.closeForSettlement(alice, NOW);
-
-		// when (L5)
-		var archived = group.archiveWhenAllBalancesSettled(NOW);
-
-		// then
-		assertThat(archived).contains(new GroupArchived(group.groupId(), null, NOW));
-		assertThat(group.status()).isEqualTo(GroupStatus.ARCHIVED);
-	}
-
-	@Test
-	void whenAllBalancesAreSettledAnOpenGroupStaysOpen() {
-		// when (design 2026-11-28-group-lifecycle G2)
-		var archived = group.archiveWhenAllBalancesSettled(NOW);
-
-		// then
-		assertThat(archived).isEmpty();
-		assertThat(group.status()).isEqualTo(GroupStatus.OPEN);
 	}
 
 	private static boolean hasZeroBalance(Group group, UserId user) {

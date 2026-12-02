@@ -80,7 +80,7 @@ Same technique as slide 33's "policy" → "regulatory provision" / "insurance co
 | **Open** | Status in which expenses can be recorded, corrected and removed | Days 0–5 |
 | **Close for settlement** | Admin freezes the group: no new or corrected expenses, only settlement payments. Balances need not be 0 | Alice on day 6 |
 | **Reopen** | Admin returns a closed group to OPEN | (would be needed for Carol's taxi) |
-| **Archive** | Final, read-only status. Automatic when all balances reach 0, or manual by an admin at balance 0 | Day 10 |
+| **Archive** | Final, read-only status. Set by an admin when all balances are 0 (no automatic archive since 02.12.26) | Day 10 |
 
 ### 4.2 Expense context (core)
 | Term | Definition | Mallorca example |
