@@ -79,6 +79,57 @@ describe("GroupList", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/please sign in/i);
   });
+
+  it("hidesTheFilterTabsWhenThereAreNoArchivedGroups", async () => {
+    apiMock.mockResolvedValue([
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
+      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", memberCount: 4 },
+    ]);
+
+    renderWithQueryClient(<GroupList />);
+
+    expect(await screen.findByRole("link", { name: /Mallorca 2027/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Group filter" })).toBeNull();
+  });
+
+  it("separatesArchivedGroupsIntoAnArchivedTabWhileKeepingClosedGroupsActive", async () => {
+    const user = userEvent.setup();
+    apiMock.mockResolvedValue([
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
+      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", memberCount: 4 },
+      { id: "g3", name: "Lisbon 2025", status: "ARCHIVED", memberCount: 3 },
+    ]);
+
+    renderWithQueryClient(<GroupList />);
+
+    const activeTab = await screen.findByRole("tab", { name: "Active (2)" });
+    const archivedTab = screen.getByRole("tab", { name: "Archived (1)" });
+    expect(activeTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: /Mallorca 2027/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ski weekend/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Lisbon 2025/ })).toBeNull();
+
+    await user.click(archivedTab);
+
+    expect(archivedTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: /Lisbon 2025/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Mallorca 2027/ })).toBeNull();
+  });
+
+  it("showsAnEmptyStateOnActiveTabWhenAllGroupsAreArchived", async () => {
+    const user = userEvent.setup();
+    apiMock.mockResolvedValue([{ id: "g3", name: "Lisbon 2025", status: "ARCHIVED", memberCount: 3 }]);
+
+    renderWithQueryClient(<GroupList />);
+
+    expect(await screen.findByText("No active groups")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create group" })).toHaveAttribute("href", "/groups/new");
+
+    await user.click(screen.getByRole("button", { name: "View archived" }));
+
+    expect(screen.getByRole("tab", { name: "Archived (1)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: /Lisbon 2025/ })).toBeInTheDocument();
+  });
 });
 
 describe("CreateGroupForm", () => {

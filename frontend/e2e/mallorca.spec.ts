@@ -192,7 +192,9 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
   const page = await signUp(browser, "Dora");
   const email = emailOf("Dora");
 
-  // Signing out ends the Keycloak session too and comes back to the app's sign-in page.
+  // Signing out lives on the profile page and ends the Keycloak session too.
+  await page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` }).click();
+  await expect(page).toHaveURL(/\/profile/);
   await page.getByRole("button", { name: "Sign out" }).click();
   // Without an id_token_hint (F4) Keycloak asks once before it ends the session.
   await page.getByRole("button", { name: "Logout" }).click();
@@ -268,4 +270,10 @@ test("corrects and removes expenses and closes, reopens, and archives a group", 
   await eva.getByRole("button", { name: "Archive group" }).click();
   await eva.getByRole("dialog", { name: "Archive the group?" }).getByRole("button", { name: "Archive group" }).click();
   await expect(eva.getByText("Archived.")).toBeVisible();
+
+  await eva.getByRole("link", { name: "My groups" }).click();
+  const archivedTab = eva.getByRole("tab", { name: /Archived/ });
+  await expect(archivedTab).toBeVisible();
+  await archivedTab.click();
+  await expect(eva.getByRole("link", { name: /Berlin Trip/ })).toBeVisible();
 });

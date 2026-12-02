@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("AuthBar", () => {
-  it("linksToTheProfileAndSignsOutWithAPostToTheLogoutRoute", async () => {
+  it("linksToTheProfileWithoutASignOutButtonInTheHeader", async () => {
     vi.stubGlobal("location", { ...window.location, pathname: "/", search: "", assign });
     apiMock.mockResolvedValue({ userId: "u1", displayName: "Alice", username: "alice" });
 
@@ -30,10 +30,7 @@ describe("AuthBar", () => {
     const profileLink = await screen.findByRole("link", { name: "Profile: Alice" });
     expect(profileLink).toHaveAttribute("href", "/profile");
     expect(profileLink).toHaveTextContent("Alice");
-
-    const button = screen.getByRole("button", { name: "Sign out" });
-    expect(button.closest("form")).toHaveAttribute("method", "post");
-    expect(button.closest("form")).toHaveAttribute("action", "/api/auth/logout");
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 
   it("showsNothingWhileItDoesNotKnowWhoIsSignedIn", () => {

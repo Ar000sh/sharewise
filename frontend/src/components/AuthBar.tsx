@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { useCurrentUser } from "@/lib/currentUser";
 
-/** Header part that shows who is signed in, links to their profile and signs them out. */
+/** Header part that shows who is signed in and links to their profile. */
 export function AuthBar() {
   const user = useCurrentUser();
   const pathname = usePathname();
@@ -15,7 +15,7 @@ export function AuthBar() {
   const onProfile = pathname === "/profile";
 
   return (
-    <div className="ml-auto flex flex-wrap items-center justify-end gap-3 text-sm">
+    <div className="ml-auto flex items-center justify-end text-sm">
       <Link
         href="/profile"
         aria-current={onProfile ? "page" : undefined}
@@ -25,13 +25,6 @@ export function AuthBar() {
         <Avatar userId={user.userId} name={user.displayName} />
         <span className="hidden sm:inline">{user.displayName}</span>
       </Link>
-      {/* A real form post, not fetch: the answer redirects to Keycloak's logout page, which a script cannot follow
-          across origins. The full page load also drops all client state of the signed-out user. */}
-      <form method="post" action="/api/auth/logout">
-        <button type="submit" className="btn-secondary">
-          Sign out
-        </button>
-      </form>
     </div>
   );
 }

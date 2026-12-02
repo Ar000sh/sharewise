@@ -28,8 +28,12 @@
   color-scheme: light dark;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background: #0c1b2a;
     --foreground: #f6efe2;
     --surface: #132a40;
@@ -49,6 +53,28 @@
     --person-4: #6b2f47;
     --person-5: #555a1d;
   }
+}
+
+:root[data-theme="dark"] {
+  --background: #0c1b2a;
+  --foreground: #f6efe2;
+  --surface: #132a40;
+  --surface-2: #0a1522;
+  --muted: #aab9c9;
+  --line: #254159;
+  --accent: #ffc83d;
+  --on-accent: #11283f;
+  --positive: #5ed6cf;
+  --negative: #ff9d8f;
+  --warning: #4a3410;
+  --on-warning: #ffd99a;
+  --focus: #8fb1ff;
+  --person-1: #1e5552;
+  --person-2: #6a3f22;
+  --person-3: #363e78;
+  --person-4: #6b2f47;
+  --person-5: #555a1d;
+  color-scheme: dark;
 }
 
 @theme inline {

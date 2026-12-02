@@ -5,6 +5,7 @@ import { AuthBar } from "@/components/AuthBar";
 import { MainNav } from "@/components/MainNav";
 import { QueryProvider } from "@/components/QueryProvider";
 import { CurrentUserProvider } from "@/lib/currentUser";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // The two fonts of the Journey design (design 2026-11-23, U9): headings and big amounts, and everything else.
@@ -26,7 +27,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${display.variable} ${text.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${text.variable} h-full antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <QueryProvider>
           <CurrentUserProvider>
