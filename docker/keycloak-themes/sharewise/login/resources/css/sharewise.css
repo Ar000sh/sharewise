@@ -42,7 +42,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root,
+  html.pf-v5-theme-dark {
     --sw-background: #0c1b2a;
     --sw-foreground: #f6efe2;
     --sw-surface: #132a40;
@@ -56,6 +57,15 @@
     --sw-warning: #4a3410;
     --sw-on-warning: #ffd99a;
     --sw-focus: #8fb1ff;
+
+    --pf-v5-global--Color--100: var(--sw-foreground);
+    --pf-v5-global--Color--200: var(--sw-muted);
+    --pf-v5-global--BackgroundColor--100: var(--sw-surface);
+    --pf-v5-global--BackgroundColor--200: var(--sw-surface-2);
+    --pf-v5-global--BorderColor--100: var(--sw-line);
+    --pf-v5-global--BorderColor--200: var(--sw-line);
+    --pf-v5-global--link--Color: var(--sw-foreground);
+    --pf-v5-global--link--Color--hover: var(--sw-muted);
   }
 }
 
@@ -72,19 +82,45 @@ body {
   display: none !important;
 }
 
+/* Force single-column centered Journey layout instead of PatternFly's 2-column desktop grid */
 .pf-v5-c-login {
+  display: flex !important;
+  flex-direction: column;
   background: var(--sw-background) !important;
   color: var(--sw-foreground);
   min-height: 100vh;
+  padding: 2rem 1rem;
 }
 
 .pf-v5-c-login__container {
-  grid-template-columns: minmax(0, 30rem);
-  justify-content: center;
-  padding-inline: 1rem;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 28rem;
+  margin: auto;
+  padding: 0;
+  grid-template-areas: none !important;
+  grid-template-columns: none !important;
 }
 
-/* Brand title above card */
+.pf-v5-c-login__header,
+.pf-v5-c-login__main,
+.pf-v5-c-login__footer {
+  grid-area: auto !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  margin: 0 !important;
+  width: 100%;
+}
+
+/* Brand title centered above the card with Journey accent dot */
+.pf-v5-c-login__header {
+  padding: 0 !important;
+  text-align: center;
+}
+
 .pf-v5-c-login__header,
 #kc-header-wrapper {
   font-family: var(--sw-font-display);
@@ -93,16 +129,24 @@ body {
   letter-spacing: -0.02em;
   line-height: 1.1;
   color: var(--sw-foreground);
-  text-align: center;
-  padding-bottom: 0.75rem;
 }
 
 #kc-header-wrapper {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   text-transform: none;
+  padding: 0;
+}
+
+#kc-header-wrapper::before {
+  content: "";
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  background-color: var(--sw-accent);
+  flex-shrink: 0;
 }
 
 /* Main rounded Journey card */
@@ -133,10 +177,32 @@ body {
   padding: 1.5rem 1.75rem;
 }
 
+.pf-v5-c-login__main-footer:empty {
+  display: none;
+}
+
+.pf-v5-c-login__main-body .pf-v5-c-login__main-footer {
+  padding: 0;
+  margin-top: 1.25rem;
+}
+
 .pf-v5-c-login__main-footer-band {
   background-color: var(--sw-surface-2) !important;
-  border-top: 1px solid var(--sw-line);
-  padding: 1.25rem 1.75rem;
+  border: 1px solid var(--sw-line);
+  border-radius: 1rem;
+  padding: 0.9rem 1.25rem;
+  text-align: center;
+}
+
+.pf-v5-c-login__main-footer-band-item {
+  padding: 0;
+  text-align: center;
+}
+
+#kc-logout-confirm .pf-v5-c-form,
+#kc-logout-confirm form,
+#kc-logout-confirm .pf-v5-c-form__actions {
+  margin-top: 1.25rem;
 }
 
 /* Form labels & helper text */
@@ -164,6 +230,11 @@ label {
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+  display: none !important;
+}
+
 .pf-v5-c-form-control:focus-within {
   outline: 3px solid var(--sw-focus);
   outline-offset: 2px;
@@ -175,11 +246,33 @@ label {
   background: transparent;
   color: var(--sw-foreground);
   min-height: 2.75rem;
-  padding-inline: 0.9rem;
+  padding-inline: 1rem;
+  font-size: 1rem;
+  border-radius: inherit;
+}
+
+.pf-v5-c-form-control > input:focus,
+.pf-v5-c-form-control > textarea:focus,
+.pf-v5-c-form-control > select:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.pf-v5-c-form-control > input:-webkit-autofill,
+.pf-v5-c-form-control > input:-webkit-autofill:hover,
+.pf-v5-c-form-control > input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--sw-foreground);
+  -webkit-box-shadow: 0 0 0 1000px var(--sw-surface) inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .pf-v5-c-input-group {
   gap: 0.5rem;
+}
+
+.pf-v5-c-input-group__item {
+  background: transparent !important;
+  border: none !important;
 }
 
 .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
@@ -191,8 +284,9 @@ label {
   min-width: 3rem;
 }
 
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::before,
 .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
-  display: none;
+  display: none !important;
 }
 
 /* Buttons: pill style matching btn-primary and btn-secondary */
