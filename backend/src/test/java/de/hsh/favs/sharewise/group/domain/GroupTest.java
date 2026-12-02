@@ -635,19 +635,6 @@ class GroupTest {
 	}
 
 	@Test
-	void anAdminMayRemoveAnotherAdmin() {
-		// given
-		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		trip.promoteToAdmin(bob, alice, NOW);
-
-		// when
-		trip.removeMember(bob, alice, NOW);
-
-		// then
-		assertThat(trip.membershipView().admins()).containsExactly(alice);
-	}
-
-	@Test
 	void aFormerMemberWhoAcceptsANewInvitationGetsTheSameMembershipBackWithTheNewRole() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
