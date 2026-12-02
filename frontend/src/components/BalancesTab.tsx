@@ -41,6 +41,13 @@ export function BalancesTab({ groupId }: { groupId: string }) {
         Sum: {formatEuro(sum)}
         {updating && " · Updating…"}
       </p>
+      <div className="rounded-2xl bg-surface-2 px-4 py-3 text-sm">
+        <p className="font-bold">How a balance is made</p>
+        <p>
+          What you paid minus your share of every expense. Plus means the group owes you, minus means you owe the group.
+          Only confirmed payments change it.
+        </p>
+      </div>
     </div>
   );
 }

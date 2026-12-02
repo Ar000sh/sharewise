@@ -75,10 +75,10 @@ describe("GroupDetail", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Members" }));
 
     // then (R5, J3)
-    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Closed for settlement.");
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Expenses locked.");
     expect(screen.queryByRole("link", { name: "Add expense" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reopen group" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlock expenses" })).toBeInTheDocument();
   });
 
   it("leadsToTheAddExpensePageInsteadOfShowingTheFormOnTheList", async () => {

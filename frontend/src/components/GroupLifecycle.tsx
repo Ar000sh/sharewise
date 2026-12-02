@@ -12,14 +12,14 @@ type Action = "close" | "reopen" | "archive";
 /** What each admin action is called, what its dialog says, and its button. */
 const ACTIONS: Record<Action, { title: string; text: string; button: string }> = {
   close: {
-    title: "Close for settlement?",
-    text: "Nobody can add, correct or remove expenses any more; settling up still works. Balances do not have to be 0. The group is archived automatically once everybody is settled. You can reopen it until then.",
-    button: "Close for settlement",
+    title: "Lock expenses?",
+    text: "Nobody can add, correct or remove expenses any more; settling up still works. Balances do not have to be 0. When everybody is settled, an admin archives the group. You can unlock the expenses until then.",
+    button: "Lock expenses",
   },
   reopen: {
-    title: "Reopen the group?",
+    title: "Unlock expenses?",
     text: "Expenses can be added, corrected and removed again.",
-    button: "Reopen group",
+    button: "Unlock expenses",
   },
   archive: {
     title: "Archive the group?",
@@ -29,7 +29,8 @@ const ACTIONS: Record<Action, { title: string; text: string; button: string }> =
 };
 
 /**
- * The group's lifecycle (J12, J13, board B-14): a banner for everybody while the group is closed for settlement or
+ * The group's lifecycle (J12, J13, board B-14; the UI says "lock expenses" for closing for settlement, team request
+ * 02.12.26): a banner for everybody while the group is closed for settlement or
  * archived, and for an admin the actions that the status allows, each behind a confirmation. The backend decides (L1 to
  * L6); a refusal shows its message in the dialog.
  */
@@ -75,8 +76,8 @@ export function GroupLifecycle({
     <section aria-label="Group status" className="flex flex-col gap-3">
       {status === "CLOSED_FOR_SETTLEMENT" && (
         <p role="status" className="rounded-2xl bg-warning px-4 py-3 text-on-warning">
-          <span className="font-bold">Closed for settlement.</span> No new expenses; settle up to finish. The group is
-          archived automatically once everybody is settled.
+          <span className="font-bold">Expenses locked.</span> No new expenses; settle up to finish. When everybody is
+          settled, an admin archives the group.
         </p>
       )}
       {status === "ARCHIVED" && (

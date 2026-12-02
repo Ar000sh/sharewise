@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ApiError, api } from "@/lib/api";
@@ -28,11 +28,11 @@ function describe(entry: Notification): string {
     case "MEMBER_REMOVED":
       return `${who} removed you from ${group}`;
     case "GROUP_CLOSED":
-      return `${who} closed ${group} for settlement`;
+      return `${who} locked the expenses of ${group}`;
     case "GROUP_REOPENED":
-      return `${who} reopened ${group}`;
+      return `${who} unlocked the expenses of ${group}`;
     case "GROUP_ARCHIVED":
-      // An automatic archive has no actor: the last balance reached 0.
+      // Entries of the automatic archive (built until 02.12.26) have no actor.
       return entry.actor ? `${who} archived ${group}` : `${group} was archived: everybody is settled`;
     case "PAYMENT_CONFIRMED":
       return `${who} confirmed your payment in ${group}`;
@@ -125,7 +125,9 @@ function PaymentRow({
  * The inbox page (board B-03, design 2026-11-23, U5): what waits for my answer (state: open invitations to accept or
  * decline, payments to confirm or reject) first, then what happened (entries). One call to `/api/inbox` returns the
  * three parts; each may be null when its source failed. It reads the shared inbox query, so an answer given here
- * disappears from a group's Settle up tab too (F3).
+ * disappears from a group's Settle up tab too (F3). Opening the page reads every entry (team request 02.12.26: no
+ * "mark as read" button): the count in the top bar drops at once, and the entries that were new keep their "New" badge
+ * until the page is left.
  */
 export function Inbox() {
   const router = useRouter();
@@ -134,6 +136,22 @@ export function Inbox() {
   const { confirm, reject } = useAnswerPayment();
   const [busyId, setBusyId] = useState<string>();
   const [error, setError] = useState<unknown>();
+  // The entries that were unread when the page opened; set once, so they stay marked "New" during this visit.
+  const [newIds, setNewIds] = useState<Set<string>>();
+  const markedRead = useRef(false);
+
+  useEffect(() => {
+    const notifications = inbox?.notifications;
+    if (!notifications || markedRead.current) return;
+    markedRead.current = true;
+    setNewIds(new Set(notifications.items.filter((entry) => !entry.readAt).map((entry) => entry.id)));
+    if (notifications.unreadCount > 0) {
+      // A failure only leaves the count as it was; the page itself works without it.
+      void api("/notifications/read-all", { method: "POST" })
+        .then(() => reloadInbox())
+        .catch(() => undefined);
+    }
+  }, [inbox, reloadInbox]);
 
   /**
    * Runs one action, then asks again so the screen shows the truth. A 404 means the thing is already done (an
@@ -167,10 +185,6 @@ export function Inbox() {
 
   const rejectPayment = (payment: SettlementPayment, note: string) => perform(() => reject(payment, note), payment.id);
 
-  const markRead = (entry: Notification) => perform(() => api(`/notifications/${entry.id}/read`, { method: "POST" }));
-
-  const markAllRead = () => perform(() => api("/notifications/read-all", { method: "POST" }));
-
   if (loadError && !inbox) return <ErrorBanner error={loadError} onRetry={() => void reloadInbox()} />;
   if (!inbox) return <p>Loading…</p>;
 
@@ -185,11 +199,6 @@ export function Inbox() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-4xl sm:text-5xl">Inbox</h1>
-        {notifications && notifications.unreadCount > 0 && (
-          <button type="button" onClick={() => void markAllRead()} className="btn-secondary">
-            Mark all as read
-          </button>
-        )}
       </div>
       <ErrorBanner error={error} />
       {invitations === null && <p className="text-muted">Invitations could not be loaded.</p>}
@@ -245,15 +254,13 @@ export function Inbox() {
           <ul className="card divide-y">
             {entries.map((entry) => (
               <li key={entry.id} className="flex items-center gap-3 px-5 py-4">
-                {entry.readAt ? (
-                  <span className="flex-1 text-muted">{describe(entry)}</span>
-                ) : (
+                {newIds?.has(entry.id) ? (
                   <>
-                    <button type="button" onClick={() => void markRead(entry)} className="flex-1 text-left font-bold">
-                      {describe(entry)}
-                    </button>
+                    <span className="flex-1 font-bold">{describe(entry)}</span>
                     <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-on-warning">New</span>
                   </>
+                ) : (
+                  <span className="flex-1 text-muted">{describe(entry)}</span>
                 )}
               </li>
             ))}
