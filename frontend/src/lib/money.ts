@@ -10,11 +10,22 @@ export function eurosToCents(input: string): number | null {
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
 
-/** Equal split in cents; the first participants get the remainder, like the backend. */
-export function equalShares(totalCents: number, count: number): number[] {
+/** Equal split in cents; the payer (if in the split) gets the first remainder cent, then the earliest participants, like the backend. */
+export function equalShares(totalCents: number, count: number, payerIndex = -1): number[] {
+  if (count <= 0) return [];
   const base = Math.floor(totalCents / count);
-  const remainder = totalCents - base * count;
-  return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
+  let remainder = totalCents - base * count;
+  const result = Array<number>(count).fill(base);
+  if (remainder > 0 && payerIndex >= 0 && payerIndex < count) {
+    result[payerIndex] += 1;
+    remainder -= 1;
+  }
+  for (let i = 0; i < count && remainder > 0; i++) {
+    if (i === payerIndex) continue;
+    result[i] += 1;
+    remainder -= 1;
+  }
+  return result;
 }
 
 /**

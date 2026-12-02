@@ -181,10 +181,21 @@ function RejectPaymentForm({ payment, onDone, onCancel }: { payment: SettlementP
 }
 
 /** One payment that waits for the viewer's answer, in the group it belongs to. */
-function WaitingPaymentRow({ payment, onReject }: { payment: SettlementPayment; onReject: () => void }) {
+function WaitingPaymentRow({
+  payment,
+  currentOpenCents,
+  onReject,
+}: {
+  payment: SettlementPayment;
+  currentOpenCents: number;
+  onReject: () => void;
+}) {
   const { confirm } = useAnswerPayment();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+
+  const paymentCents = amountToCents(payment.amount);
+  const excessCents = paymentCents - currentOpenCents;
 
   async function confirmIt() {
     setBusy(true);
@@ -212,6 +223,13 @@ function WaitingPaymentRow({ payment, onReject }: { payment: SettlementPayment; 
           </span>
         </div>
       </div>
+      {excessCents > 0 && (
+        <p role="status" className="rounded-2xl bg-warning px-4 py-2.5 text-sm text-on-warning">
+          {currentOpenCents === 0
+            ? `${payment.fromDebtorName} currently owes you nothing. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`
+            : `${payment.fromDebtorName} currently only owes you ${formatEuro(currentOpenCents)}. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`}
+        </p>
+      )}
       <ErrorBanner error={error} />
       <div className="flex flex-wrap gap-3">
         <button
@@ -318,9 +336,18 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
       {!archived && waiting.length > 0 && (
         <Section title="Needs your answer">
           <ul className="card divide-y border-accent">
-            {waiting.map((payment) => (
-              <WaitingPaymentRow key={payment.id} payment={payment} onReject={() => setDialog({ kind: "reject", payment })} />
-            ))}
+            {waiting.map((payment) => {
+              const matchingEdge = plan.find((e) => e.fromDebtor === payment.fromDebtor && e.toCreditor === me.userId);
+              const currentOpenCents = matchingEdge ? amountToCents(matchingEdge.amount) : 0;
+              return (
+                <WaitingPaymentRow
+                  key={payment.id}
+                  payment={payment}
+                  currentOpenCents={currentOpenCents}
+                  onReject={() => setDialog({ kind: "reject", payment })}
+                />
+              );
+            })}
           </ul>
         </Section>
       )}

@@ -325,6 +325,22 @@ describe("SettleUpTab", () => {
       expect(JSON.parse(String(init?.body))).toEqual({ note: "Not on my account yet" });
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     });
+
+    it("warnsWhenAPendingPaymentExceedsWhatTheDebtorCurrentlyOwes", async () => {
+      // given David reported 100.00, then an expense was corrected so only 50.00 remains open
+      const overPayment = { ...davidsPayment, amount: "100.00" };
+      serve({ userId: ALICE, displayName: "Alice" }, { plans: [edge(DAVID, "David", "50.00")], waiting: [overPayment] });
+
+      // when
+      renderTab();
+
+      // then a clear warning explains the overpayment while Confirm remains available
+      const section = await screen.findByRole("region", { name: "Needs your answer" });
+      expect(within(section).getByRole("status")).toHaveTextContent(
+        "David currently only owes you 50,00 €. Confirming 100,00 € will leave you owing them 50,00 €.",
+      );
+      expect(within(section).getByRole("button", { name: "Confirm payment from David" })).toBeEnabled();
+    });
   });
 
   it("thePaymentHistoryShowsEveryPaymentAndFiltersByStatus", async () => {

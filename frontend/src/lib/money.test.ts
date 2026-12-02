@@ -16,6 +16,11 @@ describe("equalShares", () => {
   it("remainderGoesToTheFirst", () => {
     expect(equalShares(1000, 3)).toEqual([334, 333, 333]);
   });
+
+  it("remainderGoesToThePayerFirstWhenTheyTakePart", () => {
+    expect(equalShares(1000, 3, 2)).toEqual([333, 333, 334]);
+    expect(equalShares(1001, 3, 2)).toEqual([334, 333, 334]);
+  });
 });
 
 describe("percentToHundredths", () => {

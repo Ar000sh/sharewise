@@ -86,6 +86,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
   const [typed, setTyped] = useState<Record<string, string>>(initial.typed);
 
   const participants = members.filter((m) => included.includes(m.userId));
+  const payerIndex = participants.findIndex((m) => m.userId === paidBy);
   const cents = eurosToCents(amount);
   const parse = splitStrategy === "PERCENTAGE" ? percentToHundredths : eurosToCents;
   const parsed = participants.map((m) => parse(typed[m.userId] ?? ""));
@@ -95,7 +96,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
     cents === null
       ? []
       : splitStrategy === "EQUAL"
-        ? equalShares(cents, participants.length)
+        ? equalShares(cents, participants.length, payerIndex)
         : splitStrategy === "PERCENTAGE" && typedSum === 10000
           ? percentageShares(cents, parsed.map((v) => v ?? 0))
           : [];
@@ -125,6 +126,9 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
       if (splitStrategy === "PERCENTAGE" && typedSum !== 10000) {
         return setError("The percentages must add up to 100 %.");
       }
+    }
+    if (shares.length > 0 && shares.some((s) => s <= 0)) {
+      return setError("Every participant's share must be at least 0,01 €.");
     }
     setBusy(true);
     try {
