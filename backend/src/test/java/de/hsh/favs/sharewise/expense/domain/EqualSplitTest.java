@@ -44,6 +44,33 @@ class EqualSplitTest {
 			.containsExactly(Money.eur("33.34"), Money.eur("33.33"), Money.eur("33.33"));
 	}
 
+	@Test
+	void theLeftoverCentGoesToThePayerFirstWhenTheyTakePart() {
+		// given Alice, Bob and Carol, where Carol paid
+		List<UserId> three = people(3);
+		UserId carol = three.get(2);
+
+		// when 10.00 and 10.01 are split
+		List<ExpenseShare> oneCentLeft = EqualSplit.split(Money.eur("10.00"), three, carol);
+		List<ExpenseShare> twoCentsLeft = EqualSplit.split(Money.eur("10.01"), three, carol);
+
+		// then Carol gets the first extra cent; a second extra cent goes to Alice
+		assertThat(oneCentLeft).extracting(ExpenseShare::owedShare)
+			.containsExactly(Money.eur("3.33"), Money.eur("3.33"), Money.eur("3.34"));
+		assertThat(twoCentsLeft).extracting(ExpenseShare::owedShare)
+			.containsExactly(Money.eur("3.34"), Money.eur("3.33"), Money.eur("3.34"));
+	}
+
+	@Test
+	void whenThePayerIsNotAParticipantTheFirstParticipantGetsTheLeftoverCent() {
+		UserId outsiderPayer = new UserId(UUID.randomUUID());
+
+		List<ExpenseShare> shares = EqualSplit.split(Money.eur("10.00"), people(3), outsiderPayer);
+
+		assertThat(shares).extracting(ExpenseShare::owedShare)
+			.containsExactly(Money.eur("3.34"), Money.eur("3.33"), Money.eur("3.33"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = { 1, 2, 3, 7, 13, 99 })
 	void theSharesAlwaysAddUpToTheTotalExactly(int count) {

@@ -57,7 +57,7 @@ class ExpenseServiceDatabaseTest {
 			assertThat(expense.shares()).extracting(ExpenseShare::participantId)
 				.containsExactly(carol.userId(), alice.userId(), bob.userId());
 			assertThat(expense.shares()).extracting(ExpenseShare::owedShare)
-				.containsExactly(Money.eur("33.34"), Money.eur("33.33"), Money.eur("33.33"));
+				.containsExactly(Money.eur("33.33"), Money.eur("33.34"), Money.eur("33.33"));
 		});
 	}
 
