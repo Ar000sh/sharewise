@@ -17,15 +17,22 @@ const OPTIONS: { value: ThemePreference; label: string }[] = [
 const SERVER_SNAPSHOT: ThemePreference = "system";
 
 /** Lets the user switch between System, Light, and Dark Journey appearance on this device. */
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ embedded = false }: { embedded?: boolean }) {
   const preference = useSyncExternalStore(subscribeThemePreference, readThemePreference, () => SERVER_SNAPSHOT);
+  const wrapperClass = embedded ? "flex flex-col gap-3 border-t pt-5" : "card flex flex-col gap-4 p-6";
 
   return (
-    <section aria-labelledby="appearance-heading" className="card flex flex-col gap-4 p-6">
+    <section aria-labelledby="appearance-heading" className={wrapperClass}>
       <div className="flex flex-col gap-1">
-        <h2 id="appearance-heading" className="text-xl">
-          Appearance
-        </h2>
+        {embedded ? (
+          <span id="appearance-heading" className="font-bold">
+            Appearance
+          </span>
+        ) : (
+          <h2 id="appearance-heading" className="text-xl">
+            Appearance
+          </h2>
+        )}
         <p className="text-sm text-muted">Choose how ShareWise looks on this device.</p>
       </div>
       <div role="radiogroup" aria-labelledby="appearance-heading" className="flex flex-wrap gap-2">

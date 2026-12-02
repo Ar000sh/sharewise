@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { ErrorBanner } from "@/components/ErrorBanner";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { api } from "@/lib/api";
 import { useCurrentUserState, useUpdateCurrentUser } from "@/lib/currentUser";
 
@@ -106,6 +107,8 @@ function ProfileFormBody({ user }: { user: User }) {
           Your sign-in name and what others use to invite you. It cannot be changed.
         </p>
       </div>
+
+      <ThemeSwitcher embedded />
 
       <ErrorBanner error={error} />
       {saved && (
