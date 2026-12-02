@@ -54,7 +54,7 @@ The MVP is small but rich in domain logic: the interesting rules sit in splittin
 | **Must** | Leave a group / remove a member, only at balance 0 | J10, J11 | R11–R13 |
 | **Must** | Promote a member to admin | J10 | R12 |
 | **Must** | Close a group for settlement, reopen it | J12 | L1–L6 |
-| **Must** | Archive a group (automatically or manually) | J13 | L4, L5 |
+| **Must** | Archive a group (by an admin) | J13 | L4, L5 |
 | Should | Creditor confirms a settlement payment (the MVP may skip this) | J8 | R16 |
 | Should | Activity feed | J16 | – |
 | Should | Notifications (invite, expense recorded/corrected, group closed, settlement payment) | several | – |
@@ -84,7 +84,7 @@ DDD slide 40: the **same person** plays a different role in each context. That i
 | **Participant** | A member who shares the cost of one specific expense | Expense |
 | **Recorder** | The member who recorded an expense | Expense |
 | **Debtor / Creditor** | A member with a negative / positive balance | Settlement |
-| **System** | Timers (invitation expiry, auto-archive) and notifications | – |
+| **System** | Timers (invitation expiry) and notifications | – |
 
 ---
 
@@ -93,10 +93,10 @@ DDD slide 40: the **same person** plays a different role in each context. That i
 ### 4.1 Group lifecycle (answers the open questions on DDD slide 7)
 
 ```
-          closeGroupForSettlement()            all balances = 0 (auto)
+          closeGroupForSettlement()                 archiveGroup() by an admin
   OPEN ───────────────────────────► CLOSED_FOR_SETTLEMENT ───────────────────► ARCHIVED
-    ▲                                   │                    or archiveGroup() by an admin
-    └──────── reopenGroup() ────────────┘                    (only if all balances = 0)
+    ▲                                   │                    (only if all balances = 0)
+    └──────── reopenGroup() ────────────┘
 ```
 
 | # | Rule 🟢 | Slide-7 question it answers |
@@ -105,7 +105,7 @@ DDD slide 40: the **same person** plays a different role in each context. That i
 | **L2** | While the group is closed, **no expenses can be recorded**. Only settlement payments are allowed. | Can expenses be added afterwards? |
 | **L3** | While the group is closed, **no expenses can be corrected or removed**. An admin must reopen the group first. The reopen shows in the activity feed. | Can they still be corrected? |
 | **L4** | Closing does **not** require balances of 0. Closing freezes the expenses and fixes the final settlement plan. **Archiving requires all balances = 0.** | Must all balances be 0? |
-| **L5** | The group is **archived automatically** as soon as the last balance reaches 0. An admin may also archive manually, but only when all balances are 0. | Is archiving automatic? |
+| **L5** | An **admin archives** the group, only when all balances are 0. There is **no automatic archive** (changed 02.12.26, team request: the button is used on purpose). | Is archiving automatic? |
 | **L6** | An admin can **reopen** a closed group. **ARCHIVED is final** and read-only. | Can closing be revoked? |
 
 ### 4.2 Expenses (Expense context)
@@ -376,7 +376,7 @@ Use this example in the presentation, in tests and in the glossary.
 | 15 | 6 | J12 | Alice closes the group for settlement. The final balances and the plan are shown. |
 | 16 | 6 | J4 fails | Carol tries to add a forgotten taxi and is refused: "Group is closed for settlement". (The alternative is J12b: reopen, add the taxi, close again.) |
 | 17 | 7–10 | J8 | Settlement payments per the plan, each confirmed by the creditor. |
-| 18 | 10 | J13 | The last confirmation brings all balances to 0, and the group is **auto-archived**. |
+| 18 | 10 | J13 | The last confirmation brings all balances to 0; Alice **archives** the group. |
 
 **Simplified settlement plan after Bob leaves** (Alice +371, Eve +138, Carol −72, David −437). It takes 3 payments instead of up to 6:
 - David → Alice **€371**
@@ -397,7 +397,7 @@ After these payments, everyone's balance is 0 (verified by script).
 | `MemberJoined`, `MemberLeft`, `MemberRemoved`, `MemberPromoted` | Group | J2, J3, J9–J11 | Expense, Settlement (who is a member), Activity, Notification |
 | `ExpenseRecorded`, `ExpenseCorrected`, `ExpenseRemoved` | Expense | J4–J6 | **Settlement** (recalculate balances), Activity, Notification |
 | `SettlementPaymentRecorded`, `…Confirmed`, `…Rejected` | Settlement | J8 | Notification, Activity |
-| `AllBalancesSettled` | Settlement | J13 | **Group** (auto-archive) |
+| `AllBalancesSettled` | Settlement | J13 | none since 02.12.26 (it fed the auto-archive) |
 | `GroupClosedForSettlement`, `GroupReopened` | Group | J12 | **Expense** (block or unblock expenses), Settlement (final balances), Notification, Activity |
 | `GroupArchived` | Group | J13 | Activity, Notification |
 | `PaymentReminderSent` (Should) | Settlement | J14 | Notification |
@@ -430,4 +430,5 @@ After these payments, everyone's balance is 0 (verified by script).
 
 | Date | Change |
 |---|---|
+| 02.12.26 | **L5 changed:** no automatic archive, only an admin archives. **R11 extended:** an admin cannot remove another admin (`CANNOT_REMOVE_ADMIN`). Both team requests. |
 | 14.10.26 | File created, merging Ex1b + Ex2 drafts. **Dropped:** multi-currency / exchange rates and real payment transfer (team workshop). |

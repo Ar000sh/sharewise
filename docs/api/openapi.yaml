@@ -270,8 +270,8 @@ paths:
       tags: [group]
       operationId: removeMember
       summary: >
-        An admin removes another member (J11), only at that member's balance 0 (R11). Removing oneself is refused: the
-        way out is POST /groups/{groupId}/leave. The removed person becomes a former member (R13) and gets an inbox
+        An admin removes another member (J11), only at that member's balance 0 (R11). Removing oneself or another admin is
+        refused (an admin leaves on their own, POST /groups/{groupId}/leave). The removed person becomes a former member (R13) and gets an inbox
         entry MEMBER_REMOVED.
       responses:
         "204": { description: Removed }
@@ -307,11 +307,15 @@ paths:
                 groupArchived:
                   value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_ARCHIVED, detail: "This group is archived and can no longer change" }
         "422":
-          description: The admin tried to remove themselves
+          description: The admin tried to remove themselves, or another admin (an admin leaves on their own, R12)
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_YOURSELF, detail: "Use Leave group to leave it yourself" }
+              examples:
+                cannotRemoveYourself:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_YOURSELF, detail: "Use Leave group to leave it yourself" }
+                cannotRemoveAdmin:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_ADMIN, detail: "An admin cannot remove another admin" }
 
   /groups/{groupId}/close:
     parameters:
@@ -379,7 +383,7 @@ paths:
       operationId: archiveGroup
       summary: >
         An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is
-        final and read-only (L6). A closed group is also archived automatically when its last balance reaches 0. The
+        final and read-only (L6). There is no automatic archive: an admin archives on purpose (changed 02.12.26). The
         other members get an inbox entry GROUP_ARCHIVED.
       responses:
         "200":
@@ -1215,6 +1219,7 @@ components:
             - BALANCE_NOT_ZERO
             - LAST_ADMIN
             - CANNOT_REMOVE_YOURSELF
+            - CANNOT_REMOVE_ADMIN
             - GROUP_NOT_CLOSED
             - GROUP_ARCHIVED
             - EXPENSE_NOT_FOUND
@@ -1339,8 +1344,8 @@ components:
         promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed
         them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED,
         GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for
-        settlement, reopened or archived; the reference is the group. An archive that happened automatically, because
-        the last balance reached 0, has no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved
+        settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until
+        02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved
         in the expense (payer and participants of the old and the new version) except the person who changed it; the
         actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see
         GET /me/settlement-payments).

@@ -5,7 +5,7 @@ type GroupStatus = components["schemas"]["Group"]["status"];
 /** How each group status reads on the screen (requirements: "the UI must make the current state obvious"). */
 const STATUS_LABEL: Record<GroupStatus, string> = {
   OPEN: "Open",
-  CLOSED_FOR_SETTLEMENT: "Closed for settlement",
+  CLOSED_FOR_SETTLEMENT: "Expenses locked",
   ARCHIVED: "Archived",
 };
 

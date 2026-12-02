@@ -178,6 +178,9 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
           </ul>
         </section>
       ))}
+      <p className="px-1 text-sm text-muted">
+        Removed expenses stay visible but do not count. Someone who left stays named, marked “left”.
+      </p>
       {history && (
         <Dialog title={`History of ${history.title}`} onClose={() => setHistory(undefined)}>
           <ol className="flex flex-col gap-3">
