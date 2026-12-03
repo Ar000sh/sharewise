@@ -201,7 +201,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
         {SPLIT_OPTIONS.map(([value, label]) => (
           <label
             key={value}
-            className="flex min-h-11 cursor-pointer items-center rounded-full border-2 bg-surface px-4 font-bold has-checked:border-foreground has-checked:bg-foreground has-checked:text-background has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus"
+            className="chip has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus"
           >
             <input
               type="radio"
