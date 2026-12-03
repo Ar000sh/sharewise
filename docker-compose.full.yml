@@ -1,0 +1,45 @@
+# Local full-stack Docker Compose setup (db, keycloak, backend, frontend on http://localhost:3000).
+# Uses Compose bridge networking and KEYCLOAK_INTERNAL_ISSUER / JWK_SET_URI so Docker Desktop works on
+# Windows, macOS, and Linux without enabling host networking. Does not modify docker-compose.yml.
+# Start or rebuild changed images from the repo root:
+#   docker compose -f docker-compose.full.yml up -d --build
+
+include:
+  - docker-compose.yml
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: sharewise-backend:local
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/sharewise
+      SPRING_DATASOURCE_USERNAME: sharewise
+      SPRING_DATASOURCE_PASSWORD: sharewise
+      # Keep public localhost:8180 for token `iss` validation while fetching signing keys inside the Compose network.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/sharewise
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/sharewise/protocol/openid-connect/certs
+    depends_on:
+      - db
+      - keycloak
+    restart: on-failure:5
+
+  frontend:
+    build:
+      context: ./frontend
+    image: sharewise-frontend:local
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      APP_URL: http://localhost:3000
+      BACKEND_URL: http://backend:8080
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/sharewise
+      KEYCLOAK_INTERNAL_ISSUER: http://keycloak:8080/realms/sharewise
+      KEYCLOAK_CLIENT_ID: sharewise-web
+    depends_on:
+      - backend
+      - keycloak
+    restart: on-failure:5
