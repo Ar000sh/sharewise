@@ -10,7 +10,7 @@
 #
 # The checks themselves live in .githooks/gate.mjs (`ci <group>`), so the local push gate and this pipeline run the
 # same list. The images that the e2e job tests are the images the publish job pushes (no rebuild in between).
-# `ci-passed` is the one status check that branch protection requires on main.
+# `ci-passed` is the one status check that the repository ruleset `main` requires before a pull request may merge.
 name: CI
 
 on:

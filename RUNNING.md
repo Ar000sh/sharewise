@@ -145,7 +145,7 @@ backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) ->
 ```
 
 No image is built before the checks are green; the two images are then built at the same time, one job per image. The three check jobs run `node .githooks/gate.mjs ci <backend|frontend|repo>`, the same checks as the push gate, so
-the list exists once. `ci-passed` is the check that branch protection requires on `main`. A `main` build pushes
+the list exists once. `ci-passed` is the check that the repository ruleset `main` (Settings → Rules → Rulesets) requires before a pull request may merge. A `main` build pushes
 `ghcr.io/ar000sh/sharewise-backend` and `ghcr.io/ar000sh/sharewise-frontend` with the commit SHA and `latest` as tags;
 the images are the ones the e2e job tested, not a rebuild. A failed e2e run keeps its traces, screenshots and container
 logs as the build artifact `e2e-failure`.
