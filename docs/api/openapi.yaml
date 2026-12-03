@@ -666,7 +666,9 @@ paths:
     post:
       tags: [group]
       operationId: removeMember
-      summary: An admin removes an active member at a zero balance
+      summary: >
+        An admin removes an active member at a zero balance. Removing oneself or another admin is refused (an admin leaves
+        on their own, POST /groups/{groupId}/leave).
       responses:
         "204": { description: Membership changed to FORMER_MEMBER }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -681,10 +683,15 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "422":
-          description: Nonzero balance or the group is closed
+          description: Nonzero balance, the group is closed, or caller tried to remove themselves or another admin
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                cannotRemoveYourself:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_YOURSELF, detail: "Use Leave group to leave it yourself" }
+                cannotRemoveAdmin:
+                  value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_ADMIN, detail: "An admin cannot remove another admin" }
 
   /invitations:
     get:
@@ -1747,6 +1754,7 @@ components:
             - SHARES_NOT_TOTAL
             - PERCENTAGES_NOT_100
             - CANNOT_REMOVE_YOURSELF
+            - CANNOT_REMOVE_ADMIN
             - PAYMENT_EXCEEDS_OPEN_DEBT
             - SETTLEMENT_PAYMENT_NOT_FOUND
             - PAYMENT_NOT_PENDING
