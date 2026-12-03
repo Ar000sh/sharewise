@@ -140,7 +140,7 @@ Every run registers fresh users (unique emails), so it can be repeated against t
 Every pull request and every push to `main` runs `.github/workflows/ci.yml`:
 
 ```
-backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) -> e2e on the images -> publish (main only) -> ci-passed
+backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) -> e2e on the images -> ci-passed (pull requests only)
                                                                                                     publish -> infra -> deploy (main only, see Production)
 ```
 

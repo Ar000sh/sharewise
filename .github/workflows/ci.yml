@@ -2,8 +2,8 @@
 # docs/specs/2026-11-29-production-deploy/design.md).
 #
 #   backend  ┐                  ┌ image-backend  ┐
-#   frontend ├─ (all green) ───┤                ├─ e2e on the images ─ publish ─ infra ─ deploy   (the last three
-#   repo     ┘                  └ image-frontend ┘                      └ ci-passed                 on main only)
+#   frontend ├─ (all green) ───┤                ├─ e2e on the images ─ publish ─ infra ─ deploy   (main only)
+#   repo     ┘                  └ image-frontend ┘                      └ ci-passed                 (pull requests only)
 #
 # Fail fast: no image is built before every check is green, so a red commit costs no image minutes. The two images are
 # built at the same time, each in its own job.
@@ -330,11 +330,12 @@ jobs:
           done
           echo "::error::$url did not answer within 3 minutes"; exit 1
 
-  # The one required check: red when any job failed or was cancelled. `publish` is skipped on pull requests, which is fine.
-  # It does not wait for infra or deploy: they run after the merge, and a failed deploy must not block merging (P13).
+  # The one required check: red when any job failed or was cancelled. It runs on pull requests only: the rule that
+  # requires it decides whether a pull request may merge, and a push to main has already merged, so there it would
+  # only repeat the results of the jobs above. For the same reason it does not wait for publish, infra or deploy (P13).
   ci-passed:
-    needs: [backend, frontend, repo, image-backend, image-frontend, e2e, publish]
-    if: always()
+    needs: [backend, frontend, repo, image-backend, image-frontend, e2e]
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a job did not pass
