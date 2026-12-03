@@ -491,6 +491,18 @@ class GroupTest {
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.MEMBER_NOT_FOUND));
 	}
 
+	@Test
+	void anAdminCannotRemoveAnotherAdminWhoStays() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		trip.promoteToAdmin(bob, alice, NOW);
+
+		// when / then
+		assertThatThrownBy(() -> trip.removeMember(alice, bob, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.CANNOT_REMOVE_ADMIN));
+		assertThat(trip.hasActiveMember(bob)).isTrue();
+	}
+
 	private static boolean hasZeroBalance(Group group, UserId user) {
 		return group.memberships()
 			.stream()

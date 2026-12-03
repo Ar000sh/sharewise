@@ -379,7 +379,10 @@ public class Group {
 		return new de.hsh.favs.sharewise.group.api.MemberLeft(groupId(), member, now);
 	}
 
-	/** An admin removes an active member only at zero balance. */
+	/**
+	 * An admin removes an active member who is not an admin and has a zero balance.
+	 * Admins leave on their own through {@link #leaveGroup}.
+	 */
 	public de.hsh.favs.sharewise.group.api.MemberRemoved removeMember(UserId caller, UserId member, Instant now) {
 		requireOpen();
 		requireAdmin(caller);
@@ -391,6 +394,9 @@ public class Group {
 			.findFirst()
 			.orElseThrow(
 					() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND, "This person is not a member of this group"));
+		if (membership.role() == GroupRole.ADMIN) {
+			throw new DomainException(ErrorCode.CANNOT_REMOVE_ADMIN, "An admin cannot remove another admin");
+		}
 		if (!membership.hasZeroBalance()) {
 			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO,
 					"Settle all of this member's balance before removal");

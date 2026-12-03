@@ -243,6 +243,16 @@ class GroupControllerTest {
 	}
 
 	@Test
+	void removeAnAdminReturns422CannotRemoveAdmin() throws Exception {
+		UUID group = groups.groupWith(alice, "Co-admins", bob);
+		groups.promote(group, alice, bob).andExpect(status().isOk());
+
+		groups.remove(group, alice, bob)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("CANNOT_REMOVE_ADMIN"));
+	}
+
+	@Test
 	void getDetailWithAMalformedIdIs400() throws Exception {
 		mvc.perform(get("/groups/not-a-uuid").header("Authorization", alice.bearer()))
 			.andExpect(status().isBadRequest())
