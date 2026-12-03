@@ -24,23 +24,21 @@ function SignedInNav() {
   const pathname = usePathname();
   const { inbox } = useInbox();
   const count = inboxCount(inbox);
-  const item = (current: boolean) =>
-    `inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-bold ${current ? "bg-surface-2" : ""}`;
 
   return (
     <nav aria-label="Main" className="flex items-center gap-1">
-      <Link href="/" aria-current={pathname === "/" ? "page" : undefined} className={item(pathname === "/")}>
+      <Link href="/" aria-current={pathname === "/" ? "page" : undefined} className="chip">
         My groups
       </Link>
       <Link
         href="/inbox"
         aria-current={pathname === "/inbox" ? "page" : undefined}
         aria-label={count > 0 ? `Inbox, ${count} new` : "Inbox"}
-        className={item(pathname === "/inbox")}
+        className="chip"
       >
         Inbox
         {count > 0 && (
-          <span aria-hidden="true" className="rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent">
+          <span aria-hidden="true" className="rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent ring-2 ring-surface">
             {count}
           </span>
         )}

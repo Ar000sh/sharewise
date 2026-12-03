@@ -31,7 +31,7 @@ export function CorrectExpense({ groupId, expenseId }: { groupId: string; expens
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href={`/groups/${groupId}`} className="self-start font-bold">
+      <Link href={`/groups/${groupId}`} className="link-action self-start">
         ← {group.name}
       </Link>
       <h1 className="text-4xl sm:text-5xl">Correct expense</h1>

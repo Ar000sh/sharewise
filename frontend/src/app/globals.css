@@ -16,6 +16,10 @@
   --on-accent: #11283f;
   --positive: #0a6e69;
   --negative: #b42318;
+  --on-negative: #ffffff;
+  /* A hovered chip: a light yellow tint in light mode. */
+  --chip-hover: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --on-chip-hover: #11283f;
   --warning: #ffe3b8;
   --on-warning: #5b3200;
   --focus: #1d4ed8;
@@ -40,6 +44,11 @@
     --on-accent: #11283f;
     --positive: #5ed6cf;
     --negative: #ff9d8f;
+    /* White on the light coral would be too weak (contrast 2.0); navy reads at 7.5. */
+    --on-negative: #11283f;
+    /* Yellow mixed into navy turns olive, so in dark mode the chip brightens a little and its text turns yellow. */
+    --chip-hover: #1c3a57;
+    --on-chip-hover: #ffc83d;
     --warning: #4a3410;
     --on-warning: #ffd99a;
     --focus: #8fb1ff;
@@ -62,6 +71,7 @@
   --color-on-accent: var(--on-accent);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
+  --color-on-negative: var(--on-negative);
   --color-warning: var(--warning);
   --color-on-warning: var(--on-warning);
   --color-focus: var(--focus);
@@ -166,11 +176,12 @@
   color: var(--color-foreground);
   font-weight: 700;
   cursor: pointer;
-  transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   &:hover:not(:disabled) {
     transform: translateY(-2px);
-    background: var(--color-surface-2);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--color-foreground) 15%, transparent);
+    border-color: var(--color-positive);
+    background: color-mix(in srgb, var(--color-positive) 14%, var(--color-surface));
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--color-positive) 25%, transparent);
   }
   &:active:not(:disabled) {
     transform: translateY(0) scale(0.97);
@@ -182,6 +193,92 @@
   }
 }
 
+/* An action that removes or ends something: remove, leave, reject, decline, archive. Red, so it is not mistaken for a
+   harmless one; the words say what happens, the colour only warns. */
+@utility btn-danger {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 2px solid var(--color-negative);
+  border-radius: 9999px;
+  background: transparent;
+  padding: 0 1.25rem;
+  color: var(--color-negative);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  &:hover:not(:disabled) {
+    transform: translateY(-2px);
+    background: var(--color-negative);
+    color: var(--color-on-negative);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--color-negative) 35%, transparent);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/* A choice among siblings: tabs, filters, the split strategy, the main navigation. It never moves on hover, because it
+   often sits in a row that scrolls sideways, and such a row cuts off anything that sticks out (the lifted tabs did).
+   Selected or current comes from what the component already sets (an ARIA attribute, or a checked radio inside the
+   chip), so no second class says the same thing. */
+@utility chip {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  border: 2px solid var(--color-line);
+  border-radius: 9999px;
+  background: var(--color-surface);
+  padding: 0 1.25rem;
+  color: var(--color-foreground);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  /* In the top bar the navigation stays flat until it is hovered or current. */
+  header & {
+    border-color: transparent;
+    background: transparent;
+  }
+  &:hover:not([aria-selected="true"], [aria-pressed="true"], :has(> input:checked)) {
+    border-color: var(--color-accent);
+    background: var(--chip-hover);
+    color: var(--on-chip-hover);
+  }
+  &[aria-current="page"]:not(:hover) {
+    background: var(--color-surface-2);
+  }
+  &[aria-selected="true"],
+  &[aria-pressed="true"],
+  &:has(> input:checked) {
+    border-color: var(--color-foreground);
+    background: var(--color-foreground);
+    color: var(--color-background);
+  }
+}
+
+/* A text button or a back link: underlined, turns teal on hover. */
+@utility link-action {
+  font-weight: 700;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 150ms ease, text-decoration-thickness 150ms ease;
+  &:hover {
+    color: var(--color-positive);
+    text-decoration-thickness: 3px;
+  }
+}
+
 /* A raised surface: forms, lists of rows. */
 @utility card {
   border: 1.5px solid var(--color-line);
@@ -189,20 +286,12 @@
   background: var(--color-surface);
 }
 
-/* Hover feedback for the other interactive elements: tabs, links styled as rows, checkboxes and radios. */
+/* A smooth change for the interactive elements without a named utility: links styled as rows, checkboxes. */
 @layer base {
-  [role="tab"],
   a,
   summary,
-  input[type="checkbox"],
-  input[type="radio"],
-  label:has(> input[type="radio"]) {
+  input[type="checkbox"] {
     transition: transform 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
-  }
-  [role="tab"]:not([aria-selected="true"]):hover,
-  label:has(> input[type="radio"]:not(:checked)):hover {
-    transform: translateY(-2px);
-    background: var(--color-surface-2);
   }
 }
 
@@ -210,8 +299,9 @@
 @media (prefers-reduced-motion: reduce) {
   .btn-primary,
   .btn-secondary,
-  [role="tab"],
-  label:has(> input[type="radio"]) {
+  .btn-danger,
+  .chip,
+  .link-action {
     transition-duration: 1ms !important;
     transform: none !important;
   }

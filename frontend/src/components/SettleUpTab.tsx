@@ -173,7 +173,7 @@ function RejectPaymentForm({ payment, onDone, onCancel }: { payment: SettlementP
       <p className="-mt-3 text-sm text-muted">Say why you reject it, so {payment.fromDebtorName} can fix it.</p>
       <ErrorBanner error={error} />
       <div className="flex flex-wrap gap-3">
-        <button type="submit" disabled={busy || !reason.trim()} className="btn-primary">
+        <button type="submit" disabled={busy || !reason.trim()} className="btn-danger">
           Reject payment
         </button>
         <button type="button" onClick={onCancel} className="btn-secondary">
@@ -232,7 +232,7 @@ function WaitingPaymentRow({ payment, onReject }: { payment: SettlementPayment; 
           disabled={busy}
           onClick={onReject}
           aria-label={`Reject payment from ${payment.fromDebtorName}`}
-          className="btn-secondary"
+          className="btn-danger"
         >
           Reject with reason
         </button>
