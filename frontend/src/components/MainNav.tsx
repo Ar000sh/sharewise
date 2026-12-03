@@ -38,7 +38,7 @@ function SignedInNav() {
       >
         Inbox
         {count > 0 && (
-          <span aria-hidden="true" className="rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent">
+          <span aria-hidden="true" className="rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent ring-2 ring-surface">
             {count}
           </span>
         )}

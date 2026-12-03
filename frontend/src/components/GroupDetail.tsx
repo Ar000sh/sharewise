@@ -64,7 +64,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
           >
             {t}
             {t === "Settle up" && waiting > 0 && (
-              <span aria-hidden="true" className="ml-2 rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent">
+              <span aria-hidden="true" className="ml-2 rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent ring-2 ring-surface">
                 {waiting}
               </span>
             )}
