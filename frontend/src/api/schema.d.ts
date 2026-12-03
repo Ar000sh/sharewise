@@ -272,6 +272,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/groups/{groupId}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the group at a zero balance, including the last-admin guard */
+        post: operations["leaveGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/members/{userId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An admin removes an active member at a zero balance. Removing oneself or another admin is refused (an admin leaves on their own, POST /groups/{groupId}/leave). */
+        post: operations["removeMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations": {
         parameters: {
             query?: never;
@@ -392,7 +431,7 @@ export interface paths {
         /** Expenses of the group, newest first */
         get: operations["listExpenses"];
         put?: never;
-        /** Record an expense. Only splitStrategy EQUAL is supported in Ex4. */
+        /** Record an expense. */
         post: operations["recordExpense"];
         delete?: never;
         options?: never;
@@ -676,7 +715,7 @@ export interface components {
             title?: string;
             status: number;
             /** @enum {string} */
-            code: "LIFECYCLE_CONFLICT" | "BALANCES_NOT_ZERO" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING" | "EXPENSE_NOT_FOUND" | "EXPENSE_NOT_EDITABLE" | "ARCHIVE_NOT_FOUND" | "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SPLIT_NOT_SUPPORTED" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "CANNOT_REMOVE_YOURSELF" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN";
+            code: "LIFECYCLE_CONFLICT" | "BALANCES_NOT_ZERO" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING" | "EXPENSE_NOT_FOUND" | "EXPENSE_NOT_EDITABLE" | "ARCHIVE_NOT_FOUND" | "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SPLIT_NOT_SUPPORTED" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN";
             detail?: string;
         };
         User: {
@@ -1039,24 +1078,6 @@ export interface components {
                  *       "status": 410,
                  *       "code": "INVITATION_EXPIRED",
                  *       "detail": "This invitation has expired"
-                 *     }
-                 */
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description A domain rule was violated. code is one of AMOUNT_NOT_POSITIVE, PAYER_NOT_IN_GROUP, PARTICIPANT_NOT_IN_GROUP, NO_PARTICIPANTS, RECORDER_NOT_PARTICIPANT, GROUP_NOT_OPEN, SPLIT_NOT_SUPPORTED. GROUP_NOT_OPEN means the group is archived (also for settlement calls). */
-        DomainRule: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "type": "about:blank",
-                 *       "title": "Unprocessable Entity",
-                 *       "status": 422,
-                 *       "code": "PAYER_NOT_IN_GROUP",
-                 *       "detail": "The payer is not a member of this group"
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Problem"];
@@ -2092,6 +2113,94 @@ export interface operations {
             };
         };
     };
+    leaveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership changed to FORMER_MEMBER */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Caller is not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group or member not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership changed to FORMER_MEMBER */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Caller is not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group or member not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nonzero balance, the group is closed, or caller tried to remove themselves or another admin */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listPendingInvitations: {
         parameters: {
             query?: never;
@@ -2372,10 +2481,18 @@ export interface operations {
                  *       "date": "2027-06-01",
                  *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000001",
                  *       "participants": [
-                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000001" },
-                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000002" },
-                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000003" },
-                 *         { "participantId": "aaaaaaaa-0000-0000-0000-000000000004" }
+                 *         {
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001"
+                 *         },
+                 *         {
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002"
+                 *         },
+                 *         {
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003"
+                 *         },
+                 *         {
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004"
+                 *         }
                  *       ],
                  *       "splitStrategy": "EQUAL"
                  *     }
@@ -2427,7 +2544,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotAMember"];
             404: components["responses"]["GroupNotFound"];
-            /** @description A domain rule was violated (see the DomainRule response for the codes). RECORDER_NOT_PARTICIPANT: the member who records the expense must be one of its participants (R18). */
+            /** @description A domain rule was violated (see the DomainRule response for the codes). RECORDER_NOT_PARTICIPANT: the member who records the expense must be one of its participants (R18). SHARES_NOT_TOTAL: with EXACT the amounts do not add up to the total (R4). PERCENTAGES_NOT_100: with PERCENTAGE the percentages do not add up to 100 (R4). AMOUNT_NOT_POSITIVE also covers a zero or negative value per participant. */
             422: {
                 headers: {
                     [name: string]: unknown;

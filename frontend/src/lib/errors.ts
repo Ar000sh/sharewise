@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   ALREADY_ADMIN: "This member is already an admin.",
   LAST_ADMIN: "You are the last admin. Make another member an admin before you leave.",
   CANNOT_REMOVE_YOURSELF: "You cannot remove yourself. Use Leave group instead.",
+  CANNOT_REMOVE_ADMIN: "An admin cannot remove another admin. An admin leaves the group on their own.",
   NOTIFICATION_NOT_FOUND: "This entry no longer exists.",
   AMOUNT_NOT_POSITIVE: "Amounts and percentages must be greater than zero.",
   PAYER_NOT_IN_GROUP: "The payer is not a member of this group.",

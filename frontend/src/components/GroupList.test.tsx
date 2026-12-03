@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/lib/api";
 import { CreateGroupForm } from "@/components/CreateGroupForm";
 import { GroupList } from "@/components/GroupList";
+import { CurrentUserProvider } from "@/lib/currentUser";
 import { renderWithQueryClient } from "@/lib/renderWithQueryClient";
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
@@ -27,6 +28,35 @@ describe("GroupList", () => {
     expect(screen.getByText("4 members")).toBeInTheDocument();
     expect(screen.getByText("1 member")).toBeInTheDocument();
     expect(apiMock).toHaveBeenCalledWith("/groups");
+  });
+
+  it("showsMyBalancePerGroupAndTheTotalsAcrossAllGroups", async () => {
+    // given Alice is owed 540,00 in Mallorca and owes 48,50 for the flat
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/me") return { userId: "u1", displayName: "Alice", username: "alice" };
+      if (path === "/groups/g1/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "540.00" }];
+      if (path === "/groups/g2/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "-48.50" }];
+      if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
+      return [
+        { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 3 },
+        { id: "g2", name: "Flat", status: "OPEN", memberCount: 2 },
+      ];
+    });
+
+    // when
+    renderWithQueryClient(
+      <CurrentUserProvider>
+        <GroupList />
+      </CurrentUserProvider>,
+    );
+
+    // then each group says what it means for her, and the overview adds them up
+    expect(await screen.findByRole("link", { name: /Mallorca 2027.*\+540,00 €.*you are owed/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Flat.*-48,50 €.*you owe/ })).toBeInTheDocument();
+    const overview = screen.getByRole("region", { name: "Across all groups" });
+    expect(overview).toHaveTextContent("Owed to you+540,00 €");
+    expect(overview).toHaveTextContent("You owe-48,50 €");
+    expect(overview).toHaveTextContent("In total+491,50 €");
   });
 
   it("showsTheStatusOfEachGroupInWords", async () => {

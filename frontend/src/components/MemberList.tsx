@@ -18,7 +18,7 @@ type Props = {
   balances?: Balance[];
   /** Set only for an admin: then every member who is not an admin yet gets a "Make admin" button. */
   promote?: { groupId: string; onPromoted: () => void };
-  /** Set only for an admin: then every other member gets a "Remove" button (J11; the backend checks R11). */
+  /** Set only for an admin: then every member who is not an admin gets a "Remove" button (J11; the backend checks R11). */
   remove?: { groupId: string; onRemoved: () => void };
   /** People who left or were removed (R13), listed under the members. */
   formerMembers?: Member[];
@@ -97,7 +97,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
                 Make admin
               </button>
             )}
-            {remove && m.userId !== currentUserId && (
+            {remove && m.userId !== currentUserId && m.role !== "ADMIN" && (
               <button
                 type="button"
                 onClick={() => setRemoving(m)}

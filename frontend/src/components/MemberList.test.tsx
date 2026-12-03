@@ -59,6 +59,18 @@ describe("MemberList", () => {
     expect(screen.queryByRole("button", { name: "Remove Alice" })).not.toBeInTheDocument();
   });
 
+  it("offersNoRemoveForAnotherAdmin", () => {
+    // given Carol is an admin too
+    const withCarol = [...members, { userId: "u3", displayName: "Carol", role: "ADMIN" as const }];
+
+    // when Alice (an admin) looks at the list
+    render(<MemberList members={withCarol} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
+
+    // then she can remove Bob, but not Carol (the backend refuses it too: CANNOT_REMOVE_ADMIN)
+    expect(screen.getByRole("button", { name: "Remove Bob" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Carol" })).not.toBeInTheDocument();
+  });
+
   it("removesTheMemberOnlyAfterConfirmingAndTellsTheParent", async () => {
     // given
     apiMock.mockResolvedValue(undefined);

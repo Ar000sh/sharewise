@@ -393,27 +393,30 @@ describe("Inbox", () => {
     expect(apiMock).toHaveBeenCalledWith("/invitations/i1/decline", { method: "POST" });
   });
 
-  it("clickingAnUnreadEntryMarksItRead", async () => {
-    backend();
-
-    await renderOpened();
-    await userEvent.click(screen.getByRole("button", { name: /bob tester joined/i }));
-
-    expect(apiMock).toHaveBeenCalledWith("/notifications/n1/read", { method: "POST" });
-  });
-
-  it("markAllAsReadPostsToReadAllAndReloads", async () => {
+  it("openingTheInboxReadsEveryEntryButKeepsTheNewBadgeForThisVisit", async () => {
+    // given one unread entry
     backend((path) => {
       if (path === "/notifications/read-all") {
         inbox = { ...inbox, notifications: { unreadCount: 0, items: [{ ...entry, readAt: "2027-06-02T10:00:00Z" }] } };
       }
     });
 
+    // when the page opens
     await renderOpened();
-    await userEvent.click(screen.getByRole("button", { name: /mark all as read/i }));
 
-    expect(apiMock).toHaveBeenCalledWith("/notifications/read-all", { method: "POST" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: /mark all as read/i })).not.toBeInTheDocument());
+    // then everything is read without a click, and the entry still says "New" on this visit
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/notifications/read-all", { method: "POST" }));
+    expect(screen.getByText("New")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /mark all as read/i })).not.toBeInTheDocument();
+  });
+
+  it("openingAnInboxWithNothingUnreadSendsNothing", async () => {
+    inbox = { ...inbox, notifications: { unreadCount: 0, items: [{ ...entry, readAt: "2027-06-02T10:00:00Z" }] } };
+    backend();
+
+    await renderOpened();
+
+    expect(apiMock).not.toHaveBeenCalledWith("/notifications/read-all", { method: "POST" });
     expect(screen.queryByText("New")).not.toBeInTheDocument();
   });
 
@@ -456,6 +459,8 @@ describe("Inbox", () => {
   it("asksAgainEveryThirtySeconds", async () => {
     // given (asking again when the window gets focus is TanStack Query's default, design 2026-11-11)
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    // nothing unread, so opening the page sends no read-all and its reload (counted below)
+    inbox = { ...inbox, notifications: { unreadCount: 0, items: [] } };
     backend();
     renderWithQueryClient(<Inbox />);
     await vi.waitFor(() => expect(apiMock).toHaveBeenCalledTimes(1));

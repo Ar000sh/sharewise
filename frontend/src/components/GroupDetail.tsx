@@ -101,6 +101,9 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             remove={isAdmin && !closed ? { groupId: group.id, onRemoved: markChanged } : undefined}
           />
           {isAdmin && !closed && <InviteForm groupId={group.id} />}
+          {!closed && (
+            <p className="text-sm text-muted">Leaving the group, or removing someone, works only at a balance of 0,00 €.</p>
+          )}
           {!closed && <LeaveGroup groupId={group.id} groupName={group.name} />}
         </section>
       )}
