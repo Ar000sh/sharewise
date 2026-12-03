@@ -39,11 +39,16 @@ navy outline, so a destructive action (Remove, Leave, Reject) looks like a harml
 ## Contrast (checked by script, WCAG ratios, text needs 4.5)
 | Pairing | Light | Dark |
 |---|---|---|
-| text on chip hover tint | 13.15 | 6.26 |
+| text on chip hover tint | 13.15 | 7.58 (yellow text on `#1c3a57`, see below) |
 | text on `btn-secondary` hover tint | 12.25 | 9.36 |
 | red text of `btn-danger` on page / surface | 6.28 / 6.57 | 8.68 / 7.31 |
 | `on-negative` on red fill | 6.57 | 7.48 |
 | teal `link-action` hover on page / surface | 5.82 / 6.09 | 9.95 / 8.37 |
+
+**Decision changed while building (03.12):** the screenshots showed the 30 % yellow tint over dark navy as a muddy olive.
+The chip hover now has its own tokens, `--chip-hover` and `--on-chip-hover`: light keeps the yellow tint with navy text,
+dark brightens the navy to `#1c3a57` with yellow text. The tab row also got padding cancelled by a negative margin, so
+the focus ring is not cut off by the scrolling row.
 
 ## Calls (taken without asking, easy to change)
 - Waive debt stays as it is (generous act, not destructive). Lock and Unlock expenses stay secondary (reversible). Sign out stays secondary.

@@ -17,6 +17,9 @@
   --positive: #0a6e69;
   --negative: #b42318;
   --on-negative: #ffffff;
+  /* A hovered chip: a light yellow tint in light mode. */
+  --chip-hover: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --on-chip-hover: #11283f;
   --warning: #ffe3b8;
   --on-warning: #5b3200;
   --focus: #1d4ed8;
@@ -43,6 +46,9 @@
     --negative: #ff9d8f;
     /* White on the light coral would be too weak (contrast 2.0); navy reads at 7.5. */
     --on-negative: #11283f;
+    /* Yellow mixed into navy turns olive, so in dark mode the chip brightens a little and its text turns yellow. */
+    --chip-hover: #1c3a57;
+    --on-chip-hover: #ffc83d;
     --warning: #4a3410;
     --on-warning: #ffd99a;
     --focus: #8fb1ff;
@@ -243,7 +249,8 @@
   }
   &:hover:not([aria-selected="true"], [aria-pressed="true"]) {
     border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
+    background: var(--chip-hover);
+    color: var(--on-chip-hover);
   }
   &[aria-current="page"]:not(:hover) {
     background: var(--color-surface-2);
