@@ -164,7 +164,7 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
                             type="button"
                             onClick={() => setRemoving(e)}
                             aria-label={`Remove ${e.title}`}
-                            className="btn-secondary"
+                            className="btn-danger"
                           >
                             Remove
                           </button>
@@ -211,7 +211,7 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
           </p>
           <ErrorBanner error={removeError} />
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void remove(removing)} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void remove(removing)} disabled={busy} className="btn-danger">
               Remove expense
             </button>
             <button type="button" onClick={closeRemove} className="btn-secondary">

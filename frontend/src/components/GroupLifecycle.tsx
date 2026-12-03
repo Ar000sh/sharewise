@@ -9,8 +9,8 @@ import { api } from "@/lib/api";
 type GroupStatus = components["schemas"]["Group"]["status"];
 type Action = "close" | "reopen" | "archive";
 
-/** What each admin action is called, what its dialog says, and its button. */
-const ACTIONS: Record<Action, { title: string; text: string; button: string }> = {
+/** What each admin action is called, what its dialog says, and its button; a final action gets the red danger style. */
+const ACTIONS: Record<Action, { title: string; text: string; button: string; final?: boolean }> = {
   close: {
     title: "Lock expenses?",
     text: "Nobody can add, correct or remove expenses any more; settling up still works. Balances do not have to be 0. When everybody is settled, an admin archives the group. You can unlock the expenses until then.",
@@ -25,6 +25,7 @@ const ACTIONS: Record<Action, { title: string; text: string; button: string }> =
     title: "Archive the group?",
     text: "Archiving is final: the group becomes read-only history. It only works when every balance is 0.",
     button: "Archive group",
+    final: true,
   },
 };
 
@@ -88,7 +89,7 @@ export function GroupLifecycle({
       {available.length > 0 && (
         <div className="flex flex-wrap gap-3">
           {available.map((a) => (
-            <button key={a} type="button" onClick={() => setAction(a)} className="btn-secondary">
+            <button key={a} type="button" onClick={() => setAction(a)} className={ACTIONS[a].final ? "btn-danger" : "btn-secondary"}>
               {ACTIONS[a].button}
             </button>
           ))}
@@ -99,7 +100,7 @@ export function GroupLifecycle({
           <p>{ACTIONS[action].text}</p>
           <ErrorBanner error={error} />
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void run(action)} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void run(action)} disabled={busy} className={ACTIONS[action].final ? "btn-danger" : "btn-primary"}>
               {ACTIONS[action].button}
             </button>
             <button type="button" onClick={close} className="btn-secondary">

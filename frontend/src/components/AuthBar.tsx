@@ -20,7 +20,7 @@ export function AuthBar() {
         href="/profile"
         aria-current={onProfile ? "page" : undefined}
         aria-label={`Profile: ${user.displayName}`}
-        className={`inline-flex min-h-11 items-center gap-2 rounded-full pr-3 pl-1 font-bold ${onProfile ? "bg-surface-2" : ""}`}
+        className="chip pr-3 pl-1"
       >
         <Avatar userId={user.userId} name={user.displayName} />
         <span className="hidden sm:inline">{user.displayName}</span>
