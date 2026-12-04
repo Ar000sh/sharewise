@@ -48,7 +48,7 @@ export function RemoveExpenseForm({
     return (
       <button
         type="button"
-        className="text-sm underline"
+        className="link-action self-start text-sm"
         onClick={() => setRemoving(true)}
       >
         Remove expense
@@ -77,7 +77,7 @@ export function RemoveExpenseForm({
         <button
           type="submit"
           disabled={busy || !reason.trim()}
-          className="btn-secondary"
+          className="btn-danger"
         >
           Confirm removal
         </button>

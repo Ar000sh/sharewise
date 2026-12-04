@@ -49,7 +49,9 @@ export function GroupDetail({ groupId }: { groupId: string }) {
       <GroupHero group={group} currentUserId={me?.userId} waiting={waiting} onOpenSettleUp={() => setTab("Settle up")} />
       <GroupLifecycle groupId={group.id} isAdmin={isAdmin} />
       <ErrorBanner error={error} />
-      <div role="tablist" aria-label="Group sections" className="flex gap-2 overflow-x-auto pb-1">
+      {/* The padding, cancelled by the negative margin, leaves room for the focus ring, which the scrolling row would
+          otherwise cut off. */}
+      <div role="tablist" aria-label="Group sections" className="-m-2 flex gap-2 overflow-x-auto p-2">
         {TABS.map((t) => (
           <button
             key={t}
@@ -58,11 +60,11 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             aria-selected={tab === t}
             aria-label={t === "Settle up" && waiting > 0 ? `Settle up, ${waiting} waiting` : undefined}
             onClick={() => setTab(t)}
-            className={`min-h-11 shrink-0 rounded-full border-2 px-5 font-bold ${tab === t ? "border-foreground bg-foreground text-background" : "bg-surface"}`}
+            className="chip"
           >
             {t}
             {t === "Settle up" && waiting > 0 && (
-              <span aria-hidden="true" className="ml-2 rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent">
+              <span aria-hidden="true" className="ml-2 rounded-full bg-accent px-2 text-xs font-extrabold text-on-accent ring-2 ring-surface">
                 {waiting}
               </span>
             )}

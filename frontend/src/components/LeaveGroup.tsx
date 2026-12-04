@@ -34,7 +34,7 @@ export function LeaveGroup({ groupId, groupName }: { groupId: string; groupName:
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="btn-secondary self-start">
+      <button type="button" onClick={() => setOpen(true)} className="btn-danger self-start">
         Leave group
       </button>
       {open && (
@@ -42,7 +42,7 @@ export function LeaveGroup({ groupId, groupName }: { groupId: string; groupName:
           <p>You will no longer see this group. Old expenses keep your name. This only works when your balance is 0.</p>
           <ErrorBanner error={error} />
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void leave()} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void leave()} disabled={busy} className="btn-danger">
               Leave group
             </button>
             <button type="button" onClick={close} className="btn-secondary">

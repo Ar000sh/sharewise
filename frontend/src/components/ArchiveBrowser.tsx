@@ -64,7 +64,7 @@ function ArchiveDetails({ archive, baseline }: { archive: Archive; baseline?: Ar
       {error && <p role="alert">{error}</p>}
     </div>
     <div className="flex flex-wrap gap-2 p-4" role="group" aria-label="Archive sections">
-      {[['expenses', 'Expenses'], ['changes', 'Changes and revisions'], ['payments', 'Payments'], ['members', 'Members and balances']].map(([value, label]) => <button type="button" key={value} className={tab === value ? "btn-primary" : "btn-secondary"} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      {[['expenses', 'Expenses'], ['changes', 'Changes and revisions'], ['payments', 'Payments'], ['members', 'Members and balances']].map(([value, label]) => <button type="button" key={value} className="chip" aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </div>
     {tab === "changes" && <ArchiveChanges archive={archive} baseline={baseline} />}
     {tab === "expenses" && <RecordBrowser label="Archive expenses" records={snapshot.finances.expenses.map(e => ({ ...e, personId: e.paidBy, person: name(e.paidBy), cents: amountToCents(e.totalAmount) }))}>
