@@ -220,11 +220,19 @@ async function prePush() {
 	}
 	const groups = groupsToRun(files);
 	const skipped = Object.keys(CHECKS).filter((group) => !groups.includes(group));
-	console.log(`gate: running ${groups.join(', ')} at the same time${skipped.length > 0 ? `; skipped (not touched by this push, CI runs them): ${skipped.join(', ')}` : ''}`);
+	const mode = isWindows ? 'sequentially on Windows' : 'at the same time';
+	console.log(`gate: running ${groups.join(', ')} ${mode}${skipped.length > 0 ? `; skipped (not touched by this push, CI runs them): ${skipped.join(', ')}` : ''}`);
 	if (groups.includes('backend') && spawnSync('docker info', { shell: true, stdio: 'ignore' }).status !== 0) {
 		fail('Docker is not running. The backend tests need it: start Docker Desktop and push again.');
 	}
-	await Promise.all(groups.map(runGroup));
+	if (isWindows) {
+		for (const group of groups) {
+			await runGroup(group);
+		}
+	}
+	else {
+		await Promise.all(groups.map(runGroup));
+	}
 }
 
 // The checks of the complete gate, in groups that do not depend on each other. pre-push runs the groups a push needs at
