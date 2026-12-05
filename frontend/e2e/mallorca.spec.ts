@@ -196,6 +196,7 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
   await page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` }).click();
   await expect(page).toHaveURL(/\/profile/);
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Sign out" }).click();
   // Without an id_token_hint (F4) Keycloak asks once before it ends the session.
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page).toHaveURL(/\/login/);

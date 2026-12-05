@@ -347,9 +347,30 @@ input[type="checkbox"] {
 }
 
 .pf-v5-c-alert.pf-m-danger {
-  border-color: var(--sw-negative);
+  border: 2px solid var(--sw-negative) !important;
+  background-color: color-mix(in srgb, var(--sw-negative) 12%, var(--sw-surface)) !important;
+  color: var(--sw-negative) !important;
   --pf-v5-c-alert--m-danger__title--Color: var(--sw-negative);
   --pf-v5-c-alert--m-danger__icon--Color: var(--sw-negative);
+}
+
+.pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__title,
+.pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__description {
+  color: var(--sw-negative) !important;
+}
+
+.pf-v5-c-helper-text__item.pf-m-error,
+.pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text,
+.pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-icon,
+.kc-feedback-text,
+[id^="input-error"] {
+  color: var(--sw-negative) !important;
+  font-weight: 600;
+}
+
+.pf-v5-c-form-control.pf-m-error,
+.pf-v5-c-form-control:has([aria-invalid="true"]) {
+  border-color: var(--sw-negative) !important;
 }
 
 .pf-v5-c-alert.pf-m-warning {

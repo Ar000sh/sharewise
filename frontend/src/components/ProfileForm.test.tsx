@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProfilePage from "@/app/profile/page";
@@ -95,6 +95,7 @@ describe("ProfileForm", () => {
   });
 
   it("rendersThemeSwitcherAndSignOutFormOnTheProfilePage", async () => {
+    const user = userEvent.setup();
     vi.stubGlobal("location", { ...window.location, pathname: "/profile", search: "" });
     apiMock.mockResolvedValue({ userId: "u1", displayName: "Alice", username: "alice" });
 
@@ -107,8 +108,13 @@ describe("ProfileForm", () => {
     expect(await screen.findByLabelText("Display name")).toHaveValue("Alice");
     expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeInTheDocument();
 
-    const signOutButton = screen.getByRole("button", { name: "Sign out" });
-    expect(signOutButton.closest("form")).toHaveAttribute("method", "post");
-    expect(signOutButton.closest("form")).toHaveAttribute("action", "/api/auth/logout");
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    const dialog = screen.getByRole("dialog", { name: "Sign out?" });
+    const confirmSignOut = within(dialog).getByRole("button", { name: "Sign out" });
+    expect(confirmSignOut.closest("form")).toHaveAttribute("method", "post");
+    expect(confirmSignOut.closest("form")).toHaveAttribute("action", "/api/auth/logout");
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Sign out?" })).toBeNull();
   });
 });
