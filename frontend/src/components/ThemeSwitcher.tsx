@@ -45,9 +45,7 @@ export function ThemeSwitcher({ embedded = false }: { embedded?: boolean }) {
               role="radio"
               aria-checked={selected}
               onClick={() => applyThemePreference(option.value)}
-              className={`min-h-11 rounded-full border-2 px-5 font-bold ${
-                selected ? "border-foreground bg-foreground text-background" : "bg-surface"
-              }`}
+              className="chip"
             >
               {option.label}
             </button>

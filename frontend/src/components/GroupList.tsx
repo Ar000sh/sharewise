@@ -200,9 +200,7 @@ export function GroupList() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => setTab(t)}
                   onKeyDown={(e) => onTabKeyDown(e, index)}
-                  className={`min-h-11 shrink-0 rounded-full border-2 px-5 font-bold ${
-                    selected ? "border-foreground bg-foreground text-background" : "bg-surface"
-                  }`}
+                  className="chip"
                 >
                   {label}
                 </button>

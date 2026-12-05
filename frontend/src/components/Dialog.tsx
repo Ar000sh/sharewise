@@ -48,7 +48,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-2 -mt-1 flex size-10 shrink-0 items-center justify-center rounded-full text-xl text-muted hover:bg-surface-2 hover:text-foreground"
+            className="-mr-2 -mt-1 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-xl text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
           >
             ×
           </button>

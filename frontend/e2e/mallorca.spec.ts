@@ -255,19 +255,19 @@ test("corrects and removes expenses and closes, reopens, and archives a group", 
   await removeDialog.getByRole("button", { name: "Remove expense" }).click();
   await expect(eva.getByText("Removed")).toBeVisible();
 
-  // Close -> Reopen -> Close -> Archive (balances are 0,00 EUR with 1 member)
-  await eva.getByRole("button", { name: "Close for settlement" }).click();
-  await eva.getByRole("dialog", { name: "Close for settlement?" }).getByRole("button", { name: "Close for settlement" }).click();
-  await expect(eva.getByText("Closed for settlement.")).toBeVisible();
+  // Lock expenses -> Unlock expenses -> Lock expenses -> Archive (balances are 0,00 EUR with 1 member)
+  await eva.getByRole("button", { name: "Lock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Lock expenses?" }).getByRole("button", { name: "Lock expenses" }).click();
+  await expect(eva.getByText("Expenses locked.")).toBeVisible();
   await expect(eva.getByRole("link", { name: "Add expense" })).toHaveCount(0);
 
-  await eva.getByRole("button", { name: "Reopen group" }).click();
-  await eva.getByRole("dialog", { name: "Reopen the group?" }).getByRole("button", { name: "Reopen group" }).click();
+  await eva.getByRole("button", { name: "Unlock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Unlock expenses?" }).getByRole("button", { name: "Unlock expenses" }).click();
   await expect(eva.getByText("Open", { exact: true })).toBeVisible();
   await expect(eva.getByRole("link", { name: "Add expense" }).first()).toBeVisible();
 
-  await eva.getByRole("button", { name: "Close for settlement" }).click();
-  await eva.getByRole("dialog", { name: "Close for settlement?" }).getByRole("button", { name: "Close for settlement" }).click();
+  await eva.getByRole("button", { name: "Lock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Lock expenses?" }).getByRole("button", { name: "Lock expenses" }).click();
   await eva.getByRole("button", { name: "Archive group" }).click();
   await eva.getByRole("dialog", { name: "Archive the group?" }).getByRole("button", { name: "Archive group" }).click();
   await expect(eva.getByText("Archived.")).toBeVisible();

@@ -56,10 +56,6 @@ If port 5432 is taken by another local Postgres, stop that one first (the compos
   back.
 - Admin console: http://localhost:8180 with `admin` / `admin`. These credentials are in `docker-compose.yml` and are
   for local development only.
-- **Custom Login Theme (`sharewise`):** The local realm uses the Journey-styled theme mounted from
-  `docker/keycloak-themes/sharewise`. If you already had a local `sharewise-keycloak` volume before this theme was
-  added, pick **sharewise** once in Admin Console (*Realm settings -> Themes -> Login theme*) or reset via
-  `docker compose down -v`.
 
 ### Changing or wiping Keycloak
 - Keycloak keeps its data (users and realm) in the named volume `sharewise-keycloak`. Users survive a restart and
