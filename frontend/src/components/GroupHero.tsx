@@ -60,7 +60,9 @@ export function GroupHero({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <GroupStatusBadge status={group.status} />
-        <span className="text-muted">{group.memberCount} members · EUR</span>
+        <span className="text-muted">
+          {group.memberCount} {group.memberCount === 1 ? "member" : "members"} · EUR
+        </span>
         <span aria-live="polite" className="rounded-full bg-surface px-3 py-0.5 font-bold text-muted">
           {updating ? "Updating…" : "Balances up to date"}
         </span>
@@ -73,7 +75,7 @@ export function GroupHero({
       )}
       {/* On a phone the most frequent action stays in reach at the bottom of the screen (design U7). */}
       {open && (
-        <div className="fixed right-4 bottom-4 z-10 sm:hidden">
+        <div className="fixed right-4 bottom-20 z-10 sm:hidden">
           <Link href={`/groups/${group.id}/expenses/new`} className="btn-primary min-h-14 shadow-xl">
             Add expense
           </Link>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExpenseForm } from "@/components/ExpenseForm";
-import { useCurrentUser } from "@/lib/currentUser";
+import { useCurrentUserState } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 
@@ -18,10 +18,11 @@ type GroupDetailData = components["schemas"]["GroupDetail"];
  */
 export function NewExpense({ groupId }: { groupId: string }) {
   const router = useRouter();
-  const me = useCurrentUser();
+  const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
   const { data: group, error, reload } = useApi<GroupDetailData>(`/groups/${groupId}`);
   const { markChanged } = useGroupChange(groupId);
 
+  if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
   if (error && !group) return <ErrorBanner error={error} onRetry={reload} />;
   // Only once we know who is asking: the "Paid by" default is chosen when the form first appears.
   if (!group || !me) return <p>Loading…</p>;

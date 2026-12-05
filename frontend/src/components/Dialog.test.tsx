@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Dialog } from "@/components/Dialog";
@@ -32,5 +33,23 @@ describe("Dialog", () => {
     // then the parent decides; the dialog does not close itself behind React's back
     expect(onClose).toHaveBeenCalledOnce();
     expect(screen.getByRole("dialog")).toHaveAttribute("open");
+  });
+
+  it("closeButtonAndBackdropClickCallOnClose", async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Confirm" onClose={onClose}>
+        <p>Inner</p>
+      </Dialog>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Clicking inside body does not dismiss; clicking the backdrop (<dialog> itself) does.
+    fireEvent.click(screen.getByText("Inner"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

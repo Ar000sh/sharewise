@@ -1,6 +1,7 @@
 "use client";
 
 import type { components } from "@/api/schema";
+import { Avatar } from "@/components/Avatar";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { amountToCents, formatEuro, formatSignedEuro } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
@@ -28,9 +29,12 @@ export function BalancesTab({ groupId }: { groupId: string }) {
         {balances.map((b) => {
           const cents = amountToCents(b.netBalance);
           return (
-            <li key={b.userId} className="flex justify-between gap-2 px-3 py-2">
-              <span>{b.displayName}</span>
-              <span className={`font-medium ${cents > 0 ? "text-positive" : cents < 0 ? "font-bold text-negative" : ""}`}>
+            <li key={b.userId} className="flex items-center gap-4 px-5 py-4">
+              <Avatar userId={b.userId} name={b.displayName} />
+              <span className="min-w-0 flex-1 truncate font-bold">{b.displayName}</span>
+              <span
+                className={`font-bold whitespace-nowrap tabular-nums ${cents > 0 ? "text-positive" : cents < 0 ? "text-negative" : "text-muted"}`}
+              >
                 {formatSignedEuro(cents)}
               </span>
             </li>

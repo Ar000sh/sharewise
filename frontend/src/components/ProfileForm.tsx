@@ -6,14 +6,19 @@ import { useState } from "react";
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { ErrorBanner } from "@/components/ErrorBanner";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { api } from "@/lib/api";
-import { useCurrentUser, useUpdateCurrentUser } from "@/lib/currentUser";
+import { useCurrentUserState, useUpdateCurrentUser } from "@/lib/currentUser";
 
 type User = components["schemas"]["User"];
 
 /** Shows the signed-in user's account details and lets them change their display name. */
 export function ProfileForm() {
-  const user = useCurrentUser();
+  const { user, error, reload } = useCurrentUserState();
+
+  if (error && !user) {
+    return <ErrorBanner error={error} onRetry={reload} />;
+  }
 
   if (!user) {
     return <p className="text-muted">Loading…</p>;
@@ -102,6 +107,8 @@ function ProfileFormBody({ user }: { user: User }) {
           Your sign-in name and what others use to invite you. It cannot be changed.
         </p>
       </div>
+
+      <ThemeSwitcher embedded />
 
       <ErrorBanner error={error} />
       {saved && (

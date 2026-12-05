@@ -33,7 +33,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background: #0c1b2a;
     --foreground: #f6efe2;
     --surface: #132a40;
@@ -58,6 +58,56 @@
     --person-4: #6b2f47;
     --person-5: #555a1d;
   }
+}
+
+:root[data-theme="light"] {
+  --background: #fff9ef;
+  --foreground: #11283f;
+  --surface: #ffffff;
+  --surface-2: #fdefd5;
+  --muted: #4f6174;
+  --line: #ebddc2;
+  --accent: #ffc83d;
+  --on-accent: #11283f;
+  --positive: #0a6e69;
+  --negative: #b42318;
+  --on-negative: #ffffff;
+  --chip-hover: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --on-chip-hover: #11283f;
+  --warning: #ffe3b8;
+  --on-warning: #5b3200;
+  --focus: #1d4ed8;
+  --person-1: #bfe6e3;
+  --person-2: #ffd3b8;
+  --person-3: #d4d9fa;
+  --person-4: #f8c9d9;
+  --person-5: #e2e6a8;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --background: #0c1b2a;
+  --foreground: #f6efe2;
+  --surface: #132a40;
+  --surface-2: #0a1522;
+  --muted: #aab9c9;
+  --line: #254159;
+  --accent: #ffc83d;
+  --on-accent: #11283f;
+  --positive: #5ed6cf;
+  --negative: #ff9d8f;
+  --on-negative: #11283f;
+  --chip-hover: #1c3a57;
+  --on-chip-hover: #ffc83d;
+  --warning: #4a3410;
+  --on-warning: #ffd99a;
+  --focus: #8fb1ff;
+  --person-1: #1e5552;
+  --person-2: #6a3f22;
+  --person-3: #363e78;
+  --person-4: #6b2f47;
+  --person-5: #555a1d;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -248,7 +298,7 @@
     border-color: transparent;
     background: transparent;
   }
-  &:hover:not([aria-selected="true"], [aria-pressed="true"], :has(> input:checked)) {
+  &:hover:not([aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], :has(> input:checked)) {
     border-color: var(--color-accent);
     background: var(--chip-hover);
     color: var(--on-chip-hover);
@@ -258,6 +308,7 @@
   }
   &[aria-selected="true"],
   &[aria-pressed="true"],
+  &[aria-checked="true"],
   &:has(> input:checked) {
     border-color: var(--color-foreground);
     background: var(--color-foreground);

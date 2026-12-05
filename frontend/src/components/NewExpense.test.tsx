@@ -9,7 +9,7 @@ import { lastChangedKey } from "@/lib/useGroupChange";
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/groups/g1/expenses/new" }));
 
 const apiMock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());

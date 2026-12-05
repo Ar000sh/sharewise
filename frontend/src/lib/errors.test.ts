@@ -24,6 +24,16 @@ describe("messageFor", () => {
     ["INVITATION_NOT_FOUND", "This invitation is no longer valid."],
     ["INVITATION_EXPIRED", "This invitation has expired. Ask for a new one."],
     ["RECORDER_NOT_PARTICIPANT", "The person recording an expense must be one of its participants."],
+    ["BALANCE_NOT_ZERO", "The balance must be 0 first. Settle up, then try again."],
+    ["LAST_ADMIN", "You are the last admin. Make another member an admin before you leave."],
+    ["CANNOT_REMOVE_YOURSELF", "You cannot remove yourself. Use Leave group instead."],
+    ["GROUP_NOT_OPEN", "This group is closed for settlement or archived, so this is not possible right now."],
+    ["GROUP_NOT_CLOSED", "The group is not closed for settlement."],
+    ["GROUP_ARCHIVED", "This group is archived and can no longer change."],
+    ["EXPENSE_NOT_FOUND", "This expense does not exist."],
+    ["NOT_ALLOWED_TO_CHANGE_EXPENSE", "Only the person who recorded or paid this expense, or an admin, can change it."],
+    ["EXPENSE_REMOVED", "This expense was removed and can no longer change."],
+    ["FORMER_MEMBER_INVOLVED", "Somebody in this expense has left the group, so it can no longer change."],
   ])("hasAReadableMessageFor%s", (code, message) => {
     expect(messageFor(new ApiError(404, code, "raw detail"))).toBe(message);
   });

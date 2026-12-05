@@ -20,7 +20,7 @@ export function Toast({
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg"
+      className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg sm:bottom-4"
     >
       {message}
     </div>

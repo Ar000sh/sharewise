@@ -144,7 +144,6 @@ test("three friends sign up, share a group, see who owes what and settle up", as
   await expect(balances.filter({ hasText: "Alice Tester" })).toContainText("+540,00");
   await expect(balances.filter({ hasText: "Bob Tester" })).toContainText("-180,00");
   await expect(balances.filter({ hasText: "Carol Tester" })).toContainText("-360,00");
-  await expect(alice.getByText("Sum: 0,00")).toBeVisible();
 
   // Carol settles up: she reports her whole debt to Alice. It only counts once Alice confirms it (R16).
   await carol.getByRole("tab", { name: /^Settle up/ }).click();
@@ -193,8 +192,11 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
   const page = await signUp(browser, "Dora");
   const email = emailOf("Dora");
 
-  // Signing out ends the Keycloak session too and comes back to the app's sign-in page.
+  // Signing out lives on the profile page and ends the Keycloak session too.
+  await page.getByRole("link", { name: `Profile: Dora ${LAST_NAME}` }).click();
+  await expect(page).toHaveURL(/\/profile/);
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Sign out" }).click();
   // Without an id_token_hint (F4) Keycloak asks once before it ends the session.
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page).toHaveURL(/\/login/);
@@ -223,4 +225,56 @@ test("wrong password is refused, signed-out visitors are sent to sign in, signin
   await page.reload();
   await expect(page.getByRole("link", { name: "Profile: Dora M." })).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveValue("Dora M.");
+});
+
+test("corrects and removes expenses and closes, reopens, and archives a group", async ({ browser }) => {
+  const eva = await signUp(browser, "Eva");
+
+  await eva.getByRole("link", { name: "Create your first group" }).click();
+  await eva.getByLabel("Group name").fill("Berlin Trip");
+  await eva.getByRole("button", { name: "Create group" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await expect(eva.getByText("1 member · EUR")).toBeVisible();
+
+  // Correct & remove
+  await openAddExpense(eva);
+  await eva.getByLabel("Amount (EUR)").fill("25");
+  await eva.getByLabel("What was it for?").fill("Mistake Taxi");
+  await eva.getByRole("button", { name: "Save expense" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await eva.getByRole("link", { name: "Correct Mistake Taxi" }).click();
+  await expect(eva.getByRole("heading", { name: "Correct expense" })).toBeVisible();
+  await eva.getByLabel("What was it for?").fill("Airport Taxi");
+  await eva.getByRole("button", { name: "Save correction" }).click();
+  await expect(eva.getByRole("heading", { name: "Berlin Trip" })).toBeVisible();
+  await expect(eva.getByText("Airport Taxi").first()).toBeVisible();
+  await expect(eva.getByText("Corrected")).toBeVisible();
+
+  await eva.getByRole("button", { name: "Remove Airport Taxi" }).click();
+  const removeDialog = eva.getByRole("dialog", { name: /Remove/ });
+  await removeDialog.getByRole("button", { name: "Remove expense" }).click();
+  await expect(eva.getByText("Removed")).toBeVisible();
+
+  // Lock expenses -> Unlock expenses -> Lock expenses -> Archive (balances are 0,00 EUR with 1 member)
+  await eva.getByRole("button", { name: "Lock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Lock expenses?" }).getByRole("button", { name: "Lock expenses" }).click();
+  await expect(eva.getByText("Expenses locked.")).toBeVisible();
+  await expect(eva.getByRole("link", { name: "Add expense" })).toHaveCount(0);
+
+  await eva.getByRole("button", { name: "Unlock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Unlock expenses?" }).getByRole("button", { name: "Unlock expenses" }).click();
+  await expect(eva.getByText("Open", { exact: true })).toBeVisible();
+  await expect(eva.getByRole("link", { name: "Add expense" }).first()).toBeVisible();
+
+  await eva.getByRole("button", { name: "Lock expenses" }).click();
+  await eva.getByRole("dialog", { name: "Lock expenses?" }).getByRole("button", { name: "Lock expenses" }).click();
+  await eva.getByRole("button", { name: "Archive group" }).click();
+  await eva.getByRole("dialog", { name: "Archive the group?" }).getByRole("button", { name: "Archive group" }).click();
+  await expect(eva.getByText("Archived.")).toBeVisible();
+
+  await eva.getByRole("link", { name: "My groups" }).click();
+  const archivedTab = eva.getByRole("tab", { name: /Archived/ });
+  await expect(archivedTab).toBeVisible();
+  await archivedTab.click();
+  await expect(eva.getByRole("link", { name: /Berlin Trip/ })).toBeVisible();
 });

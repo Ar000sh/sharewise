@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ProfilePage from "@/app/profile/page";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ApiError, api } from "@/lib/api";
 import { CurrentUserProvider } from "@/lib/currentUser";
@@ -91,5 +92,29 @@ describe("ProfileForm", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The name must have 1 to 100 characters");
+  });
+
+  it("rendersThemeSwitcherAndSignOutFormOnTheProfilePage", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("location", { ...window.location, pathname: "/profile", search: "" });
+    apiMock.mockResolvedValue({ userId: "u1", displayName: "Alice", username: "alice" });
+
+    renderWithQueryClient(
+      <CurrentUserProvider>
+        <ProfilePage />
+      </CurrentUserProvider>,
+    );
+
+    expect(await screen.findByLabelText("Display name")).toHaveValue("Alice");
+    expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    const dialog = screen.getByRole("dialog", { name: "Sign out?" });
+    const confirmSignOut = within(dialog).getByRole("button", { name: "Sign out" });
+    expect(confirmSignOut.closest("form")).toHaveAttribute("method", "post");
+    expect(confirmSignOut.closest("form")).toHaveAttribute("action", "/api/auth/logout");
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Sign out?" })).toBeNull();
   });
 });

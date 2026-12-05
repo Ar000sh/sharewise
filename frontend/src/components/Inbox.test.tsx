@@ -471,4 +471,26 @@ describe("Inbox", () => {
     // then
     expect(apiMock).toHaveBeenCalledTimes(2);
   });
+
+  it("showsMemberRemovedWithoutGroupLinkAndLinksActiveGroupEntries", async () => {
+    inbox = {
+      invitations: [],
+      payments: [],
+      notifications: {
+        unreadCount: 2,
+        items: [
+          { ...entry, id: "n1", type: "EXPENSE_RECORDED" },
+          { ...entry, id: "n2", type: "MEMBER_REMOVED", group: { id: "g2", name: "Old Trip" } },
+        ],
+      },
+    };
+    backend();
+
+    await renderOpened();
+
+    expect(screen.getByText("Bob Tester removed you from Old Trip")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Open group" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/groups/g1");
+  });
 });
