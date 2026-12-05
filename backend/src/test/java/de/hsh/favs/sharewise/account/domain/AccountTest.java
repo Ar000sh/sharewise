@@ -1,11 +1,8 @@
 package de.hsh.favs.sharewise.account.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.Email;
-import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 import java.util.UUID;
@@ -49,12 +46,6 @@ class AccountTest {
 		assertThat(account.email()).isEqualTo(new Email("alice@example.com"));
 		assertThat(account.username()).isEqualTo(new Username("alice"));
 		assertThat(account.status()).isEqualTo(AccountStatus.ACTIVE);
-	}
-
-	@Test
-	void displayNameRejectsNulCharacter() {
-		assertThatThrownBy(() -> new DisplayName("Alice\u0000")).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.BAD_REQUEST));
 	}
 
 }

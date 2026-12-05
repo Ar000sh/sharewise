@@ -16,10 +16,6 @@ function issuer(): string {
   return (process.env.KEYCLOAK_ISSUER ?? "http://localhost:8180/realms/sharewise").replace(/\/$/, "");
 }
 
-function internalIssuer(): string {
-  return (process.env.KEYCLOAK_INTERNAL_ISSUER ?? issuer()).replace(/\/$/, "");
-}
-
 function clientId(): string {
   return process.env.KEYCLOAK_CLIENT_ID ?? "sharewise-web";
 }
@@ -74,7 +70,7 @@ export function authorizationUrl(opts: { state: string; challenge: string; regis
 }
 
 async function tokenRequest(params: Record<string, string>): Promise<Tokens> {
-  const res = await fetch(`${internalIssuer()}/protocol/openid-connect/token`, {
+  const res = await fetch(`${issuer()}/protocol/openid-connect/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: clientId(), ...params }),
@@ -121,7 +117,7 @@ export function endSessionUrl(): string {
 /** True when Keycloak answers at all; used to show "sign-in unavailable" instead of a browser error page (F13). */
 export async function keycloakReachable(): Promise<boolean> {
   try {
-    const res = await fetch(`${internalIssuer()}/.well-known/openid-configuration`, {
+    const res = await fetch(`${issuer()}/.well-known/openid-configuration`, {
       cache: "no-store",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });

@@ -29,7 +29,7 @@ export function NewExpense({ groupId }: { groupId: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href={`/groups/${groupId}`} className="self-start font-bold">
+      <Link href={`/groups/${groupId}`} className="link-action self-start">
         ← {group.name}
       </Link>
       <h1 className="text-4xl sm:text-5xl">Add expense</h1>

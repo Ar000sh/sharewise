@@ -63,7 +63,7 @@ export function GroupList() {
       <div className="card flex flex-col gap-2 p-6">
         <h2 className="text-2xl">No groups yet</h2>
         <p className="text-muted">Create a group for a trip or a flat, or accept an invitation from your inbox.</p>
-        <Link href="/groups/new" className="self-start font-bold underline">
+        <Link href="/groups/new" className="link-action self-start">
           Create your first group
         </Link>
       </div>

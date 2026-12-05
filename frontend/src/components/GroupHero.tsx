@@ -69,7 +69,7 @@ export function GroupHero({
       </div>
       {own && <OwnBalance cents={amountToCents(own.netBalance)} />}
       {waiting > 0 && (
-        <button type="button" onClick={onOpenSettleUp} className="self-start font-bold underline">
+        <button type="button" onClick={onOpenSettleUp} className="link-action self-start">
           {waiting === 1 ? "1 payment waits for your answer" : `${waiting} payments wait for your answer`}
         </button>
       )}

@@ -76,7 +76,7 @@ function PaymentRow({
     <li className="flex flex-col gap-2 px-5 py-4">
       <span className="font-bold">{`${payment.fromDebtorName} marked ${formatEuro(amountToCents(payment.amount))} as paid to you`}</span>
       {payment.note && <span className="text-sm text-muted">Note: “{payment.note}”</span>}
-      <Link href={`/groups/${payment.groupId}`} className="self-start text-sm font-bold underline">
+      <Link href={`/groups/${payment.groupId}`} className="link-action self-start text-sm">
         Open group
       </Link>
       {!rejecting && (
@@ -95,7 +95,7 @@ function PaymentRow({
             onClick={() => setRejecting(true)}
             disabled={busy}
             aria-label={`Reject payment from ${payment.fromDebtorName}`}
-            className="btn-secondary"
+            className="btn-danger"
           >
             Reject
           </button>
@@ -114,7 +114,7 @@ function PaymentRow({
             <input className="font-normal" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
           </label>
           <span className="flex flex-wrap gap-3">
-            <button type="submit" disabled={busy || !reason.trim()} className="btn-primary">
+            <button type="submit" disabled={busy || !reason.trim()} className="btn-danger">
               Send rejection
             </button>
             <button type="button" disabled={busy} onClick={() => setRejecting(false)} className="btn-secondary">
@@ -234,7 +234,7 @@ export function Inbox() {
                     onClick={() => void decline(invitation)}
                     disabled={busyId === invitation.invitationId}
                     aria-label={`Decline invitation to ${invitation.group.name}`}
-                    className="btn-secondary"
+                    className="btn-danger"
                   >
                     Decline
                   </button>

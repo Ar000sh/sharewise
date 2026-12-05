@@ -19,8 +19,6 @@ spring:
       # An event whose listener failed or was cut off (for example by a restart) stays unfinished in
       # event_publication. Without this it is never delivered again and its balance update is lost for good.
       republish-outstanding-events-on-restart: true
-      # Remove completed outbox rows once all listeners succeeded so the table does not grow unbounded.
-      completion-mode: delete
   jpa:
     hibernate:
       ddl-auto: validate
@@ -38,7 +36,3 @@ spring:
       - classpath:db/migration/expense
       - classpath:db/migration/settlement
       - classpath:db/migration/notification
-
-sharewise:
-  security:
-    allowed-clients: sharewise-web

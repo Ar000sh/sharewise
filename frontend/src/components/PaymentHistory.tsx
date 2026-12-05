@@ -51,7 +51,7 @@ export function PaymentHistory({ groupId, currentUserId }: { groupId: string; cu
             type="button"
             aria-pressed={filter === f.status}
             onClick={() => setFilter(f.status)}
-            className={`min-h-11 rounded-full border-2 px-4 font-bold ${filter === f.status ? "border-foreground bg-foreground text-background" : "bg-surface"}`}
+            className="chip"
           >
             {f.label}
           </button>

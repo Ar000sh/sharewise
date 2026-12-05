@@ -236,10 +236,6 @@ public class Expense {
 				throw new DomainException(ErrorCode.PARTICIPANT_NOT_IN_GROUP,
 						"A participant is not a member of the group");
 			}
-			if (!share.owedShare().isPositive()) {
-				throw new DomainException(ErrorCode.AMOUNT_NOT_POSITIVE,
-						"Every participant's share must be at least 0.01 EUR");
-			}
 		}
 		if (!participants.contains(recordedBy)) {
 			throw new DomainException(ErrorCode.RECORDER_NOT_PARTICIPANT,

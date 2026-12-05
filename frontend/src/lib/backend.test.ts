@@ -125,6 +125,5 @@ describe("proxyToBackend session", () => {
     expect(res.status).toBe(201);
     const headers = fetchMock.mock.calls[0][1]?.headers as Headers;
     expect(headers.get("authorization")).toBe("Bearer abc123");
-    expect(fetchMock.mock.calls[0][1]?.signal).toBeDefined();
   });
 });

@@ -2,6 +2,7 @@ package de.hsh.favs.sharewise.group.application;
 
 import de.hsh.favs.sharewise.account.api.UserProfile;
 import de.hsh.favs.sharewise.account.api.UserProfiles;
+import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.api.InvitationId;
@@ -76,14 +77,18 @@ public class GroupService {
 
 	private final GroupRepository groups;
 
+	private final GroupMembership membership;
+
 	private final UserProfiles profiles;
 
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
 
-	GroupService(GroupRepository groups, UserProfiles profiles, ApplicationEventPublisher events, Clock clock) {
+	GroupService(GroupRepository groups, GroupMembership membership, UserProfiles profiles,
+			ApplicationEventPublisher events, Clock clock) {
 		this.groups = groups;
+		this.membership = membership;
 		this.profiles = profiles;
 		this.events = events;
 		this.clock = clock;
@@ -106,18 +111,16 @@ public class GroupService {
 	}
 
 	/**
-	 * One group with its members in a single query.
+	 * One group with its members.
 	 * @throws DomainException GROUP_NOT_FOUND, or NOT_A_MEMBER when the caller is not in
 	 * the group
 	 */
 	@Transactional(readOnly = true)
 	public GroupView getGroup(GroupId groupId, UserId caller) {
-		Group group = groups.findByIdWithMemberships(groupId.value())
+		membership.requireMember(groupId, caller);
+		return groups.findById(groupId.value())
+			.map(GroupView::of)
 			.orElseThrow(() -> new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found"));
-		if (!group.hasActiveMember(caller)) {
-			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
-		}
-		return GroupView.of(group);
 	}
 
 	/**
@@ -272,9 +275,6 @@ public class GroupService {
 	 */
 	@Transactional
 	public int expirePendingInvitations() {
-		if (!groups.tryAcquireExpiryLock()) {
-			return 0;
-		}
 		Instant now = clock.instant();
 		int expired = 0;
 		for (UUID groupId : groups.findIdsWithExpiredPendingInvitations(now)) {

@@ -103,7 +103,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
                 onClick={() => setRemoving(m)}
                 disabled={busyId === m.userId}
                 aria-label={`Remove ${m.displayName}`}
-                className="btn-secondary"
+                className="btn-danger"
               >
                 Remove
               </button>
@@ -131,7 +131,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
               type="button"
               onClick={() => void removeMember(removing)}
               disabled={busyId === removing.userId}
-              className="btn-primary"
+              className="btn-danger"
             >
               Remove {removing.displayName}
             </button>

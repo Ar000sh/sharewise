@@ -56,7 +56,7 @@ public class ExpenseService {
 	public Expense recordExpense(RecordExpenseCommand command) {
 		groups.requireMember(command.groupId(), command.caller());
 		var view = groups.view(command.groupId());
-		var shares = shares(command.totalAmount(), command.paidBy(), command.participants(), command.splitStrategy());
+		var shares = shares(command.totalAmount(), command.participants(), command.splitStrategy());
 		var recorded = Expense.record(view, command.title(), command.paidBy(), command.caller(), command.totalAmount(),
 				command.date(), shares, command.splitStrategy(), clock.instant());
 		expenses.save(recorded.expense());
@@ -76,7 +76,7 @@ public class ExpenseService {
 		groups.requireMember(command.groupId(), command.caller());
 		Expense expense = lockedExpense(command.groupId(), command.expenseId());
 		var view = groups.view(command.groupId());
-		var shares = shares(command.totalAmount(), command.paidBy(), command.participants(), command.splitStrategy());
+		var shares = shares(command.totalAmount(), command.participants(), command.splitStrategy());
 		var corrected = expense.correct(view, command.title(), command.paidBy(), command.totalAmount(), command.date(),
 				shares, command.splitStrategy(), command.reason(), command.caller(), clock.instant());
 		expenses.save(expense);
@@ -105,10 +105,9 @@ public class ExpenseService {
 	}
 
 	/** Turns the typed values into shares with the chosen split (R4). */
-	private static List<ExpenseShare> shares(Money total, UserId paidBy, List<SplitEntry> entries,
-			SplitStrategy strategy) {
+	private static List<ExpenseShare> shares(Money total, List<SplitEntry> entries, SplitStrategy strategy) {
 		return switch (strategy) {
-			case EQUAL -> EqualSplit.split(total, entries.stream().map(SplitEntry::participantId).toList(), paidBy);
+			case EQUAL -> EqualSplit.split(total, entries.stream().map(SplitEntry::participantId).toList());
 			case EXACT -> ExactSplit.split(total, entries);
 			case PERCENTAGE -> PercentageSplit.split(total, entries);
 		};

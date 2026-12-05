@@ -43,30 +43,16 @@ public interface GroupRepository extends JpaRepository<Group, UUID> {
 	@Query("""
 			select distinct g.id from Group g join g.invitations i
 			where i.status = de.hsh.favs.sharewise.group.domain.InvitationStatus.PENDING
-			and i.expiresAt < :now
-			order by g.id""")
+			and i.expiresAt < :now""")
 	List<UUID> findIdsWithExpiredPendingInvitations(@Param("now") Instant now);
-
-	/**
-	 * Non-blocking transaction-scoped advisory lock so multiple cloud replicas do not run
-	 * the invitation expiry sweep at the same time and deadlock.
-	 */
-	@Query(value = "SELECT pg_try_advisory_xact_lock(73291042)", nativeQuery = true)
-	boolean tryAcquireExpiryLock();
-
-	@Query("select distinct g from Group g left join fetch g.memberships where g.id = :id")
-	Optional<Group> findByIdWithMemberships(@Param("id") UUID id);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select g from Group g where g.id = :id")
 	Optional<Group> findByIdForUpdate(@Param("id") UUID id);
 
 	@Query("""
-			select distinct g from Group g join fetch g.memberships
-			where g.id in (
-				select g2.id from Group g2 join g2.memberships m2
-				where m2.userId = :userId and m2.status = de.hsh.favs.sharewise.group.domain.MembershipStatus.ACTIVE
-			)
+			select distinct g from Group g join g.memberships m
+			where m.userId = :userId and m.status = de.hsh.favs.sharewise.group.domain.MembershipStatus.ACTIVE
 			order by g.createdAt, g.id""")
 	List<Group> findAllByActiveMember(@Param("userId") UUID userId);
 

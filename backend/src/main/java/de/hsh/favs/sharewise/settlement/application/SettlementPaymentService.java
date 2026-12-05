@@ -1,7 +1,6 @@
 package de.hsh.favs.sharewise.settlement.application;
 
 import de.hsh.favs.sharewise.group.api.GroupMembership;
-import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
 import de.hsh.favs.sharewise.settlement.domain.PaymentStatus;
@@ -14,9 +13,7 @@ import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Clock;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -99,13 +96,12 @@ public class SettlementPaymentService {
 	/**
 	 * The creditor confirms that the money arrived (R16).
 	 * @throws DomainException with SETTLEMENT_PAYMENT_NOT_FOUND when the payment is
-	 * unknown or the caller is not a member of its group, GROUP_NOT_OPEN when the group
-	 * is archived, NOT_THE_CREDITOR, or PAYMENT_NOT_PENDING when it was already answered
+	 * unknown or the caller is not a member of its group, NOT_THE_CREDITOR, or
+	 * PAYMENT_NOT_PENDING when it was already answered, also by a concurrent answer
 	 */
 	@Transactional
 	public SettlementPayment confirm(UserId caller, SettlementPaymentId paymentId) {
 		SettlementPayment payment = loadForAnswer(caller, paymentId);
-		requireNotArchived(payment.groupId());
 		var event = payment.confirm(caller, clock.instant());
 		saveAnswer(payment);
 		events.publishEvent(event);
@@ -114,14 +110,13 @@ public class SettlementPaymentService {
 
 	/**
 	 * The creditor says the money did not arrive; the reservation is released (R16, D4).
-	 * @throws DomainException with SETTLEMENT_PAYMENT_NOT_FOUND, GROUP_NOT_OPEN,
-	 * NOT_THE_CREDITOR, PAYMENT_NOT_PENDING (as {@link #confirm}), or BAD_REQUEST when
-	 * the reason is blank or too long
+	 * @throws DomainException with SETTLEMENT_PAYMENT_NOT_FOUND, NOT_THE_CREDITOR,
+	 * PAYMENT_NOT_PENDING (as {@link #confirm}), or BAD_REQUEST when the reason is blank
+	 * or too long
 	 */
 	@Transactional
 	public SettlementPayment reject(UserId caller, SettlementPaymentId paymentId, String note) {
 		SettlementPayment payment = loadForAnswer(caller, paymentId);
-		requireNotArchived(payment.groupId());
 		var event = payment.reject(caller, note, clock.instant());
 		saveAnswer(payment);
 		events.publishEvent(event);
@@ -140,43 +135,32 @@ public class SettlementPaymentService {
 
 	/**
 	 * The PENDING payments the caller still has to answer as creditor (D10, I1), newest
-	 * first, omitting payments from archived groups or groups the caller left.
+	 * first. No archive or former-member filter: no operation produces those states yet
+	 * (A4, parked until {@code archiveGroup} or {@code leaveGroup} is built).
 	 */
 	@Transactional(readOnly = true)
 	public List<SettlementPayment> listAwaitingMyAnswer(UserId caller) {
-		Map<GroupId, Boolean> activeOpenGroups = new HashMap<>();
-		return payments.findByToCreditorAndStatusOrderByCreatedAtDesc(caller.value(), PaymentStatus.PENDING)
-			.stream()
-			.filter(payment -> activeOpenGroups.computeIfAbsent(payment.groupId(), groupId -> {
-				GroupMembershipView view = groups.view(groupId);
-				return !view.isArchived() && view.isActiveMember(caller);
-			}))
-			.toList();
+		return payments.findByToCreditorAndStatusOrderByCreatedAtDesc(caller.value(), PaymentStatus.PENDING);
 	}
 
 	/**
 	 * The checks before a payment or waiver between two people, in this order: the group
-	 * exists (GROUP_NOT_FOUND), the caller is an active member (NOT_A_MEMBER, checked
-	 * before lifecycle status so outsiders learn nothing), the group is not archived
-	 * (GROUP_NOT_OPEN), and the other person is an active member
-	 * (PARTICIPANT_NOT_IN_GROUP). Uses one snapshot call.
+	 * exists, it is not archived, the caller is a member, the other person is a member.
+	 * @throws DomainException with GROUP_NOT_FOUND, GROUP_NOT_OPEN, NOT_A_MEMBER or
+	 * PARTICIPANT_NOT_IN_GROUP
 	 */
 	private void requireGroupAcceptsSettlementBetween(GroupId group, UserId caller, UserId otherParty) {
-		GroupMembershipView view = groups.view(group);
-		if (!view.isActiveMember(caller)) {
-			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
+		if (!groups.exists(group)) {
+			throw new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found");
 		}
-		if (view.isArchived()) {
-			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group is archived");
-		}
-		if (!view.isActiveMember(otherParty)) {
-			throw new DomainException(ErrorCode.PARTICIPANT_NOT_IN_GROUP, "The other person is not in this group");
-		}
-	}
-
-	private void requireNotArchived(GroupId group) {
 		if (groups.status(group) == GroupStatus.ARCHIVED) {
 			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group is archived");
+		}
+		if (!groups.isMember(group, caller)) {
+			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
+		}
+		if (!groups.isMember(group, otherParty)) {
+			throw new DomainException(ErrorCode.PARTICIPANT_NOT_IN_GROUP, "The other person is not in this group");
 		}
 	}
 

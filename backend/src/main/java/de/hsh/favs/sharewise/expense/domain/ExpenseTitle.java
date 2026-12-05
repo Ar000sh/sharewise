@@ -10,7 +10,7 @@ public record ExpenseTitle(String value) {
 
 	public ExpenseTitle {
 		value = value == null ? "" : value.strip();
-		if (value.isEmpty() || value.length() > MAX_LENGTH || value.indexOf('\0') >= 0) {
+		if (value.isEmpty() || value.length() > MAX_LENGTH) {
 			throw new DomainException(ErrorCode.BAD_REQUEST, "The title must have 1 to " + MAX_LENGTH + " characters");
 		}
 	}

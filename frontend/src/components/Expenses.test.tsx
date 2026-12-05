@@ -162,10 +162,9 @@ describe("ExpenseForm", () => {
 
     const preview = screen.getByRole("list", { name: /shares/i });
     const rows = within(preview).getAllByRole("listitem");
-    // Bob (u2) is the default payer and gets the extra cent.
     expect(rows.map((r) => r.textContent)).toEqual([
-      "Alice3,33 €",
-      "Bob3,34 €",
+      "Alice3,34 €",
+      "Bob3,33 €",
       "Carol3,33 €",
     ]);
   });
@@ -363,17 +362,6 @@ describe("ExpenseForm", () => {
     await userEvent.click(screen.getByRole("button", { name: /save expense/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(/valid amount/i);
-    expect(apiMock).not.toHaveBeenCalled();
-  });
-
-  it("rejectsASplitThatLeavesAParticipantWithZeroCents", async () => {
-    renderForm();
-
-    await fill("Tiny", "0,01");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Alice" }));
-    await userEvent.click(screen.getByRole("button", { name: /save expense/i }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent(/at least 0,01 €/i);
     expect(apiMock).not.toHaveBeenCalled();
   });
 });

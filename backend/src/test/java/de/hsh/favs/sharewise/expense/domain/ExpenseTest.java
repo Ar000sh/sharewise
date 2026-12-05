@@ -149,15 +149,6 @@ class ExpenseTest {
 	}
 
 	@Test
-	void aShareOfZeroIsRefusedForEveryStrategy() {
-		List<ExpenseShare> shares = EqualSplit.split(Money.eur("0.01"), List.of(ALICE, BOB, CAROL), ALICE);
-
-		assertRefusedWith(() -> Expense.record(new ExpenseFixture().groupView(), new ExpenseTitle("Tiny"), ALICE, ALICE,
-				Money.eur("0.01"), LocalDate.parse("2027-06-01"), shares, SplitStrategy.EQUAL, MutableClock.START),
-				ErrorCode.AMOUNT_NOT_POSITIVE);
-	}
-
-	@Test
 	void aTitleIsTrimmedNotBlankAndAtMost200Characters() {
 		assertThat(new ExpenseTitle("  Dinner ").value()).isEqualTo("Dinner");
 		assertThat(new ExpenseTitle("x".repeat(200)).value()).hasSize(200);

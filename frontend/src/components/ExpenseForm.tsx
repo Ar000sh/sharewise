@@ -87,7 +87,6 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
   const [typed, setTyped] = useState<Record<string, string>>(initial.typed);
 
   const participants = members.filter((m) => included.includes(m.userId));
-  const payerIndex = participants.findIndex((m) => m.userId === paidBy);
   const cents = eurosToCents(amount);
   const parse = splitStrategy === "PERCENTAGE" ? percentToHundredths : eurosToCents;
   const parsed = participants.map((m) => parse(typed[m.userId] ?? ""));
@@ -97,7 +96,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
     cents === null
       ? []
       : splitStrategy === "EQUAL"
-        ? equalShares(cents, participants.length, payerIndex)
+        ? equalShares(cents, participants.length)
         : splitStrategy === "PERCENTAGE" && typedSum === 10000
           ? percentageShares(cents, parsed.map((v) => v ?? 0))
           : [];
@@ -116,7 +115,6 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
     if (busy) return;
     if (!title.trim()) return setError("Please enter a title.");
     if (cents === null) return setError("Please enter a valid amount, e.g. 19,99.");
-    if (!date) return setError("Please choose a date.");
     if (splitStrategy !== "EQUAL") {
       const unit = splitStrategy === "EXACT" ? "amount" : "percentage";
       const bad = participants.find((_, i) => parsed[i] === null);
@@ -127,9 +125,6 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
       if (splitStrategy === "PERCENTAGE" && typedSum !== 10000) {
         return setError("The percentages must add up to 100 %.");
       }
-    }
-    if (shares.length > 0 && shares.some((s) => s <= 0)) {
-      return setError("Every participant's share must be at least 0,01 €.");
     }
     setBusy(true);
     try {

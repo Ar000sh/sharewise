@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
-import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRecorded;
@@ -29,7 +28,6 @@ import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,7 +86,7 @@ class SettlementPaymentServiceTest {
 
 		// then
 		var order = inOrder(groups, ledgers, openDebtPolicy, payments, events);
-		order.verify(groups).view(GROUP);
+		order.verify(groups).isMember(GROUP, ALICE);
 		order.verify(ledgers).createIfAbsent(GROUP.value());
 		order.verify(ledgers).findForUpdate(GROUP.value());
 		order.verify(openDebtPolicy).openDebt(GROUP, BOB, ALICE);
@@ -131,7 +129,10 @@ class SettlementPaymentServiceTest {
 	@Test
 	void recordToSomeoneOutsideTheGroupIsRefusedBeforeTheLock() {
 		// given
-		when(groups.view(GROUP)).thenReturn(new GroupMembershipView(GROUP, GroupStatus.OPEN, Set.of(BOB), Set.of()));
+		when(groups.exists(GROUP)).thenReturn(true);
+		when(groups.status(GROUP)).thenReturn(GroupStatus.OPEN);
+		when(groups.isMember(GROUP, BOB)).thenReturn(true);
+		when(groups.isMember(GROUP, ALICE)).thenReturn(false);
 
 		// when / then
 		assertCode(() -> service.record(bobPaysAlice("270.00")), ErrorCode.PARTICIPANT_NOT_IN_GROUP);
@@ -139,32 +140,27 @@ class SettlementPaymentServiceTest {
 	}
 
 	@Test
-	void recordByANonMemberIsRefusedBeforeTheLockEvenWhenArchived() {
+	void recordByANonMemberIsRefusedBeforeTheLock() {
 		// given
-		when(groups.view(GROUP))
-			.thenReturn(new GroupMembershipView(GROUP, GroupStatus.ARCHIVED, Set.of(ALICE), Set.of(ALICE)));
+		when(groups.exists(GROUP)).thenReturn(true);
+		when(groups.status(GROUP)).thenReturn(GroupStatus.OPEN);
+		when(groups.isMember(GROUP, BOB)).thenReturn(false);
 
-		// when / then: non-member gets 403 NOT_A_MEMBER without leaking ARCHIVED
+		// when / then
 		assertCode(() -> service.record(bobPaysAlice("270.00")), ErrorCode.NOT_A_MEMBER);
 		verifyNoInteractions(ledgers, openDebtPolicy, payments, events);
 	}
 
 	@Test
-	void archivedGroupRefusesANewPaymentAndANewWaiverAndConfirmOrReject() {
+	void archivedGroupRefusesANewPaymentAndANewWaiver() {
 		// given
-		when(groups.view(GROUP))
-			.thenReturn(new GroupMembershipView(GROUP, GroupStatus.ARCHIVED, Set.of(ALICE, BOB), Set.of(ALICE)));
-		SettlementPayment pending = new SettlementPaymentFixture().build();
-		when(payments.findById(pending.paymentId().value())).thenReturn(Optional.of(pending));
-		when(groups.isMember(GROUP, ALICE)).thenReturn(true);
+		when(groups.exists(GROUP)).thenReturn(true);
 		when(groups.status(GROUP)).thenReturn(GroupStatus.ARCHIVED);
 
 		// when / then
 		assertCode(() -> service.record(bobPaysAlice("10.00")), ErrorCode.GROUP_NOT_OPEN);
 		assertCode(() -> service.waive(new WaiveDebtCommand(GROUP, ALICE, BOB, Money.eur("10.00"), "Gift")),
 				ErrorCode.GROUP_NOT_OPEN);
-		assertCode(() -> service.confirm(ALICE, pending.paymentId()), ErrorCode.GROUP_NOT_OPEN);
-		assertCode(() -> service.reject(ALICE, pending.paymentId(), "Too late"), ErrorCode.GROUP_NOT_OPEN);
 		verify(payments, never()).save(any());
 		verify(payments, never()).saveAndFlush(any());
 		verifyNoInteractions(ledgers, openDebtPolicy, events);
@@ -198,8 +194,10 @@ class SettlementPaymentServiceTest {
 	}
 
 	private void openGroupWithBobOwingAlice(String openDebtAmount) {
-		when(groups.view(GROUP))
-			.thenReturn(new GroupMembershipView(GROUP, GroupStatus.OPEN, Set.of(ALICE, BOB), Set.of(ALICE)));
+		when(groups.exists(GROUP)).thenReturn(true);
+		when(groups.status(GROUP)).thenReturn(GroupStatus.OPEN);
+		when(groups.isMember(GROUP, BOB)).thenReturn(true);
+		when(groups.isMember(GROUP, ALICE)).thenReturn(true);
 		when(ledgers.findForUpdate(GROUP.value())).thenReturn(Optional.of(new GroupLedger(GROUP)));
 		when(openDebtPolicy.openDebt(GROUP, BOB, ALICE)).thenReturn(Money.eur(openDebtAmount));
 	}
