@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  amountInput,
   amountToCents,
   centsToAmount,
   equalShares,
@@ -149,5 +150,21 @@ describe("API amounts", () => {
 
   it.each(["900", "900.0", "900,00", "1e3", "", "abc"])("amountToCents rejects %j", (amount) => {
     expect(() => amountToCents(amount)).toThrow();
+  });
+});
+
+describe("amountInput", () => {
+  it.each([
+    ["19,99", "19,99"],
+    ["19.99", "19.99"],
+    ["0,10", "0,10"],
+    ["12a,5b", "12,5"],
+    ["abc", ""],
+    ["-5", "5"],
+    ["1 000", "1000"],
+    ["1.2.3", "1.23"],
+    ["1,2.3", "1,23"],
+  ])("keeps %j as %j", (typed, kept) => {
+    expect(amountInput(typed)).toBe(kept);
   });
 });

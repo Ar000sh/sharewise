@@ -102,3 +102,14 @@ export function centsToAmount(cents: number): string {
   const abs = Math.abs(cents);
   return `${cents < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
+
+/**
+ * What an amount or percentage box keeps while the user types: digits and the first decimal separator (comma or
+ * point). Letters, signs, spaces and further separators are dropped at once (team request 02.12.26), so the box never
+ * shows them. Whether the result is a valid amount is still decided by `eurosToCents` / `percentToHundredths` on save.
+ */
+export function amountInput(typed: string): string {
+  const kept = typed.replace(/[^0-9.,]/g, "");
+  const separator = kept.search(/[.,]/);
+  return separator < 0 ? kept : kept.slice(0, separator + 1) + kept.slice(separator + 1).replace(/[.,]/g, "");
+}

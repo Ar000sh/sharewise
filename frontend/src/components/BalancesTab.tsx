@@ -3,7 +3,7 @@
 import type { components } from "@/api/schema";
 import { Avatar } from "@/components/Avatar";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { amountToCents, formatSignedEuro } from "@/lib/money";
+import { amountToCents, formatEuro, formatSignedEuro } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useLookAgain } from "@/lib/useLookAgain";
@@ -21,6 +21,7 @@ export function BalancesTab({ groupId }: { groupId: string }) {
 
   if (error && !balances) return <ErrorBanner error={error} onRetry={reload} />;
   if (!balances) return <p>Loading…</p>;
+  const sum = balances.reduce((total, b) => total + amountToCents(b.netBalance), 0);
   return (
     <div className="flex flex-col gap-3">
       <ErrorBanner error={error} />
@@ -40,7 +41,17 @@ export function BalancesTab({ groupId }: { groupId: string }) {
           );
         })}
       </ul>
-      {updating && <p className="text-sm text-muted">Updating…</p>}
+      <p className="text-sm text-muted">
+        Sum: {formatEuro(sum)}
+        {updating && " · Updating…"}
+      </p>
+      <div className="rounded-2xl bg-surface-2 px-4 py-3 text-sm">
+        <p className="font-bold">How a balance is made</p>
+        <p>
+          What you paid minus your share of every expense. Plus means the group owes you, minus means you owe the group.
+          Only confirmed payments change it.
+        </p>
+      </div>
     </div>
   );
 }

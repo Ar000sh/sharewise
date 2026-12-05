@@ -130,7 +130,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An admin removes another member (J11), only at that member's balance 0 (R11). Removing oneself is refused: the way out is POST /groups/{groupId}/leave. The removed person becomes a former member (R13) and gets an inbox entry MEMBER_REMOVED. */
+        /** An admin removes another member (J11), only at that member's balance 0 (R11). Removing oneself or another admin is refused (an admin leaves on their own, POST /groups/{groupId}/leave). The removed person becomes a former member (R13) and gets an inbox entry MEMBER_REMOVED. */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
@@ -186,7 +186,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is final and read-only (L6). A closed group is also archived automatically when its last balance reaches 0. The other members get an inbox entry GROUP_ARCHIVED. */
+        /** An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is final and read-only (L6). There is no automatic archive: an admin archives on purpose (changed 02.12.26). The other members get an inbox entry GROUP_ARCHIVED. */
         post: operations["archiveGroup"];
         delete?: never;
         options?: never;
@@ -499,7 +499,7 @@ export interface components {
             title?: string;
             status: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
             detail?: string;
         };
         User: {
@@ -578,7 +578,7 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. An archive that happened automatically, because the last balance reached 0, has no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
+         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
          * @enum {string}
          */
         NotificationType: "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED" | "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "GROUP_ARCHIVED";
@@ -1460,21 +1460,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The admin tried to remove themselves */
+            /** @description The admin tried to remove themselves, or another admin (an admin leaves on their own, R12) */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "CANNOT_REMOVE_YOURSELF",
-                     *       "detail": "Use Leave group to leave it yourself"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };

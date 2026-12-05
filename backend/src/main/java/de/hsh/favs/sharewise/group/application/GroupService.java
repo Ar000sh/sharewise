@@ -222,18 +222,6 @@ public class GroupService {
 	}
 
 	/**
-	 * Archives a closed group once the ledger reports that every balance is 0 (L5). Does
-	 * nothing for a group that is not closed or that is unknown: the event cannot be
-	 * acted on and redelivering it would not help.
-	 */
-	@Transactional
-	public void archiveWhenAllBalancesSettled(GroupId groupId) {
-		groups.findByIdForUpdate(groupId.value())
-			.flatMap(group -> group.archiveWhenAllBalancesSettled(clock.instant()))
-			.ifPresent(events::publishEvent);
-	}
-
-	/**
 	 * Joins the caller to the group the invitation belongs to. The group row is locked
 	 * while the rules run, so two simultaneous answers to the same invitation cannot both
 	 * pass.

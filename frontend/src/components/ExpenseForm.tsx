@@ -6,6 +6,7 @@ import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { api } from "@/lib/api";
 import {
+  amountInput,
   centsToAmount,
   equalShares,
   eurosToCents,
@@ -173,7 +174,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
           inputMode="decimal"
           className="font-display text-2xl font-bold"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => setAmount(amountInput(e.target.value))}
         />
         <p id="expense-amount-hint" className="text-sm text-muted">
           Comma or point, at most two decimals.
@@ -246,7 +247,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
                   inputMode="decimal"
                   required
                   value={typed[m.userId] ?? ""}
-                  onChange={(e) => setTyped((t) => ({ ...t, [m.userId]: e.target.value }))}
+                  onChange={(e) => setTyped((t) => ({ ...t, [m.userId]: amountInput(e.target.value) }))}
                 />
                 {/* the label already names the unit for screen readers */}
                 <span aria-hidden="true" className="w-4 text-muted">
@@ -260,6 +261,8 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
           {recorderId === currentUserId
             ? "You stay in the split because you record it."
             : `${members.find((m) => m.userId === recorderId)?.displayName ?? "The recorder"} stays in the split because they recorded it.`}
+          {splitStrategy === "EQUAL" && shares.length > 1 && shares.every((share) => share === shares[0]) &&
+            ` Everyone pays ${formatEuro(shares[0])}.`}
         </p>
       </fieldset>
       {splitStrategy === "EXACT" && cents !== null && (

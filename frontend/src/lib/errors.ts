@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   BALANCE_NOT_ZERO: "The balance must be 0 first. Settle up, then try again.",
   LAST_ADMIN: "You are the last admin. Make another member an admin before you leave.",
   CANNOT_REMOVE_YOURSELF: "You cannot remove yourself. Use Leave group instead.",
+  CANNOT_REMOVE_ADMIN: "An admin cannot remove another admin. An admin leaves the group on their own.",
   GROUP_NOT_CLOSED: "The group is not closed for settlement.",
   GROUP_ARCHIVED: "This group is archived and can no longer change.",
   EXPENSE_NOT_FOUND: "This expense does not exist.",

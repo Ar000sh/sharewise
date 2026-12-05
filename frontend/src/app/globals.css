@@ -180,6 +180,16 @@
   color: var(--color-on-accent);
   font-weight: 700;
   cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease, background-color 150ms ease;
+  &:hover:not(:disabled) {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -200,6 +210,16 @@
   color: var(--color-foreground);
   font-weight: 700;
   cursor: pointer;
+  transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  &:hover:not(:disabled) {
+    transform: translateY(-2px);
+    background: var(--color-surface-2);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--color-foreground) 15%, transparent);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -211,4 +231,32 @@
   border: 1.5px solid var(--color-line);
   border-radius: 1.5rem;
   background: var(--color-surface);
+}
+
+/* Hover feedback for the other interactive elements: tabs, links styled as rows, checkboxes and radios. */
+@layer base {
+  [role="tab"],
+  a,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  label:has(> input[type="radio"]) {
+    transition: transform 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  }
+  [role="tab"]:not([aria-selected="true"]):hover,
+  label:has(> input[type="radio"]:not(:checked)):hover {
+    transform: translateY(-2px);
+    background: var(--color-surface-2);
+  }
+}
+
+/* People who asked their system for less motion get the colour change only. */
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .btn-secondary,
+  [role="tab"],
+  label:has(> input[type="radio"]) {
+    transition-duration: 1ms !important;
+    transform: none !important;
+  }
 }

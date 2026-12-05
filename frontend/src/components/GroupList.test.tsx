@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/lib/api";
@@ -30,6 +30,35 @@ describe("GroupList", () => {
     expect(apiMock).toHaveBeenCalledWith("/groups");
   });
 
+  it("showsMyBalancePerGroupAndTheTotalsAcrossAllGroups", async () => {
+    // given Alice is owed 540,00 in Mallorca and owes 48,50 for the flat
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/me") return { userId: "u1", displayName: "Alice", username: "alice" };
+      if (path === "/groups/g1/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "540.00" }];
+      if (path === "/groups/g2/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "-48.50" }];
+      if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
+      return [
+        { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 3 },
+        { id: "g2", name: "Flat", status: "OPEN", memberCount: 2 },
+      ];
+    });
+
+    // when
+    renderWithQueryClient(
+      <CurrentUserProvider>
+        <GroupList />
+      </CurrentUserProvider>,
+    );
+
+    // then each group says what it means for her, and the overview adds them up
+    expect(await screen.findByRole("link", { name: /Mallorca 2027.*\+540,00 €.*you are owed/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Flat.*-48,50 €.*you owe/ })).toBeInTheDocument();
+    const overview = screen.getByRole("region", { name: "Across all groups" });
+    expect(overview).toHaveTextContent("Owed to you+540,00 €");
+    expect(overview).toHaveTextContent("You owe-48,50 €");
+    expect(overview).toHaveTextContent("In total+491,50 €");
+  });
+
   it("showsTheStatusOfEachGroupInWords", async () => {
     // given
     apiMock.mockResolvedValue([
@@ -42,7 +71,7 @@ describe("GroupList", () => {
 
     // then
     expect(await screen.findByRole("link", { name: /Mallorca 2027.*Open/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ski weekend.*Closed for settlement/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ski weekend.*Expenses locked/ })).toBeInTheDocument();
   });
 
   it("saysHowManyPaymentsWaitForTheViewerInEachGroup", async () => {
@@ -130,40 +159,6 @@ describe("GroupList", () => {
 
     expect(screen.getByRole("tab", { name: "Archived (1)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("link", { name: /Lisbon 2025/ })).toBeInTheDocument();
-  });
-
-  it("showsOwnBalancePerGroupAndTheTotalOwedAndReceivableSummary", async () => {
-    apiMock.mockImplementation(async (path: string) => {
-      if (path === "/me") return { userId: "u1", displayName: "Alice", username: "alice" };
-      if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
-      if (path === "/groups") {
-        return [
-          { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 3 },
-          { id: "g2", name: "Flat", status: "OPEN", memberCount: 2 },
-          { id: "g3", name: "Berlin", status: "CLOSED_FOR_SETTLEMENT", memberCount: 2 },
-        ];
-      }
-      if (path === "/groups/g1/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "120.00" }];
-      if (path === "/groups/g2/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "-45.00" }];
-      if (path === "/groups/g3/balances") return [];
-      throw new Error(`unexpected path ${path}`);
-    });
-
-    renderWithQueryClient(
-      <CurrentUserProvider>
-        <GroupList />
-      </CurrentUserProvider>,
-    );
-
-    const overview = await screen.findByRole("region", { name: "Balance overview" });
-    expect(within(overview).getByText("You are owed")).toBeInTheDocument();
-    expect(within(overview).getByText("+120,00 €")).toBeInTheDocument();
-    expect(within(overview).getByText("You owe")).toBeInTheDocument();
-    expect(within(overview).getByText("-45,00 €")).toBeInTheDocument();
-
-    expect(await screen.findByRole("link", { name: /Mallorca 2027.*You are owed.*\+120,00 €/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Flat.*You owe.*-45,00 €/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Berlin.*Settled/ })).toBeInTheDocument();
   });
 });
 

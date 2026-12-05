@@ -24,10 +24,10 @@ describe("GroupLifecycle", () => {
     render(<GroupLifecycle groupId="g1" status="OPEN" isAdmin onChanged={onChanged} />);
 
     // when
-    await userEvent.click(screen.getByRole("button", { name: "Close for settlement" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lock expenses" }));
     expect(apiMock).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog", { name: "Close for settlement?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close for settlement" }));
+    const dialog = screen.getByRole("dialog", { name: "Lock expenses?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Lock expenses" }));
 
     // then
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/close", { method: "POST" });
@@ -38,16 +38,16 @@ describe("GroupLifecycle", () => {
   it("aClosedGroupShowsTheBannerToEverybodyAndReopenAndArchiveOnlyToAnAdmin", () => {
     // given
     const { rerender } = render(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin={false} onChanged={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Closed for settlement.");
+    expect(screen.getByRole("status")).toHaveTextContent("Expenses locked.");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
 
     // when
     rerender(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin onChanged={vi.fn()} />);
 
     // then
-    expect(screen.getByRole("button", { name: "Reopen group" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlock expenses" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Archive group" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Close for settlement" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lock expenses" })).not.toBeInTheDocument();
   });
 
   it("aRefusedArchiveShowsWhyInTheDialogAndChangesNothing", async () => {

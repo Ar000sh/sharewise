@@ -395,22 +395,6 @@ class GroupServiceTest {
 	}
 
 	@Test
-	void archiveWhenAllBalancesSettledArchivesClosedGroupAndPublishesGroupArchived() {
-		// given
-		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		trip.closeForSettlement(alice, MutableClock.START);
-		trip.updateBalanceStatus(alice, false, MutableClock.START);
-		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
-
-		// when
-		service.archiveWhenAllBalancesSettled(trip.groupId());
-
-		// then
-		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
-		verify(events).publishEvent(new GroupArchived(trip.groupId(), null, MutableClock.START));
-	}
-
-	@Test
 	void leaveAndRemoveMemberPersistAndPublishEvents() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
