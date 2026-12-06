@@ -1,6 +1,8 @@
 # Microservices: what the slides say, and what to consider for ShareWise
 
-**Date:** 05.12.26 · **Status:** open, input for P3 (15.12.26: the architecture) and the implementation for the final presentation (January 2027) · **Origin:** analysis of the lecture slides `07.Microservices` and `08.Microservices patterns` (VIS script folder), discussed with the user
+**Superseded on 06.12.26** by `docs/specs/2026-12-06-microservices-architecture/design.md`: the decisions there replace the proposals here (no membership copy, our own outbox and inbox instead of Spring Modulith, names looked up by the services). Kept for the slide summary in section 1.
+
+**Date:** 05.12.26 · **Status:** superseded; was input for P3 (15.12.26: the architecture) and the implementation for the final presentation (January 2027) · **Origin:** analysis of the lecture slides `07.Microservices` and `08.Microservices patterns` (VIS script folder), discussed with the user
 
 **Convention:** "(slides 07/08)" = from the lecture. Everything else is our analysis or proposal. Nothing here is decided unless it says so.
 
