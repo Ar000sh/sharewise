@@ -71,7 +71,7 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Group" }
               example:
-                - { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 4 }
+                - { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: false, lifecycleRevision: 0, memberCount: 4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
       tags: [group]
@@ -89,7 +89,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 1 }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: false, lifecycleRevision: 0, memberCount: 1 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
@@ -110,6 +110,8 @@ paths:
                 id: "bbbbbbbb-0000-0000-0000-000000000001"
                 name: "Mallorca 2027"
                 status: OPEN
+                archived: false
+                lifecycleRevision: 0
                 memberCount: 2
                 members:
                   - { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, role: ADMIN }
@@ -120,6 +122,27 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAMember" }
         "404": { $ref: "#/components/responses/GroupNotFound" }
+    delete:
+      tags: [group]
+      operationId: deleteGroup
+      summary: >
+        Permanently deletes an unused group (zero expenses and zero settlement payments). Restricted to an active admin
+        while the group is not archived. Remaining members receive GROUP_DELETED in their inbox.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAnAdmin" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "409":
+          description: The group is archived, or it already has expenses or settlement payments
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_ARCHIVED, detail: "This group is archived. Unarchive it first" }
+                hasHistory:
+                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_HAS_FINANCIAL_HISTORY, detail: "Groups with expenses or payments cannot be deleted" }
 
   /groups/{groupId}/invitations:
     parameters:
@@ -317,33 +340,100 @@ paths:
                 cannotRemoveAdmin:
                   value: { type: "about:blank", title: Unprocessable Entity, status: 422, code: CANNOT_REMOVE_ADMIN, detail: "An admin cannot remove another admin" }
 
-  /groups/{groupId}/close:
+  /groups/{groupId}/lock:
     parameters:
       - { $ref: "#/components/parameters/GroupId" }
     post:
       tags: [group]
-      operationId: closeForSettlement
+      operationId: lockExpenses
       summary: >
-        An admin closes an OPEN group for settlement (J12, L1). Balances need not be 0 (L4). From now on expenses cannot
-        be recorded, corrected or removed (L2, L3, R5); settlement payments stay possible. The other members get an inbox
-        entry GROUP_CLOSED.
+        An admin locks expenses in an OPEN group (CLOSED_FOR_SETTLEMENT, J12). Balances need not be 0. Expenses and
+        invitations are paused while members finish paying each other back; settlement payments remain possible.
+        The other members receive GROUP_LOCKED.
       responses:
         "200":
           description: The group, now CLOSED_FOR_SETTLEMENT
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: CLOSED_FOR_SETTLEMENT, memberCount: 4 }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: CLOSED_FOR_SETTLEMENT, archived: false, lifecycleRevision: 0, memberCount: 4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAnAdmin" }
         "404": { $ref: "#/components/responses/GroupNotFound" }
         "409": { $ref: "#/components/responses/GroupArchived" }
         "422":
-          description: The group is not OPEN (it is already closed)
+          description: The group is not OPEN
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_NOT_OPEN, detail: "Only an open group can be closed" }
+              example: { type: "about:blank", title: Unprocessable Entity, status: 422, code: GROUP_NOT_OPEN, detail: "Only an open group can lock expenses" }
+
+  /groups/{groupId}/unlock:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: unlockExpenses
+      summary: >
+        An admin unlocks expenses (CLOSED_FOR_SETTLEMENT -> OPEN) so expenses and invitations can change again. The
+        other members receive GROUP_UNLOCKED.
+      responses:
+        "200":
+          description: The group, now OPEN
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: false, lifecycleRevision: 0, memberCount: 4 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAnAdmin" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "409":
+          description: The group is archived, or expenses are not locked
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                groupArchived:
+                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_ARCHIVED, detail: "This group is archived. Unarchive it first" }
+                groupNotClosed:
+                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_NOT_CLOSED, detail: "Expenses are not locked for settlement" }
+
+  /groups/{groupId}/close:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: closeGroup
+      summary: >
+        An admin closes the financial period (OPEN or CLOSED_FOR_SETTLEMENT -> CLOSED) when every member balance is 0,
+        no settlement payment is pending, and all outbox financial updates are complete. Atomically writes an immutable
+        closing statement snapshot (v1, v2, ...) and optionally archives the group into the workspace Archived tab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CloseGroupRequest" }
+            example: { expectedRevision: 0, alsoArchive: false }
+      responses:
+        "200":
+          description: Updated lifecycle state and audit entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lifecycle" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAnAdmin" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "409":
+          description: Archived, stale revision, balances not zero, pending payments, or async processing still running
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Group is already CLOSED
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /groups/{groupId}/reopen:
     parameters:
@@ -352,28 +442,29 @@ paths:
       tags: [group]
       operationId: reopenGroup
       summary: >
-        An admin reopens a group that is CLOSED_FOR_SETTLEMENT (J12b, L1, L6): expenses can be recorded and corrected
-        again. The other members get an inbox entry GROUP_REOPENED.
+        An admin reopens a CLOSED group back to OPEN with a mandatory audit reason, preserving all earlier closing
+        statement snapshots untouched. Closing again creates the next version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReopenGroupRequest" }
+            example: { expectedRevision: 1, reason: "Forgot shared taxi receipt" }
       responses:
         "200":
-          description: The group, now OPEN
+          description: Updated lifecycle state and audit entries
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 4 }
+              schema: { $ref: "#/components/schemas/Lifecycle" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAnAdmin" }
         "404": { $ref: "#/components/responses/GroupNotFound" }
         "409":
-          description: The group is archived, or it is not closed
+          description: Group is archived, not CLOSED, or revision conflicted
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                groupArchived:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_ARCHIVED, detail: "This group is archived and can no longer change" }
-                groupNotClosed:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_NOT_CLOSED, detail: "The group is not closed for settlement" }
 
   /groups/{groupId}/archive:
     parameters:
@@ -382,31 +473,120 @@ paths:
       tags: [group]
       operationId: archiveGroup
       summary: >
-        An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is
-        final and read-only (L6). There is no automatic archive: an admin archives on purpose (changed 02.12.26). The
-        other members get an inbox entry GROUP_ARCHIVED.
+        An admin moves the group to the Archived shelf regardless of whether its status is OPEN, CLOSED_FOR_SETTLEMENT
+        or CLOSED. While archived, the group is read-only until an admin unarchives it. Other members receive
+        GROUP_ARCHIVED.
       responses:
         "200":
-          description: The group, now ARCHIVED
+          description: The group, now archived
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: ARCHIVED, memberCount: 4 }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: true, archivedAt: "2026-12-01T10:00:00Z", lifecycleRevision: 0, memberCount: 4 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAnAdmin" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+        "409": { $ref: "#/components/responses/GroupArchived" }
+
+  /groups/{groupId}/unarchive:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [group]
+      operationId: unarchiveGroup
+      summary: >
+        An admin restores an archived group back to the Active tab in its exact preserved financial status (OPEN,
+        CLOSED_FOR_SETTLEMENT or CLOSED). Other members receive GROUP_UNARCHIVED.
+      responses:
+        "200":
+          description: The group, restored to Active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: false, lifecycleRevision: 0, memberCount: 4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotAnAdmin" }
         "404": { $ref: "#/components/responses/GroupNotFound" }
         "409":
-          description: The group is archived already, it is not closed, or a balance is not 0
+          description: The group is not archived
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                groupArchived:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_ARCHIVED, detail: "This group is archived and can no longer change" }
-                groupNotClosed:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: GROUP_NOT_CLOSED, detail: "Close the group for settlement first" }
-                balanceNotZero:
-                  value: { type: "about:blank", title: Conflict, status: 409, code: BALANCE_NOT_ZERO, detail: "Every balance must be 0 before the group is archived" }
+
+  /groups/{groupId}/lifecycle:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [group]
+      operationId: getLifecycle
+      summary: Current lifecycle state, audit history, archive count, and deletion eligibility for active members
+      responses:
+        "200":
+          description: Lifecycle overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lifecycle" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAMember" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+
+  /groups/{groupId}/closure-readiness:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [group]
+      operationId: getClosureReadiness
+      summary: Explain whether the period can close right now; the close command always revalidates under lock
+      responses:
+        "200":
+          description: Live closure readiness check
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClosureReadiness" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAMember" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+
+  /groups/{groupId}/archive-summaries:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [group]
+      operationId: listArchiveSummaries
+      summary: List immutable closing statement versions without transferring full snapshots
+      responses:
+        "200":
+          description: Ascending closing statement summaries for active members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ArchiveSummary" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAMember" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
+
+  /groups/{groupId}/archives/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - in: path
+        name: version
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [group]
+      operationId: getArchive
+      summary: Read one immutable closing statement snapshot for active members
+      responses:
+        "200":
+          description: Immutable closing statement snapshot
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupArchive" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotAMember" }
+        "404": { $ref: "#/components/responses/GroupNotFound" }
 
   /invitations:
     get:
@@ -444,7 +624,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Group" }
-              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, memberCount: 2 }
+              example: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027", status: OPEN, archived: false, lifecycleRevision: 0, memberCount: 2 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/InvitationNotFound" }
         "409": { $ref: "#/components/responses/AlreadyMember" }
@@ -1086,7 +1266,7 @@ components:
             notAnAdmin:
               value: { type: "about:blank", title: Forbidden, status: 403, code: NOT_AN_ADMIN, detail: "Only an admin can do this" }
     GroupArchived:
-      description: The group is archived (L6) and can no longer change
+      description: The group is archived and read-only until unarchived
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -1217,11 +1397,17 @@ components:
             - MEMBER_NOT_FOUND
             - ALREADY_ADMIN
             - BALANCE_NOT_ZERO
+            - BALANCES_NOT_ZERO
             - LAST_ADMIN
             - CANNOT_REMOVE_YOURSELF
             - CANNOT_REMOVE_ADMIN
             - GROUP_NOT_CLOSED
             - GROUP_ARCHIVED
+            - GROUP_HAS_FINANCIAL_HISTORY
+            - LIFECYCLE_CONFLICT
+            - PAYMENTS_PENDING
+            - FINANCIAL_PROCESSING_PENDING
+            - ARCHIVE_NOT_FOUND
             - EXPENSE_NOT_FOUND
             - NOT_ALLOWED_TO_CHANGE_EXPENSE
             - EXPENSE_REMOVED
@@ -1263,14 +1449,188 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
 
+    GroupStatus:
+      type: string
+      enum: [OPEN, CLOSED_FOR_SETTLEMENT, CLOSED]
+
     Group:
       type: object
-      required: [id, name, status, memberCount]
+      required: [id, name, status, archived, lifecycleRevision, memberCount]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        status: { type: string, enum: [OPEN, CLOSED_FOR_SETTLEMENT, ARCHIVED] }
+        status: { $ref: "#/components/schemas/GroupStatus" }
+        archived: { type: boolean, description: "True when the group is hidden in the Archived shelf and frozen for writes." }
+        archivedAt: { type: [string, "null"], format: date-time }
+        lifecycleRevision: { type: integer, minimum: 0 }
         memberCount: { type: integer, minimum: 0 }
+
+    CloseGroupRequest:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+        alsoArchive: { type: boolean, default: false }
+
+    ReopenGroupRequest:
+      type: object
+      required: [expectedRevision, reason]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    LifecycleAction:
+      type: string
+      enum: [CLOSED, REOPENED]
+
+    LifecycleEntry:
+      type: object
+      required: [id, action, actor, reason, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { $ref: "#/components/schemas/LifecycleAction" }
+        actor: { type: string, format: uuid }
+        reason: { type: string }
+        occurredAt: { type: string, format: date-time }
+
+    Lifecycle:
+      type: object
+      required: [status, archived, archivedAt, revision, archiveCount, canDelete, history]
+      properties:
+        status: { $ref: "#/components/schemas/GroupStatus" }
+        archived: { type: boolean }
+        archivedAt: { type: [string, "null"], format: date-time }
+        revision: { type: integer, minimum: 0 }
+        archiveCount: { type: integer, minimum: 0 }
+        canDelete: { type: boolean }
+        deleteBlockedReason: { type: [string, "null"] }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/LifecycleEntry" }
+
+    ClosureReadiness:
+      type: object
+      required: [revision, canClose, pendingPayments, processingPending, blockers]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        canClose: { type: boolean }
+        pendingPayments: { type: integer, minimum: 0 }
+        processingPending: { type: boolean }
+        blockers:
+          type: array
+          items:
+            type: string
+            enum: [NOT_AN_ADMIN, GROUP_ARCHIVED, GROUP_NOT_OPEN, PAYMENTS_PENDING, FINANCIAL_PROCESSING_PENDING, BALANCES_NOT_ZERO]
+
+    ArchiveSummary:
+      type: object
+      required: [version, closedBy, closedAt]
+      properties:
+        version: { type: integer, minimum: 1 }
+        closedBy: { type: string, format: uuid }
+        closedAt: { type: string, format: date-time }
+
+    GroupArchive:
+      type: object
+      required: [version, closedBy, closedAt, snapshot]
+      properties:
+        version: { type: integer, minimum: 1 }
+        closedBy: { type: string, format: uuid }
+        closedAt: { type: string, format: date-time }
+        snapshot: { $ref: "#/components/schemas/ArchiveSnapshot" }
+
+    ArchiveSnapshot:
+      type: object
+      required: [schemaVersion, groupId, name, currency, members, finances]
+      properties:
+        schemaVersion: { type: integer, enum: [1, 2], default: 2 }
+        groupId: { type: string, format: uuid }
+        name: { type: string }
+        currency: { type: string }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveMember" }
+        finances: { $ref: "#/components/schemas/ArchiveFinances" }
+
+    ArchiveMember:
+      type: object
+      required: [userId, displayName, role, status]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+        status: { type: string, enum: [ACTIVE, FORMER] }
+
+    ArchiveFinances:
+      type: object
+      required: [expenses, payments, balances]
+      properties:
+        expenses:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveExpense" }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/ArchivePayment" }
+        balances:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveBalance" }
+
+    ArchiveExpenseRevision:
+      type: object
+      required: [revisionNo, previousTitle, previousTotalAmount, previousDate, previousPaidBy, previousSplitStrategy, previousShares, correctedBy, correctedAt, reason]
+      properties:
+        revisionNo: { type: integer, minimum: 1 }
+        previousTitle: { type: string }
+        previousTotalAmount: { $ref: "#/components/schemas/Amount" }
+        previousDate: { type: string, format: date }
+        previousPaidBy: { type: string, format: uuid }
+        previousSplitStrategy: { $ref: "#/components/schemas/SplitStrategy" }
+        previousShares:
+          type: array
+          items: { $ref: "#/components/schemas/ExpenseShare" }
+        correctedBy: { type: string, format: uuid }
+        correctedAt: { type: string, format: date-time }
+        reason: { type: [string, "null"] }
+
+    ArchiveExpense:
+      type: object
+      required: [id, title, totalAmount, date, paidBy, recordedBy, splitStrategy, status, shares, createdAt, revisions]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        totalAmount: { $ref: "#/components/schemas/Amount" }
+        date: { type: string, format: date }
+        paidBy: { type: string, format: uuid }
+        recordedBy: { type: string, format: uuid }
+        splitStrategy: { $ref: "#/components/schemas/SplitStrategy" }
+        status: { $ref: "#/components/schemas/ExpenseStatus" }
+        shares:
+          type: array
+          items: { $ref: "#/components/schemas/ExpenseShare" }
+        createdAt: { type: string, format: date-time }
+        revisions:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveExpenseRevision" }
+
+    ArchivePayment:
+      type: object
+      required: [id, fromDebtor, toCreditor, amount, status, note, createdAt, resolvedAt]
+      properties:
+        id: { type: string, format: uuid }
+        fromDebtor: { type: string, format: uuid }
+        toCreditor: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Amount" }
+        status: { type: string }
+        note: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        resolvedAt: { type: [string, "null"], format: date-time }
+
+    ArchiveBalance:
+      type: object
+      required: [userId, netBalance]
+      properties:
+        userId: { type: string, format: uuid }
+        netBalance: { $ref: "#/components/schemas/Amount" }
 
     Member:
       type: object
@@ -1334,7 +1694,7 @@ components:
 
     NotificationType:
       type: string
-      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, MEMBER_REMOVED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED, EXPENSE_CORRECTED, EXPENSE_REMOVED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED]
+      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, MEMBER_REMOVED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED, EXPENSE_CORRECTED, EXPENSE_REMOVED, GROUP_LOCKED, GROUP_UNLOCKED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED, GROUP_UNARCHIVED, GROUP_DELETED]
       description: >
         PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the
         debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the
@@ -1342,13 +1702,13 @@ components:
         payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the
         reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the
         promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed
-        them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED,
-        GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for
-        settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until
-        02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved
-        in the expense (payer and participants of the old and the new version) except the person who changed it; the
-        actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see
-        GET /me/settlement-payments).
+        them from the group; the actor is the admin and the reference is the removed person. GROUP_LOCKED,
+        GROUP_UNLOCKED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED, GROUP_UNARCHIVED and GROUP_DELETED tell every
+        member except the acting admin about group lifecycle, archive and deletion events; the reference is the group.
+        Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and
+        EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version)
+        except the person who changed it; the actor is that person and the reference is the expense. A payment waiting
+        for an answer is not an entry (see GET /me/settlement-payments).
 
     Notification:
       type: object
