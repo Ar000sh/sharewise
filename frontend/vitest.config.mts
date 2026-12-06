@@ -11,7 +11,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
-    ...(process.platform === "win32" ? { pool: "threads" as const, maxWorkers: 1 } : {}),
+    ...(process.platform === "win32" ? { pool: "threads" as const, maxWorkers: 2 } : {}),
     exclude: ["e2e/**", "node_modules/**", ".next/**"],
   },
 });
