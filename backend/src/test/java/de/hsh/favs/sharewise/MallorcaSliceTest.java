@@ -173,8 +173,10 @@ class MallorcaSliceTest {
 		JsonNode me = read(get("/me").header("Authorization", auth(alice)));
 
 		// then the field names are the ones in docs/api/openapi.yaml
-		assertThat(fields(created)).containsExactly("id", "memberCount", "name", "status");
-		assertThat(fields(detail)).containsExactly("formerMembers", "id", "memberCount", "members", "name", "status");
+		assertThat(fields(created)).containsExactly("archived", "archivedAt", "id", "lifecycleRevision", "memberCount",
+				"name", "status");
+		assertThat(fields(detail)).containsExactly("archived", "archivedAt", "formerMembers", "id", "lifecycleRevision",
+				"memberCount", "members", "name", "status");
 		assertThat(fields(detail.get("members").get(0))).containsExactly("displayName", "role", "userId");
 		assertThat(fields(expense)).containsExactly("date", "id", "paidBy", "recordedBy", "revisions", "shares",
 				"splitStrategy", "status", "title", "totalAmount");
