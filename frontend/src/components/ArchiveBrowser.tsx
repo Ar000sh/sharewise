@@ -130,6 +130,12 @@ function ArchiveDetails({ archive, baseline }: { archive: Archive; baseline?: Ar
   const [error, setError] = useState("");
   const { snapshot } = archive;
   const name = (id: string) => archiveName(archive, id);
+  const roleStatus = (id: string) => {
+    const member = snapshot.members.find((m) => m.userId === id);
+    if (!member) return "Former member";
+    const role = member.role === "ADMIN" ? "Admin" : "Member";
+    return `${role} · ${member.status === "FORMER" ? "Left group" : "Active"}`;
+  };
   const money = (value: string) => formatEuro(amountToCents(value));
   const counted = snapshot.finances.expenses.filter((e) => e.status !== "REMOVED");
 
@@ -294,7 +300,7 @@ function ArchiveDetails({ archive, baseline }: { archive: Archive; baseline?: Ar
             <li key={b.userId} className="flex items-center justify-between gap-3 p-4 text-sm">
               <span>
                 <span className="font-bold">{name(b.userId)}</span>
-                <span className="block break-all text-xs text-muted">{b.userId}</span>
+                <span className="block text-xs text-muted">{roleStatus(b.userId)}</span>
               </span>
               <span className="shrink-0 font-bold tabular-nums">{money(b.netBalance)}</span>
             </li>

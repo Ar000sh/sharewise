@@ -80,5 +80,9 @@ describe("ArchiveBrowser", () => {
     expect(await screen.findByText(/Compared with closing statement v1/i)).toBeInTheDocument();
     expect(screen.getByText("Before: 50,00 €")).toBeInTheDocument();
     expect(screen.getByText("After: 75,00 €")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Members & balances" }));
+    expect(await screen.findByText("Admin · Active")).toBeInTheDocument();
+    expect(screen.queryByText("u1")).not.toBeInTheDocument();
   });
 });
