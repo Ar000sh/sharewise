@@ -106,12 +106,12 @@ export function RecordBrowser<T extends BrowsableRecord>({
 
       {expanded && (
         <div className="grid gap-3 border-b border-line bg-surface-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-sm font-bold" htmlFor={`${id}-search`}>
+          <label className="flex flex-col gap-1 text-sm font-bold" htmlFor={`${id}-search`}>
             Search {label.toLowerCase()}
             <input
               id={`${id}-search`}
               type="search"
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               placeholder="Title, person or note…"
               value={query}
               onChange={(e) => {
@@ -120,10 +120,10 @@ export function RecordBrowser<T extends BrowsableRecord>({
               }}
             />
           </label>
-          <label className="text-sm font-bold">
+          <label className="flex flex-col gap-1 text-sm font-bold">
             {personLabel}
             <select
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               value={person}
               onChange={(e) => {
                 setPerson(e.target.value);
@@ -139,10 +139,10 @@ export function RecordBrowser<T extends BrowsableRecord>({
               ))}
             </select>
           </label>
-          <label className="text-sm font-bold">
+          <label className="flex flex-col gap-1 text-sm font-bold">
             Status
             <select
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
@@ -157,11 +157,11 @@ export function RecordBrowser<T extends BrowsableRecord>({
               ))}
             </select>
           </label>
-          <label className="text-sm font-bold">
+          <label className="flex flex-col gap-1 text-sm font-bold">
             From date
             <input
               type="date"
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               value={from}
               onChange={(e) => {
                 setFrom(e.target.value);
@@ -169,11 +169,11 @@ export function RecordBrowser<T extends BrowsableRecord>({
               }}
             />
           </label>
-          <label className="text-sm font-bold">
+          <label className="flex flex-col gap-1 text-sm font-bold">
             Through date
             <input
               type="date"
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               value={until}
               onChange={(e) => {
                 setUntil(e.target.value);
@@ -181,10 +181,10 @@ export function RecordBrowser<T extends BrowsableRecord>({
               }}
             />
           </label>
-          <label className="text-sm font-bold">
+          <label className="flex flex-col gap-1 text-sm font-bold">
             Sort by
             <select
-              className="mt-1 font-normal"
+              className="w-full font-normal"
               value={sort}
               onChange={(e) => {
                 setSort(e.target.value);

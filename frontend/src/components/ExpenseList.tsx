@@ -155,12 +155,12 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
           </div>
           {showFilters && (
             <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-sm font-bold" htmlFor={`${filterId}-search`}>
+              <label className="flex flex-col gap-1 text-sm font-bold" htmlFor={`${filterId}-search`}>
                 Search
                 <input
                   id={`${filterId}-search`}
                   type="search"
-                  className="mt-1 font-normal"
+                  className="w-full font-normal"
                   placeholder="Title or payer…"
                   value={query}
                   onChange={(e) => {
@@ -169,10 +169,10 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
                   }}
                 />
               </label>
-              <label className="text-sm font-bold">
+              <label className="flex flex-col gap-1 text-sm font-bold">
                 Paid by
                 <select
-                  className="mt-1 font-normal"
+                  className="w-full font-normal"
                   value={payer}
                   onChange={(e) => {
                     setPayer(e.target.value);
@@ -187,10 +187,10 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
                   ))}
                 </select>
               </label>
-              <label className="text-sm font-bold">
+              <label className="flex flex-col gap-1 text-sm font-bold">
                 Status
                 <select
-                  className="mt-1 font-normal"
+                  className="w-full font-normal"
                   value={status}
                   onChange={(e) => {
                     setStatus(e.target.value);
@@ -203,10 +203,10 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
                   <option value="REMOVED">Removed</option>
                 </select>
               </label>
-              <label className="text-sm font-bold">
+              <label className="flex flex-col gap-1 text-sm font-bold">
                 Sort
                 <select
-                  className="mt-1 font-normal"
+                  className="w-full font-normal"
                   value={sort}
                   onChange={(e) => {
                     setSort(e.target.value);
