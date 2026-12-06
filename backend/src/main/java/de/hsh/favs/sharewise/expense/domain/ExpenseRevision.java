@@ -97,6 +97,10 @@ public class ExpenseRevision {
 		return id;
 	}
 
+	public int revisionNo() {
+		return revisionNo;
+	}
+
 	public ExpenseTitle previousTitle() {
 		return new ExpenseTitle(previousTitle);
 	}

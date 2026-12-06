@@ -12,10 +12,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.expense.web.ExpenseRequests;
 import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupClosed;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
+import de.hsh.favs.sharewise.group.api.GroupDeleted;
+import de.hsh.favs.sharewise.group.api.GroupLocked;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
+import de.hsh.favs.sharewise.group.api.GroupUnarchived;
+import de.hsh.favs.sharewise.group.api.GroupUnlocked;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberLeft;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
@@ -270,12 +275,12 @@ class GroupControllerTest {
 	}
 
 	@Test
-	void closingIs200ClosedPublishesTheEventAndNobodyCanBeInvitedAnyMore() throws Exception {
+	void lockingExpensesIs200ClosedPublishesTheEventAndNobodyCanBeInvitedAnyMore() throws Exception {
 		// given
-		UUID group = groups.groupWith(alice, "Close me", bob);
+		UUID group = groups.groupWith(alice, "Lock me", bob);
 
 		// when
-		groups.close(group, alice)
+		groups.lock(group, alice)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CLOSED_FOR_SETTLEMENT"));
 
@@ -283,62 +288,122 @@ class GroupControllerTest {
 		groups.createInvitation(group, alice, carol.username())
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
-		assertThat(events.stream(GroupClosedForSettlement.class).filter(e -> e.groupId().value().equals(group)))
-			.singleElement()
-			.satisfies(e -> assertThat(e.closedBy()).isEqualTo(alice.userId()));
+		assertThat(events.stream(GroupLocked.class).filter(e -> e.groupId().value().equals(group))).singleElement()
+			.satisfies(e -> assertThat(e.lockedBy()).isEqualTo(alice.userId()));
 	}
 
 	@Test
-	void closingAsAMemberWhoIsNotAdminIs403AndTheGroupStaysOpen() throws Exception {
+	void lockingAsAMemberWhoIsNotAdminIs403AndTheGroupStaysOpen() throws Exception {
 		// given
-		UUID group = groups.groupWith(alice, "Only admins close", bob);
+		UUID group = groups.groupWith(alice, "Only admins lock", bob);
 
 		// when / then
-		groups.close(group, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
+		groups.lock(group, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
 		groups.detail(group, alice).andExpect(jsonPath("$.status").value("OPEN"));
 	}
 
 	@Test
-	void reopeningAClosedGroupIs200OpenAndReopeningAnOpenOneIs409() throws Exception {
+	void unlockingALockedGroupIs200OpenAndUnlockingAnOpenOneIs409() throws Exception {
 		// given
-		UUID group = groups.groupWith(alice, "Reopen me", bob);
-		groups.close(group, alice).andExpect(status().isOk());
+		UUID group = groups.groupWith(alice, "Unlock me", bob);
+		groups.lock(group, alice).andExpect(status().isOk());
 
 		// when / then
-		groups.reopen(group, alice).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
-		groups.reopen(group, alice)
+		groups.unlock(group, alice).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+		groups.unlock(group, alice)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("GROUP_NOT_CLOSED"));
-		assertThat(events.stream(GroupReopened.class).filter(e -> e.groupId().value().equals(group))).hasSize(1);
+		assertThat(events.stream(GroupUnlocked.class).filter(e -> e.groupId().value().equals(group))).hasSize(1);
 	}
 
 	@Test
-	void archivingAClosedGroupIs200ArchivedAndAfterwardsEveryChangeIs409GroupArchived() throws Exception {
+	void archivingWorksOnOpenGroupAndUnarchivingRestoresIt() throws Exception {
 		// given
-		UUID group = groups.groupWith(alice, "Archive me", bob);
-		groups.close(group, alice).andExpect(status().isOk());
+		UUID group = groups.groupWith(alice, "Archive shelf", bob);
 
 		// when
-		groups.archive(group, alice).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ARCHIVED"));
+		groups.archive(group, alice)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("OPEN"))
+			.andExpect(jsonPath("$.archived").value(true));
 
-		// then
-		groups.reopen(group, alice)
+		// then writes are blocked while archived
+		groups.lock(group, alice)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("GROUP_ARCHIVED"));
 		groups.leave(group, bob).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_ARCHIVED"));
 		assertThat(events.stream(GroupArchived.class).filter(e -> e.groupId().value().equals(group))).singleElement()
 			.satisfies(e -> assertThat(e.archivedBy()).isEqualTo(alice.userId()));
+
+		// and unarchiving restores the active state
+		groups.unarchive(group, alice)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("OPEN"))
+			.andExpect(jsonPath("$.archived").value(false));
+		assertThat(events.stream(GroupUnarchived.class).filter(e -> e.groupId().value().equals(group))).hasSize(1);
 	}
 
 	@Test
-	void archivingAnOpenGroupIs409GroupNotClosed() throws Exception {
+	void closingPeriodCreatesVersionedSnapshotAndReopenPreservesIt() throws Exception {
 		// given
-		UUID group = groups.createGroup(alice, "Still open");
+		UUID group = groups.groupWith(alice, "Audit close", bob);
+		groups.readiness(group, alice)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.canClose").value(true))
+			.andExpect(jsonPath("$.revision").value(0));
 
-		// when / then
-		groups.archive(group, alice)
+		// when closing v1
+		groups.close(group, alice, 0, false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CLOSED"))
+			.andExpect(jsonPath("$.revision").value(1))
+			.andExpect(jsonPath("$.archiveCount").value(1));
+		assertThat(events.stream(GroupClosed.class).filter(e -> e.groupId().value().equals(group))).hasSize(1);
+
+		// then statement v1 exists and stale revision is rejected
+		groups.archiveSummaries(group, alice).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+		groups.archiveVersion(group, alice, 1)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.version").value(1))
+			.andExpect(jsonPath("$.snapshot.schemaVersion").value(2));
+
+		// and reopening preserves v1 while returning to OPEN
+		groups.reopen(group, alice, 1, "Forgot taxi")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("OPEN"))
+			.andExpect(jsonPath("$.revision").value(2))
+			.andExpect(jsonPath("$.archiveCount").value(1));
+		assertThat(events.stream(GroupReopened.class).filter(e -> e.groupId().value().equals(group))).hasSize(1);
+		groups.archiveSummaries(group, alice).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+	}
+
+	@Test
+	void unusedGroupCanBeDeletedWhileGroupWithExpensesCannotBeDeleted() throws Exception {
+		// given an unused group
+		UUID empty = groups.groupWith(alice, "Empty accidental group", bob);
+
+		// when deleted
+		groups.deleteGroup(empty, alice).andExpect(status().isNoContent());
+
+		// then it is gone and remaining members got a notification event
+		groups.detail(empty, alice).andExpect(status().isNotFound());
+		assertThat(events.stream(GroupDeleted.class).filter(e -> e.groupId().equals(new GroupId(empty))))
+			.singleElement()
+			.satisfies(e -> assertThat(e.recipients()).containsExactly(bob.userId()));
+
+		// given a group with an expense
+		UUID used = groups.groupWith(alice, "Real trip", bob);
+		new ExpenseRequests(mvc, json).inGroup(used)
+			.withTotalAmount("20.00")
+			.paidBy(alice)
+			.splitBetween(alice, bob)
+			.recorded(alice);
+
+		// when / then deletion is refused
+		groups.lifecycle(used, alice).andExpect(status().isOk()).andExpect(jsonPath("$.canDelete").value(false));
+		groups.deleteGroup(used, alice)
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("GROUP_NOT_CLOSED"));
+			.andExpect(jsonPath("$.code").value("GROUP_HAS_FINANCIAL_HISTORY"));
 	}
 
 	@Test

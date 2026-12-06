@@ -42,16 +42,28 @@ public enum NotificationType {
 	/** An admin removed the recipient from the group (J11, design 2026-11-28 M7). */
 	MEMBER_REMOVED,
 
-	/** An admin closed the recipient's group for settlement (J12). */
+	/** An admin locked the recipient's group expenses for settlement (J12). */
+	GROUP_LOCKED,
+
+	/** An admin unlocked expenses back to OPEN. */
+	GROUP_UNLOCKED,
+
+	/** An admin closed the recipient's group period at zero balances. */
 	GROUP_CLOSED,
 
-	/** An admin reopened the recipient's group (J12b). */
+	/** An admin reopened a closed group period back to OPEN. */
 	GROUP_REOPENED,
 
 	/**
-	 * The recipient's group was archived (J13), by an admin or automatically, then
-	 * without an actor.
+	 * The recipient's group was moved to the Archived shelf, or archived automatically in
+	 * legacy records.
 	 */
-	GROUP_ARCHIVED
+	GROUP_ARCHIVED,
+
+	/** An admin restored an archived group back to Active. */
+	GROUP_UNARCHIVED,
+
+	/** An admin deleted an empty/unused group. */
+	GROUP_DELETED
 
 }

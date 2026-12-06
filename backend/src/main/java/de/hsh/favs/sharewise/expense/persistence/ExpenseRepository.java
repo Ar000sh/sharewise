@@ -16,6 +16,8 @@ public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
 	/** Newest first: by date, then creation time. */
 	List<Expense> findByGroupIdOrderByDateDescCreatedAtDesc(UUID groupId);
 
+	int countByGroupId(UUID groupId);
+
 	/**
 	 * The expense, locked for the rest of the transaction, so two corrections or a
 	 * correction and a removal at the same moment are serialized.

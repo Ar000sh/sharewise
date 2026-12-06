@@ -8,10 +8,14 @@ import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupClosed;
+import de.hsh.favs.sharewise.group.api.GroupDeleted;
 import de.hsh.favs.sharewise.group.api.GroupDirectory;
+import de.hsh.favs.sharewise.group.api.GroupLocked;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
+import de.hsh.favs.sharewise.group.api.GroupUnarchived;
+import de.hsh.favs.sharewise.group.api.GroupUnlocked;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
@@ -118,18 +122,34 @@ public class NotificationService {
 				event.userId().value(), event.occurredAt()));
 	}
 
-	/**
-	 * Tells every member except the admin that the group was closed for settlement (J12).
-	 */
+	/** Tells every member except the admin that expenses were locked (J12). */
 	@Transactional
-	public void recordGroupClosed(GroupClosedForSettlement event) {
+	public void recordGroupLocked(GroupLocked event) {
+		for (UserId member : membersExcept(event.groupId(), event.lockedBy())) {
+			record(Notification.notify(member, NotificationType.GROUP_LOCKED, event.groupId(), event.lockedBy(),
+					event.groupId().value(), event.occurredAt()));
+		}
+	}
+
+	/** Tells every member except the admin that expenses were unlocked. */
+	@Transactional
+	public void recordGroupUnlocked(GroupUnlocked event) {
+		for (UserId member : membersExcept(event.groupId(), event.unlockedBy())) {
+			record(Notification.notify(member, NotificationType.GROUP_UNLOCKED, event.groupId(), event.unlockedBy(),
+					event.groupId().value(), event.occurredAt()));
+		}
+	}
+
+	/** Tells every member except the admin that the group period was closed. */
+	@Transactional
+	public void recordGroupClosed(GroupClosed event) {
 		for (UserId member : membersExcept(event.groupId(), event.closedBy())) {
 			record(Notification.notify(member, NotificationType.GROUP_CLOSED, event.groupId(), event.closedBy(),
 					event.groupId().value(), event.occurredAt()));
 		}
 	}
 
-	/** Tells every member except the admin that the group is open again (J12b). */
+	/** Tells every member except the admin that the closed period was reopened. */
 	@Transactional
 	public void recordGroupReopened(GroupReopened event) {
 		for (UserId member : membersExcept(event.groupId(), event.reopenedBy())) {
@@ -138,11 +158,7 @@ public class NotificationService {
 		}
 	}
 
-	/**
-	 * Tells every member except the admin that the group was archived (J13). An automatic
-	 * archive has no admin: everybody gets an entry without an actor (design 2026-11-28
-	 * G5).
-	 */
+	/** Tells every member except the admin that the group moved to Archived. */
 	@Transactional
 	public void recordGroupArchived(GroupArchived event) {
 		for (UserId member : membersExcept(event.groupId(), event.archivedBy())) {
@@ -151,6 +167,26 @@ public class NotificationService {
 							event.groupId().value(), event.occurredAt())
 					: Notification.notify(member, NotificationType.GROUP_ARCHIVED, event.groupId(), event.archivedBy(),
 							event.groupId().value(), event.occurredAt()));
+		}
+	}
+
+	/** Tells every member except the admin that the group returned from Archived. */
+	@Transactional
+	public void recordGroupUnarchived(GroupUnarchived event) {
+		for (UserId member : membersExcept(event.groupId(), event.unarchivedBy())) {
+			record(Notification.notify(member, NotificationType.GROUP_UNARCHIVED, event.groupId(), event.unarchivedBy(),
+					event.groupId().value(), event.occurredAt()));
+		}
+	}
+
+	/** Tells every remaining member that an admin deleted an unused group. */
+	@Transactional
+	public void recordGroupDeleted(GroupDeleted event) {
+		for (UserId member : event.recipients()) {
+			if (!member.equals(event.deletedBy())) {
+				record(Notification.notify(member, NotificationType.GROUP_DELETED, event.groupId(), event.deletedBy(),
+						event.groupId().value(), event.occurredAt()));
+			}
 		}
 	}
 

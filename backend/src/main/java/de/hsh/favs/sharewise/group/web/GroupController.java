@@ -92,19 +92,24 @@ class GroupController {
 		groups.leaveGroup(new GroupId(groupId), caller());
 	}
 
-	@PostMapping("/groups/{groupId}/close")
-	GroupResponse closeForSettlement(@PathVariable UUID groupId) {
-		return GroupResponse.of(groups.closeForSettlement(new GroupId(groupId), caller()));
+	@PostMapping("/groups/{groupId}/lock")
+	GroupResponse lockExpenses(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.lockExpenses(new GroupId(groupId), caller()));
 	}
 
-	@PostMapping("/groups/{groupId}/reopen")
-	GroupResponse reopenGroup(@PathVariable UUID groupId) {
-		return GroupResponse.of(groups.reopenGroup(new GroupId(groupId), caller()));
+	@PostMapping("/groups/{groupId}/unlock")
+	GroupResponse unlockExpenses(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.unlockExpenses(new GroupId(groupId), caller()));
 	}
 
 	@PostMapping("/groups/{groupId}/archive")
 	GroupResponse archiveGroup(@PathVariable UUID groupId) {
 		return GroupResponse.of(groups.archiveGroup(new GroupId(groupId), caller()));
+	}
+
+	@PostMapping("/groups/{groupId}/unarchive")
+	GroupResponse unarchiveGroup(@PathVariable UUID groupId) {
+		return GroupResponse.of(groups.unarchiveGroup(new GroupId(groupId), caller()));
 	}
 
 	@DeleteMapping("/groups/{groupId}/members/{userId}")

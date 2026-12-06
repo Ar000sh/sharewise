@@ -112,7 +112,7 @@ class GroupBalanceStatusTest {
 		// balances need not be 0)
 		bookExpenseByAliceForAliceAndBob();
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isFalse());
-		new GroupRequests(mvc, json).close(trip.value(), alice);
+		new GroupRequests(mvc, json).lock(trip.value(), alice);
 
 		// when Bob pays and Alice confirms, so every balance is 0 (AllBalancesSettled)
 		SettlementPayment payment = payments

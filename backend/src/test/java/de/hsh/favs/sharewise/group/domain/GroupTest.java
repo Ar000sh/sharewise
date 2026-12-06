@@ -7,11 +7,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupClosed;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
+import de.hsh.favs.sharewise.group.api.GroupDeleted;
+import de.hsh.favs.sharewise.group.api.GroupLocked;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
+import de.hsh.favs.sharewise.group.api.GroupUnarchived;
+import de.hsh.favs.sharewise.group.api.GroupUnlocked;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
@@ -661,120 +665,161 @@ class GroupTest {
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
 		trip.updateBalanceStatus(bob, false, NOW);
 
-		// when closing does not need balances of 0 (L4)
-		GroupClosedForSettlement closed = trip.closeForSettlement(alice, NOW);
+		// when locking expenses does not need balances of 0 (L4)
+		GroupLocked locked = trip.lockExpenses(alice, NOW);
 
 		// then
-		assertThat(closed).isEqualTo(new GroupClosedForSettlement(trip.groupId(), alice, NOW));
+		assertThat(locked).isEqualTo(new GroupLocked(trip.groupId(), alice, NOW));
 		assertThat(trip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
 		assertThat(trip.membershipView().isOpen()).isFalse();
 	}
 
 	@Test
-	void aMemberWhoIsNotAdminCannotCloseAndTheGroupStaysOpen() {
+	void aMemberWhoIsNotAdminCannotLockExpensesAndTheGroupStaysOpen() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
 
 		// when / then
-		assertThatThrownBy(() -> trip.closeForSettlement(bob, NOW)).isInstanceOfSatisfying(DomainException.class,
+		assertThatThrownBy(() -> trip.lockExpenses(bob, NOW)).isInstanceOfSatisfying(DomainException.class,
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_AN_ADMIN));
 		assertThat(trip.status()).isEqualTo(GroupStatus.OPEN);
 	}
 
 	@Test
-	void closingAGroupThatIsAlreadyClosedIsGroupNotOpen() {
+	void lockingExpensesThatAreAlreadyLockedIsGroupNotOpen() {
 		// given
-		group.closeForSettlement(alice, NOW);
+		group.lockExpenses(alice, NOW);
 
 		// when / then
-		assertThatThrownBy(() -> group.closeForSettlement(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+		assertThatThrownBy(() -> group.lockExpenses(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_OPEN));
 	}
 
 	@Test
-	void anAdminReopensAClosedGroupAndGroupReopenedIsReturned() {
+	void anAdminUnlocksExpensesAndGroupUnlockedIsReturned() {
 		// given
-		group.closeForSettlement(alice, NOW);
+		group.lockExpenses(alice, NOW);
 
 		// when
-		GroupReopened reopened = group.reopenGroup(alice, NOW);
+		GroupUnlocked unlocked = group.unlockExpenses(alice, NOW);
 
 		// then
-		assertThat(reopened).isEqualTo(new GroupReopened(group.groupId(), alice, NOW));
+		assertThat(unlocked).isEqualTo(new GroupUnlocked(group.groupId(), alice, NOW));
 		assertThat(group.status()).isEqualTo(GroupStatus.OPEN);
 	}
 
 	@Test
-	void reopeningAnOpenGroupIsGroupNotClosed() {
+	void unlockingUnlockedGroupIsGroupNotClosed() {
 		// when / then
-		assertThatThrownBy(() -> group.reopenGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+		assertThatThrownBy(() -> group.unlockExpenses(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
 				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_CLOSED));
 	}
 
 	@Test
-	void anAdminArchivesAClosedGroupWhoseBalancesAreAllZero() {
+	void anAdminClosesAtZeroCreatesSnapshotAndOptionalArchive() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		trip.closeForSettlement(alice, NOW);
+		trip.lockExpenses(alice, NOW);
 
 		// when
-		GroupArchived archived = trip.archiveGroup(alice, NOW);
+		Group.Closed closed = trip.closeGroup(alice, 0L, true, "{\"v\":1}", true, NOW);
 
 		// then
-		assertThat(archived).isEqualTo(new GroupArchived(trip.groupId(), alice, NOW));
-		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
+		assertThat(trip.status()).isEqualTo(GroupStatus.CLOSED);
+		assertThat(trip.isArchived()).isTrue();
+		assertThat(trip.lifecycleRevision()).isEqualTo(1L);
+		assertThat(trip.archives()).hasSize(1);
+		assertThat(closed.closed().archiveVersion()).isEqualTo(1);
+		assertThat(closed.archived()).isEqualTo(new GroupArchived(trip.groupId(), alice, NOW));
 	}
 
 	@Test
-	void archivingWhileABalanceIsNotZeroIsRefusedAndTheGroupStaysClosed() {
+	void closingWithNonZeroBalancesIsBalancesNotZero() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		trip.updateBalanceStatus(bob, false, NOW);
-		trip.closeForSettlement(alice, NOW);
 
 		// when / then
-		assertThatThrownBy(() -> trip.archiveGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCE_NOT_ZERO));
-		assertThat(trip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+		assertThatThrownBy(() -> trip.closeGroup(alice, 0L, false, "{\"v\":1}", false, NOW)).isInstanceOfSatisfying(
+				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.BALANCES_NOT_ZERO));
+		assertThat(trip.status()).isEqualTo(GroupStatus.OPEN);
 	}
 
 	@Test
-	void archivingAnOpenGroupIsGroupNotClosed() {
-		// when / then
-		assertThatThrownBy(() -> group.archiveGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_CLOSED));
-		assertThat(group.status()).isEqualTo(GroupStatus.OPEN);
-	}
-
-	@Test
-	void anArchivedGroupRefusesEveryChange() {
+	void reopeningClosedGroupRequiresReasonPreservesArchivesAndIncrementsRevision() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
-		trip.closeForSettlement(alice, NOW);
+		trip.closeGroup(alice, 0L, true, "{\"v\":1}", false, NOW);
+
+		// when / then
+		assertThatThrownBy(() -> trip.reopenGroup(alice, 1L, "   ", NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.BAD_REQUEST));
+		GroupReopened reopened = trip.reopenGroup(alice, 1L, "Forgot taxi receipt", NOW);
+		assertThat(reopened.reason()).isEqualTo("Forgot taxi receipt");
+		assertThat(trip.status()).isEqualTo(GroupStatus.OPEN);
+		assertThat(trip.lifecycleRevision()).isEqualTo(2L);
+		assertThat(trip.archives()).hasSize(1);
+	}
+
+	@Test
+	void archivingWorksForOpenLockedAndClosedGroupsAndUnarchiveRestoresExactStatus() {
+		// given OPEN
+		Group openTrip = new GroupFixture().withCreator(alice).withMember(bob).build();
+		openTrip.updateBalanceStatus(bob, false, NOW);
+		GroupArchived archivedOpen = openTrip.archiveGroup(alice, NOW);
+		assertThat(archivedOpen).isEqualTo(new GroupArchived(openTrip.groupId(), alice, NOW));
+		assertThat(openTrip.isArchived()).isTrue();
+		assertThat(openTrip.status()).isEqualTo(GroupStatus.OPEN);
+		assertThat(openTrip.membershipView().isArchived()).isTrue();
+
+		// when archived, all writes fail with GROUP_ARCHIVED
+		assertThatThrownBy(() -> openTrip.lockExpenses(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
+		assertThatThrownBy(() -> openTrip.promoteToAdmin(bob, alice, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
+		assertThatThrownBy(() -> openTrip.leaveGroup(bob, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
+
+		// when unarchived, restores exact OPEN status
+		GroupUnarchived unarchived = openTrip.unarchiveGroup(alice, NOW);
+		assertThat(unarchived).isEqualTo(new GroupUnarchived(openTrip.groupId(), alice, NOW));
+		assertThat(openTrip.isArchived()).isFalse();
+		assertThat(openTrip.status()).isEqualTo(GroupStatus.OPEN);
+
+		// and works identically for CLOSED_FOR_SETTLEMENT
+		openTrip.lockExpenses(alice, NOW);
+		openTrip.archiveGroup(alice, NOW);
+		assertThat(openTrip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+		openTrip.unarchiveGroup(alice, NOW);
+		assertThat(openTrip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+	}
+
+	@Test
+	void deletionRequiresAdminNotArchivedAndZeroFinancialHistory() {
+		// given
+		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
+
+		// non-admin refused
+		assertThatThrownBy(() -> trip.prepareDeletion(bob, true, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_AN_ADMIN));
+		// non-empty refused
+		assertThatThrownBy(() -> trip.prepareDeletion(alice, false, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_HAS_FINANCIAL_HISTORY));
+		// archived refused
 		trip.archiveGroup(alice, NOW);
+		assertThatThrownBy(() -> trip.prepareDeletion(alice, true, NOW)).isInstanceOfSatisfying(DomainException.class,
+				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
+		trip.unarchiveGroup(alice, NOW);
 
-		// when / then (L6)
-		assertThatThrownBy(() -> trip.closeForSettlement(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThatThrownBy(() -> trip.reopenGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThatThrownBy(() -> trip.archiveGroup(alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThatThrownBy(() -> trip.promoteToAdmin(bob, alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThatThrownBy(() -> trip.leaveGroup(bob, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThatThrownBy(() -> trip.removeMember(bob, alice, NOW)).isInstanceOfSatisfying(DomainException.class,
-				e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_ARCHIVED));
-		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
-		assertThat(trip.membershipView().activeMembers()).containsExactlyInAnyOrder(alice, bob);
+		// when unused & unarchived
+		GroupDeleted deleted = trip.prepareDeletion(alice, true, NOW);
+		assertThat(deleted.recipients()).containsExactly(bob);
 	}
 
 	@Test
-	void nobodyCanBeInvitedToOrJoinAGroupThatIsClosed() {
+	void nobodyCanBeInvitedToOrJoinAGroupThatIsLocked() {
 		// given Bob was invited while the group was open
 		Invitation open = group.inviteMember(bob, alice, GroupRole.MEMBER, NOW).invitation();
-		group.closeForSettlement(alice, NOW);
+		group.lockExpenses(alice, NOW);
 
 		// when / then (J3)
 		assertThatThrownBy(() -> group.inviteMember(carol, alice, GroupRole.MEMBER, NOW)).isInstanceOfSatisfying(

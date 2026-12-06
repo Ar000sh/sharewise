@@ -153,8 +153,11 @@ public class SettlementPaymentService {
 		if (!groups.exists(group)) {
 			throw new DomainException(ErrorCode.GROUP_NOT_FOUND, "Group not found");
 		}
-		if (groups.status(group) == GroupStatus.ARCHIVED) {
-			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group is archived");
+		if (groups.isArchived(group)) {
+			throw new DomainException(ErrorCode.GROUP_ARCHIVED, "This group is archived and can no longer change");
+		}
+		if (groups.status(group) == GroupStatus.CLOSED) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group period is closed");
 		}
 		if (!groups.isMember(group, caller)) {
 			throw new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group");
@@ -178,10 +181,17 @@ public class SettlementPaymentService {
 	private SettlementPayment loadForAnswer(UserId caller, SettlementPaymentId paymentId) {
 		// a payment of a group the caller is not in is reported as unknown, so the ids
 		// of other groups reveal nothing
-		return payments.findById(paymentId.value())
+		SettlementPayment payment = payments.findById(paymentId.value())
 			.filter(found -> groups.isMember(found.groupId(), caller))
 			.orElseThrow(
 					() -> new DomainException(ErrorCode.SETTLEMENT_PAYMENT_NOT_FOUND, "Settlement payment not found"));
+		if (groups.isArchived(payment.groupId())) {
+			throw new DomainException(ErrorCode.GROUP_ARCHIVED, "This group is archived and can no longer change");
+		}
+		if (groups.status(payment.groupId()) == GroupStatus.CLOSED) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group period is closed");
+		}
+		return payment;
 	}
 
 	/**

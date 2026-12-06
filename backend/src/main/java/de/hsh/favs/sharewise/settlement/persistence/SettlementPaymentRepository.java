@@ -14,6 +14,8 @@ public interface SettlementPaymentRepository extends JpaRepository<SettlementPay
 
 	List<SettlementPayment> findByGroupIdOrderByCreatedAtDesc(UUID groupId);
 
+	int countByGroupId(UUID groupId);
+
 	List<SettlementPayment> findByToCreditorAndStatusOrderByCreatedAtDesc(UUID toCreditor, PaymentStatus status);
 
 	/**

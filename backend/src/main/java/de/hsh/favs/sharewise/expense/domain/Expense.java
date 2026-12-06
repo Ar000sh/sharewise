@@ -114,6 +114,10 @@ public class Expense {
 	 */
 	public static Recorded record(GroupMembershipView view, ExpenseTitle title, UserId paidBy, UserId recordedBy,
 			Money totalAmount, LocalDate date, List<ExpenseShare> shares, SplitStrategy splitStrategy, Instant now) {
+		if (view.isArchived()) {
+			throw new DomainException(ErrorCode.GROUP_ARCHIVED,
+					"This group is archived. Unarchive it first to make changes.");
+		}
 		if (!view.isOpen()) {
 			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "The group is not open for new expenses");
 		}
@@ -197,6 +201,10 @@ public class Expense {
 
 	/** The checks a correction and a removal share (R5, R6, design 2026-11-28 E3, E4). */
 	private void requireChangeableBy(GroupMembershipView view, UserId actor) {
+		if (view.isArchived()) {
+			throw new DomainException(ErrorCode.GROUP_ARCHIVED,
+					"This group is archived. Unarchive it first to make changes.");
+		}
 		if (!view.isOpen()) {
 			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Expenses can only be changed while the group is open");
 		}

@@ -20,6 +20,10 @@ public interface GroupMembership {
 
 	GroupStatus status(GroupId group);
 
+	default boolean isArchived(GroupId group) {
+		return false;
+	}
+
 	/**
 	 * A fresh snapshot of the group's status, active members and admins.
 	 * @throws DomainException GROUP_NOT_FOUND when there is no such group

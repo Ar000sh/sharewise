@@ -349,7 +349,7 @@ class ExpenseControllerTest {
 	void changingAnExpenseOfAClosedGroupIs422GroupNotOpen() throws Exception {
 		// given
 		UUID taxi = expenses.withTotalAmount("30.00").paidBy(bob).splitBetween(bob, carol).recorded(bob);
-		new GroupRequests(mvc, json).close(group, alice).andExpect(status().isOk());
+		new GroupRequests(mvc, json).lock(group, alice).andExpect(status().isOk());
 
 		// when / then (R5, L3)
 		expenses.correct(taxi, bob, null)

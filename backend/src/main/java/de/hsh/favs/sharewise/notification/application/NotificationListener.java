@@ -4,8 +4,12 @@ import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupClosed;
+import de.hsh.favs.sharewise.group.api.GroupDeleted;
+import de.hsh.favs.sharewise.group.api.GroupLocked;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
+import de.hsh.favs.sharewise.group.api.GroupUnarchived;
+import de.hsh.favs.sharewise.group.api.GroupUnlocked;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
@@ -67,7 +71,17 @@ class NotificationListener {
 	}
 
 	@ApplicationModuleListener
-	void on(GroupClosedForSettlement event) {
+	void on(GroupLocked event) {
+		notifications.recordGroupLocked(event);
+	}
+
+	@ApplicationModuleListener
+	void on(GroupUnlocked event) {
+		notifications.recordGroupUnlocked(event);
+	}
+
+	@ApplicationModuleListener
+	void on(GroupClosed event) {
 		notifications.recordGroupClosed(event);
 	}
 
@@ -79,6 +93,16 @@ class NotificationListener {
 	@ApplicationModuleListener
 	void on(GroupArchived event) {
 		notifications.recordGroupArchived(event);
+	}
+
+	@ApplicationModuleListener
+	void on(GroupUnarchived event) {
+		notifications.recordGroupUnarchived(event);
+	}
+
+	@ApplicationModuleListener
+	void on(GroupDeleted event) {
+		notifications.recordGroupDeleted(event);
 	}
 
 	@ApplicationModuleListener

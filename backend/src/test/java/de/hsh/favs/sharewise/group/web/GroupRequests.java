@@ -82,19 +82,62 @@ public class GroupRequests {
 			.header(USER_HEADER, caller.bearer()));
 	}
 
-	/** Closes the group for settlement, as {@code caller}. */
-	public ResultActions close(UUID group, AccountFixture caller) throws Exception {
-		return mvc.perform(post("/groups/" + group + "/close").header(USER_HEADER, caller.bearer()));
+	/** Locks group expenses for settlement, as {@code caller}. */
+	public ResultActions lock(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(post("/groups/" + group + "/lock").header(USER_HEADER, caller.bearer()));
 	}
 
-	/** Reopens the group, as {@code caller}. */
-	public ResultActions reopen(UUID group, AccountFixture caller) throws Exception {
-		return mvc.perform(post("/groups/" + group + "/reopen").header(USER_HEADER, caller.bearer()));
+	/** Unlocks group expenses, as {@code caller}. */
+	public ResultActions unlock(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(post("/groups/" + group + "/unlock").header(USER_HEADER, caller.bearer()));
 	}
 
-	/** Archives the group, as {@code caller}. */
+	/** Closes the period and creates an immutable closing statement snapshot. */
+	public ResultActions close(UUID group, AccountFixture caller, long expectedRevision, boolean alsoArchive)
+			throws Exception {
+		return mvc.perform(post("/groups/" + group + "/close").header(USER_HEADER, caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(
+					json.writeValueAsString(Map.of("expectedRevision", expectedRevision, "alsoArchive", alsoArchive))));
+	}
+
+	/** Reopens a closed period with a mandatory audit reason. */
+	public ResultActions reopen(UUID group, AccountFixture caller, long expectedRevision, String reason)
+			throws Exception {
+		return mvc.perform(post("/groups/" + group + "/reopen").header(USER_HEADER, caller.bearer())
+			.contentType(APPLICATION_JSON)
+			.content(json.writeValueAsString(Map.of("expectedRevision", expectedRevision, "reason", reason))));
+	}
+
+	/** Moves the group to Archived, as {@code caller}. */
 	public ResultActions archive(UUID group, AccountFixture caller) throws Exception {
 		return mvc.perform(post("/groups/" + group + "/archive").header(USER_HEADER, caller.bearer()));
+	}
+
+	/** Restores an archived group to Active, as {@code caller}. */
+	public ResultActions unarchive(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(post("/groups/" + group + "/unarchive").header(USER_HEADER, caller.bearer()));
+	}
+
+	/** Permanently deletes an unused group, as {@code caller}. */
+	public ResultActions deleteGroup(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(delete("/groups/" + group).header(USER_HEADER, caller.bearer()));
+	}
+
+	public ResultActions lifecycle(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(get("/groups/" + group + "/lifecycle").header(USER_HEADER, caller.bearer()));
+	}
+
+	public ResultActions readiness(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(get("/groups/" + group + "/closure-readiness").header(USER_HEADER, caller.bearer()));
+	}
+
+	public ResultActions archiveSummaries(UUID group, AccountFixture caller) throws Exception {
+		return mvc.perform(get("/groups/" + group + "/archive-summaries").header(USER_HEADER, caller.bearer()));
+	}
+
+	public ResultActions archiveVersion(UUID group, AccountFixture caller, int version) throws Exception {
+		return mvc.perform(get("/groups/" + group + "/archives/" + version).header(USER_HEADER, caller.bearer()));
 	}
 
 	/** The caller leaves the group. */

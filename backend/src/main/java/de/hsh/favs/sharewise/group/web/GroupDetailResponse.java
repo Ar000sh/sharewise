@@ -5,12 +5,13 @@ import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.application.GroupService.GroupView;
 import de.hsh.favs.sharewise.group.application.GroupService.MembershipView;
 import de.hsh.favs.sharewise.shared.UserId;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-record GroupDetailResponse(UUID id, String name, GroupStatus status, int memberCount, List<MemberResponse> members,
-		List<MemberResponse> formerMembers) {
+record GroupDetailResponse(UUID id, String name, GroupStatus status, boolean archived, Instant archivedAt,
+		long lifecycleRevision, int memberCount, List<MemberResponse> members, List<MemberResponse> formerMembers) {
 
 	/** One member as the API shows it: who, how they are called, and their role. */
 	record MemberResponse(UUID userId, String displayName, GroupRole role) {
@@ -18,7 +19,8 @@ record GroupDetailResponse(UUID id, String name, GroupStatus status, int memberC
 	}
 
 	static GroupDetailResponse of(GroupView group, Map<UserId, String> names, String fallbackName) {
-		return new GroupDetailResponse(group.id().value(), group.name().value(), group.status(), group.memberCount(),
+		return new GroupDetailResponse(group.id().value(), group.name().value(), group.status(), group.archived(),
+				group.archivedAt(), group.lifecycleRevision(), group.memberCount(),
 				members(group.memberships(), names, fallbackName),
 				members(group.formerMemberships(), names, fallbackName));
 	}

@@ -189,16 +189,16 @@ class NotificationControllerTest {
 	}
 
 	@Test
-	void closingAGroupShowsAClosedEntryToEveryMemberButTheAdmin() throws Exception {
+	void lockingAGroupShowsALockedEntryToEveryMemberButTheAdmin() throws Exception {
 		// given
 		UUID group = groups.groupWith(alice, "Mallorca 2027", bob);
 
 		// when
-		groups.close(group, alice).andExpect(status().isOk());
+		groups.lock(group, alice).andExpect(status().isOk());
 
-		// then Bob reads it; Alice, who closed it, has only Bob's join
+		// then Bob reads it; Alice, who locked it, has only Bob's join
 		JsonNode entry = awaitEntries(bob, 1).get("items").get(0);
-		assertThat(entry.get("type").asString()).isEqualTo("GROUP_CLOSED");
+		assertThat(entry.get("type").asString()).isEqualTo("GROUP_LOCKED");
 		assertThat(entry.get("actor").get("userId").asString()).isEqualTo(alice.idString());
 		assertThat(entry.get("reference").asString()).isEqualTo(group.toString());
 		assertThat(awaitEntries(alice, 1).get("items").get(0).get("type").asString()).isEqualTo("MEMBER_JOINED");

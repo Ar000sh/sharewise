@@ -45,6 +45,11 @@ class GroupMembershipImpl implements GroupMembership {
 	}
 
 	@Override
+	public boolean isArchived(GroupId group) {
+		return load(group).isArchived();
+	}
+
+	@Override
 	public GroupMembershipView view(GroupId group) {
 		return load(group).membershipView();
 	}

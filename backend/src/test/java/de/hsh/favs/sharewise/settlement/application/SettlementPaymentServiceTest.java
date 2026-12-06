@@ -155,7 +155,23 @@ class SettlementPaymentServiceTest {
 	void archivedGroupRefusesANewPaymentAndANewWaiver() {
 		// given
 		when(groups.exists(GROUP)).thenReturn(true);
-		when(groups.status(GROUP)).thenReturn(GroupStatus.ARCHIVED);
+		when(groups.isArchived(GROUP)).thenReturn(true);
+
+		// when / then
+		assertCode(() -> service.record(bobPaysAlice("10.00")), ErrorCode.GROUP_ARCHIVED);
+		assertCode(() -> service.waive(new WaiveDebtCommand(GROUP, ALICE, BOB, Money.eur("10.00"), "Gift")),
+				ErrorCode.GROUP_ARCHIVED);
+		verify(payments, never()).save(any());
+		verify(payments, never()).saveAndFlush(any());
+		verifyNoInteractions(ledgers, openDebtPolicy, events);
+	}
+
+	@Test
+	void closedGroupPeriodRefusesANewPaymentAndANewWaiver() {
+		// given
+		when(groups.exists(GROUP)).thenReturn(true);
+		when(groups.isArchived(GROUP)).thenReturn(false);
+		when(groups.status(GROUP)).thenReturn(GroupStatus.CLOSED);
 
 		// when / then
 		assertCode(() -> service.record(bobPaysAlice("10.00")), ErrorCode.GROUP_NOT_OPEN);

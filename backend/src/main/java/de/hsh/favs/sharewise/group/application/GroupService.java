@@ -37,16 +37,16 @@ public class GroupService {
 	/**
 	 * A read snapshot taken inside the transaction, so callers never touch lazy state.
 	 */
-	public record GroupView(GroupId id, GroupName name, GroupStatus status, List<MembershipView> memberships,
-			List<MembershipView> formerMemberships) {
+	public record GroupView(GroupId id, GroupName name, GroupStatus status, boolean archived, Instant archivedAt,
+			long lifecycleRevision, List<MembershipView> memberships, List<MembershipView> formerMemberships) {
 
 		public int memberCount() {
 			return memberships.size();
 		}
 
 		static GroupView of(Group group) {
-			return new GroupView(group.groupId(), group.name(), group.status(),
-					group.activeMemberships().stream().map(MembershipView::of).toList(),
+			return new GroupView(group.groupId(), group.name(), group.status(), group.isArchived(), group.archivedAt(),
+					group.lifecycleRevision(), group.activeMemberships().stream().map(MembershipView::of).toList(),
 					group.formerMemberships().stream().map(MembershipView::of).toList());
 		}
 
@@ -184,43 +184,55 @@ public class GroupService {
 	}
 
 	/**
-	 * An admin closes the group for settlement (J12). The group row is locked, so a
-	 * member joining or an admin reopening at the same moment is serialized with it.
+	 * An admin locks expenses for settlement (OPEN -> CLOSED_FOR_SETTLEMENT, J12).
 	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED
 	 * or GROUP_NOT_OPEN
 	 */
 	@Transactional
-	public GroupView closeForSettlement(GroupId groupId, UserId caller) {
+	public GroupView lockExpenses(GroupId groupId, UserId caller) {
 		Group group = lockedGroup(groupId.value());
-		var closed = group.closeForSettlement(caller, clock.instant());
-		events.publishEvent(closed);
+		var locked = group.lockExpenses(caller, clock.instant());
+		events.publishEvent(locked);
 		return GroupView.of(group);
 	}
 
 	/**
-	 * An admin reopens a closed group (J12b).
+	 * An admin unlocks expenses (CLOSED_FOR_SETTLEMENT -> OPEN).
 	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED
 	 * or GROUP_NOT_CLOSED
 	 */
 	@Transactional
-	public GroupView reopenGroup(GroupId groupId, UserId caller) {
+	public GroupView unlockExpenses(GroupId groupId, UserId caller) {
 		Group group = lockedGroup(groupId.value());
-		var reopened = group.reopenGroup(caller, clock.instant());
-		events.publishEvent(reopened);
+		var unlocked = group.unlockExpenses(caller, clock.instant());
+		events.publishEvent(unlocked);
 		return GroupView.of(group);
 	}
 
 	/**
-	 * An admin archives a closed group whose balances are all 0 (J13). The group row is
-	 * locked, so the balance flags cannot change between the check and the save.
-	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN,
-	 * GROUP_ARCHIVED, GROUP_NOT_CLOSED or BALANCE_NOT_ZERO
+	 * An admin moves the group to the Archived shelf regardless of whether its status is
+	 * OPEN, CLOSED_FOR_SETTLEMENT or CLOSED.
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN or
+	 * GROUP_ARCHIVED
 	 */
 	@Transactional
 	public GroupView archiveGroup(GroupId groupId, UserId caller) {
 		Group group = lockedGroup(groupId.value());
 		var archived = group.archiveGroup(caller, clock.instant());
 		events.publishEvent(archived);
+		return GroupView.of(group);
+	}
+
+	/**
+	 * An admin restores an archived group back to Active while preserving its status.
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN or
+	 * LIFECYCLE_CONFLICT
+	 */
+	@Transactional
+	public GroupView unarchiveGroup(GroupId groupId, UserId caller) {
+		Group group = lockedGroup(groupId.value());
+		var unarchived = group.unarchiveGroup(caller, clock.instant());
+		events.publishEvent(unarchived);
 		return GroupView.of(group);
 	}
 

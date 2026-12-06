@@ -1,12 +1,16 @@
 package de.hsh.favs.sharewise.group.domain;
 
 import de.hsh.favs.sharewise.group.api.GroupArchived;
-import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupClosed;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
+import de.hsh.favs.sharewise.group.api.GroupDeleted;
+import de.hsh.favs.sharewise.group.api.GroupLocked;
 import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
+import de.hsh.favs.sharewise.group.api.GroupUnarchived;
+import de.hsh.favs.sharewise.group.api.GroupUnlocked;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.InvitationId;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
@@ -57,6 +61,14 @@ public class Group {
 
 	}
 
+	/**
+	 * Closure outcome: mandatory period-closed event plus optional workspace archive
+	 * event.
+	 */
+	public record Closed(GroupClosed closed, GroupArchived archived) {
+
+	}
+
 	@Id
 	private UUID id;
 
@@ -73,6 +85,18 @@ public class Group {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	@Column(nullable = false)
+	private boolean archived;
+
+	@Column(name = "archived_at")
+	private Instant archivedAt;
+
+	@Column(name = "archived_by")
+	private UUID archivedBy;
+
+	@Column(name = "lifecycle_revision", nullable = false)
+	private long lifecycleRevision;
+
 	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
 	@JoinColumn(name = "group_id", nullable = false)
 	@OrderBy("joinedAt ASC, userId ASC")
@@ -81,6 +105,16 @@ public class Group {
 	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
 	@JoinColumn(name = "group_id", nullable = false)
 	private List<Invitation> invitations = new ArrayList<>();
+
+	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+	@JoinColumn(name = "group_id", nullable = false)
+	@OrderBy("version ASC")
+	private List<GroupArchive> archives = new ArrayList<>();
+
+	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+	@JoinColumn(name = "group_id", nullable = false)
+	@OrderBy("revision ASC")
+	private List<GroupLifecycleEntry> lifecycleEntries = new ArrayList<>();
 
 	protected Group() {
 	}
@@ -93,6 +127,8 @@ public class Group {
 		group.status = GroupStatus.OPEN;
 		group.currency = currency.getCurrencyCode();
 		group.createdAt = now;
+		group.archived = false;
+		group.lifecycleRevision = 0;
 		group.memberships.add(new Membership(creator, GroupRole.ADMIN, now));
 		return new Creation(group, new GroupCreated(group.groupId(), creator, now),
 				new MemberJoined(group.groupId(), creator, GroupRole.ADMIN, null, now));
@@ -150,6 +186,7 @@ public class Group {
 	public MemberPromoted promoteToAdmin(UserId user, UserId promotedBy, Instant now) {
 		requireAdmin(promotedBy);
 		requireNotArchived();
+		requireMembershipMutable();
 		Membership membership = activeMemberships().stream()
 			.filter(m -> m.userId().equals(user))
 			.findFirst()
@@ -203,6 +240,7 @@ public class Group {
 			.findFirst()
 			.orElseThrow(() -> new DomainException(ErrorCode.NOT_A_MEMBER, "You are not a member of this group"));
 		requireNotArchived();
+		requireMembershipMutable();
 		if (!membership.hasZeroBalance()) {
 			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO, "Settle your balance before leaving the group");
 		}
@@ -232,6 +270,7 @@ public class Group {
 	public MemberRemoved removeMember(UserId targetMember, UserId actingAdmin, Instant now) {
 		requireAdmin(actingAdmin);
 		requireNotArchived();
+		requireMembershipMutable();
 		if (targetMember.equals(actingAdmin)) {
 			throw new DomainException(ErrorCode.CANNOT_REMOVE_YOURSELF, "Use Leave group to leave it yourself");
 		}
@@ -251,81 +290,168 @@ public class Group {
 	}
 
 	/**
-	 * An admin closes the group for settlement: expenses are frozen, settlement payments
-	 * stay possible (J12, L1 to L4). Balances need not be 0 (L4). The checks run in this
-	 * order: the caller is an admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group is not
-	 * archived (GROUP_ARCHIVED), it is OPEN (GROUP_NOT_OPEN).
-	 * @return the {@link GroupClosedForSettlement} event
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED, GROUP_NOT_OPEN
+	 * An admin locks expenses for settlement (OPEN -> CLOSED_FOR_SETTLEMENT): expenses
+	 * and invitations freeze, settlement payments stay possible (J12, L1 to L4).
 	 */
-	public GroupClosedForSettlement closeForSettlement(UserId actingAdmin, Instant now) {
+	public GroupLocked lockExpenses(UserId actingAdmin, Instant now) {
 		requireAdmin(actingAdmin);
 		requireNotArchived();
 		if (status != GroupStatus.OPEN) {
-			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group can be closed");
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group can lock expenses");
 		}
 		status = GroupStatus.CLOSED_FOR_SETTLEMENT;
-		return new GroupClosedForSettlement(groupId(), actingAdmin, now);
+		return new GroupLocked(groupId(), actingAdmin, now);
 	}
 
 	/**
-	 * An admin reopens a group that is closed for settlement, so expenses can be recorded
-	 * and corrected again (J12b, L1, L6). The checks run in this order: the caller is an
-	 * admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group is not archived (GROUP_ARCHIVED), it
-	 * is closed (GROUP_NOT_CLOSED).
-	 * @return the {@link GroupReopened} event
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * GROUP_NOT_CLOSED
+	 * An admin unlocks expenses (CLOSED_FOR_SETTLEMENT -> OPEN), so expenses and
+	 * invitations can be recorded again.
 	 */
-	public GroupReopened reopenGroup(UserId actingAdmin, Instant now) {
+	public GroupUnlocked unlockExpenses(UserId actingAdmin, Instant now) {
 		requireAdmin(actingAdmin);
 		requireNotArchived();
-		requireClosed();
+		if (status != GroupStatus.CLOSED_FOR_SETTLEMENT) {
+			throw new DomainException(ErrorCode.GROUP_NOT_CLOSED, "Expenses are not locked for settlement");
+		}
 		status = GroupStatus.OPEN;
-		return new GroupReopened(groupId(), actingAdmin, now);
+		return new GroupUnlocked(groupId(), actingAdmin, now);
 	}
 
 	/**
-	 * An admin archives a closed group whose balances are all 0; archiving is final (J13,
-	 * L4 to L6). The balances are the group's flags as the ledger last reported them
-	 * (design 2026-11-28-group-lifecycle G3); former members are zero by R11. The checks
-	 * run in this order: the caller is an admin (NOT_A_MEMBER, NOT_AN_ADMIN), the group
-	 * is not archived (GROUP_ARCHIVED), it is closed (GROUP_NOT_CLOSED), every active
-	 * member's balance is zero (BALANCE_NOT_ZERO).
-	 * @return the {@link GroupArchived} event, carrying the admin
-	 * @throws DomainException NOT_A_MEMBER, NOT_AN_ADMIN, GROUP_ARCHIVED,
-	 * GROUP_NOT_CLOSED, BALANCE_NOT_ZERO
+	 * Verifies an admin can execute a period closure against {@code expectedRevision}
+	 * before expensive cross-context capture runs.
+	 */
+	public void requireCloseable(UserId caller, long expectedRevision) {
+		requireAdmin(caller);
+		requireNotArchived();
+		if (status == GroupStatus.CLOSED) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "This group period is already closed");
+		}
+		if (lifecycleRevision != expectedRevision) {
+			throw new DomainException(ErrorCode.LIFECYCLE_CONFLICT,
+					"The group lifecycle changed in the meantime. Review the current state and try again.");
+		}
+	}
+
+	/**
+	 * Closes the period at €0.00 balances and atomically appends an immutable closing
+	 * statement snapshot. Works from OPEN or CLOSED_FOR_SETTLEMENT.
+	 */
+	public Closed closeGroup(UserId caller, long expectedRevision, boolean allZero, String snapshot,
+			boolean alsoArchive, Instant now) {
+		requireCloseable(caller, expectedRevision);
+		if (!allZero) {
+			throw new DomainException(ErrorCode.BALANCES_NOT_ZERO, "Every balance must be zero before closing.");
+		}
+		if (snapshot == null || snapshot.isBlank()) {
+			throw new IllegalArgumentException("An archive snapshot is required");
+		}
+		int version = archives.size() + 1;
+		archives.add(new GroupArchive(version, caller.value(), now, snapshot));
+		status = GroupStatus.CLOSED;
+		lifecycleRevision++;
+		var entry = new GroupLifecycleEntry(lifecycleRevision, "CLOSED", caller.value(), "", now);
+		lifecycleEntries.add(entry);
+		var closedEvent = new GroupClosed(entry.id(), groupId(), caller, version, now);
+		GroupArchived archivedEvent = null;
+		if (alsoArchive) {
+			archived = true;
+			archivedAt = now;
+			archivedBy = caller.value();
+			archivedEvent = new GroupArchived(groupId(), caller, now);
+		}
+		return new Closed(closedEvent, archivedEvent);
+	}
+
+	/**
+	 * An admin reopens a CLOSED group back to OPEN with a mandatory audit reason,
+	 * preserving every earlier closing statement intact.
+	 */
+	public GroupReopened reopenGroup(UserId caller, long expectedRevision, String reason, Instant now) {
+		requireAdmin(caller);
+		requireNotArchived();
+		if (status != GroupStatus.CLOSED) {
+			throw new DomainException(ErrorCode.GROUP_NOT_CLOSED, "Only a closed group period can be reopened.");
+		}
+		if (lifecycleRevision != expectedRevision) {
+			throw new DomainException(ErrorCode.LIFECYCLE_CONFLICT,
+					"The group lifecycle changed in the meantime. Review the current state and try again.");
+		}
+		if (reason == null || reason.isBlank() || reason.length() > 500) {
+			throw new DomainException(ErrorCode.BAD_REQUEST, "A reopening reason of 1 to 500 characters is required.");
+		}
+		status = GroupStatus.OPEN;
+		lifecycleRevision++;
+		var entry = new GroupLifecycleEntry(lifecycleRevision, "REOPENED", caller.value(), reason.strip(), now);
+		lifecycleEntries.add(entry);
+		return new GroupReopened(entry.id(), groupId(), caller, entry.reason(), now);
+	}
+
+	/**
+	 * An admin moves this group (OPEN, CLOSED_FOR_SETTLEMENT or CLOSED) to the workspace
+	 * Archived shelf, making it read-only until unarchived.
 	 */
 	public GroupArchived archiveGroup(UserId actingAdmin, Instant now) {
 		requireAdmin(actingAdmin);
 		requireNotArchived();
-		requireClosed();
-		if (!activeMemberships().stream().allMatch(Membership::hasZeroBalance)) {
-			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO,
-					"Every balance must be 0 before the group is archived");
-		}
-		status = GroupStatus.ARCHIVED;
+		archived = true;
+		archivedAt = now;
+		archivedBy = actingAdmin.value();
 		return new GroupArchived(groupId(), actingAdmin, now);
 	}
 
-	/** An archived group is read-only (L6). */
-	private void requireNotArchived() {
-		if (status == GroupStatus.ARCHIVED) {
+	/**
+	 * An admin restores an archived group back to Active in its preserved financial
+	 * status (OPEN, CLOSED_FOR_SETTLEMENT or CLOSED).
+	 */
+	public GroupUnarchived unarchiveGroup(UserId actingAdmin, Instant now) {
+		requireAdmin(actingAdmin);
+		if (!archived) {
+			throw new DomainException(ErrorCode.LIFECYCLE_CONFLICT, "This group is not archived");
+		}
+		archived = false;
+		archivedAt = null;
+		archivedBy = null;
+		return new GroupUnarchived(groupId(), actingAdmin, now);
+	}
+
+	/**
+	 * Validates restricted group deletion: active admin, not archived, and zero expenses
+	 * or settlement payments.
+	 */
+	public GroupDeleted prepareDeletion(UserId actingAdmin, boolean isUnused, Instant now) {
+		requireAdmin(actingAdmin);
+		requireNotArchived();
+		if (!isUnused) {
+			throw new DomainException(ErrorCode.GROUP_HAS_FINANCIAL_HISTORY,
+					"Groups with expenses or payments cannot be deleted. Leave or archive the group instead.");
+		}
+		List<UserId> recipients = activeMemberships().stream()
+			.map(Membership::userId)
+			.filter(userId -> !userId.equals(actingAdmin))
+			.toList();
+		return new GroupDeleted(groupId(), actingAdmin, recipients, now);
+	}
+
+	/** An archived group is read-only until an admin unarchives it. */
+	public void requireNotArchived() {
+		if (archived) {
 			throw new DomainException(ErrorCode.GROUP_ARCHIVED, "This group is archived and can no longer change");
 		}
 	}
 
-	private void requireClosed() {
-		if (status != GroupStatus.CLOSED_FOR_SETTLEMENT) {
-			throw new DomainException(ErrorCode.GROUP_NOT_CLOSED, "The group is not closed for settlement");
+	private void requireMembershipMutable() {
+		if (status == GroupStatus.CLOSED) {
+			throw new DomainException(ErrorCode.GROUP_NOT_OPEN,
+					"Reopen the closed period before changing group membership");
 		}
 	}
 
 	/**
-	 * Only an OPEN group takes new members: closed and archived groups cannot be joined
-	 * (J3).
+	 * Only an active OPEN group takes new members (J3).
 	 */
 	private void requireOpenForNewMembers() {
+		requireNotArchived();
 		if (status != GroupStatus.OPEN) {
 			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group takes new members");
 		}
@@ -415,7 +541,7 @@ public class Group {
 			.filter(m -> m.role() == GroupRole.ADMIN)
 			.map(Membership::userId)
 			.collect(Collectors.toSet());
-		return new GroupMembershipView(groupId(), status == GroupStatus.OPEN, active, admins);
+		return new GroupMembershipView(groupId(), status == GroupStatus.OPEN, archived, active, admins);
 	}
 
 	public GroupId groupId() {
@@ -428,6 +554,26 @@ public class Group {
 
 	public GroupStatus status() {
 		return status;
+	}
+
+	public boolean isArchived() {
+		return archived;
+	}
+
+	public Instant archivedAt() {
+		return archivedAt;
+	}
+
+	public long lifecycleRevision() {
+		return lifecycleRevision;
+	}
+
+	public List<GroupArchive> archives() {
+		return List.copyOf(archives);
+	}
+
+	public List<GroupLifecycleEntry> lifecycleEntries() {
+		return List.copyOf(lifecycleEntries);
 	}
 
 	public Currency currency() {
