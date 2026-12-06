@@ -639,4 +639,24 @@ describe("ExpenseList", () => {
 
     expect(screen.getByText(/no expenses yet/i)).toBeInTheDocument();
   });
+
+  it("offersProgressiveSearchAndFilteringWhenMoreThanFiveExpensesExist", async () => {
+    const list = [
+      expense("e1", "Hotel", "200.00", "2027-07-19", "u1"),
+      expense("e2", "Dinner", "60.00", "2027-07-19", "u2"),
+      expense("e3", "Taxi", "15.00", "2027-07-18", "u3"),
+      expense("e4", "Museum", "24.00", "2027-07-18", "u1"),
+      expense("e5", "Coffee", "9.00", "2027-07-17", "u2"),
+      expense("e6", "Ferry", "90.00", "2027-07-16", "u1"),
+    ];
+    render(<ExpenseList members={members} currentUserId="u2" expenses={list} />);
+
+    const toggle = screen.getByRole("button", { name: "Search & filter" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+
+    await userEvent.type(screen.getByPlaceholderText(/title or payer/i), "Ferry");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Ferry");
+  });
 });

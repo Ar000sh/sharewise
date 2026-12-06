@@ -27,6 +27,8 @@ const group = {
   id: "g1",
   name: "Mallorca 2027",
   status: "OPEN",
+  archived: false,
+  lifecycleRevision: 0,
   memberCount: 3,
   members: [
     { userId: "u1", displayName: "Alice", role: "ADMIN" },
@@ -44,6 +46,10 @@ function serve(me: Promise<unknown> | unknown, theGroup: object = group) {
     if (path === "/groups/g1/balances") return [];
     if (path === "/groups/g1/settlement-plan") return [];
     if (path === "/groups/g1/settlement-payments") return [];
+    if (path === "/groups/g1/lifecycle") {
+      return { status: "OPEN", archived: false, archivedAt: null, revision: 0, archiveCount: 0, canDelete: true, deleteBlockedReason: null, history: [] };
+    }
+    if (path === "/groups/g1/archive-summaries") return [];
     if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
     throw new Error(`unexpected call ${path}`);
   });
@@ -79,6 +85,14 @@ describe("GroupDetail", () => {
     expect(screen.queryByRole("link", { name: "Add expense" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unlock expenses" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close period" })).toBeInTheDocument();
+  });
+
+  it("showsClosingStatementsTabOnceGroupHasClosedStatements", async () => {
+    serve({ userId: "u1", displayName: "Alice" }, { ...group, status: "CLOSED", lifecycleRevision: 1 });
+    renderPage();
+
+    expect(await screen.findByRole("tab", { name: "Closing statements" })).toBeInTheDocument();
   });
 
   it("leadsToTheAddExpensePageInsteadOfShowingTheFormOnTheList", async () => {

@@ -295,7 +295,15 @@ function PlanRow({
  * then what they can receive, what they owe and the rest of the plan, then the payment history. Reporting a payment,
  * rejecting one and waiving a debt open a dialog about that one person.
  */
-export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string; groupStatus?: GroupStatus }) {
+export function SettleUpTab({
+  groupId,
+  groupStatus = "OPEN",
+  archived = false,
+}: {
+  groupId: string;
+  groupStatus?: GroupStatus;
+  archived?: boolean;
+}) {
   const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
   const { data: plan, error, reload } = useApi<PlanEdge[]>(`/groups/${groupId}/settlement-plan`, { poll: true });
   const { inbox } = useInbox();
@@ -311,7 +319,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
   if (error && !plan) return <ErrorBanner error={error} onRetry={reload} />;
   if (!plan || !me) return <p>Loading…</p>;
 
-  const archived = groupStatus === "ARCHIVED";
+  const frozen = archived || groupStatus === "CLOSED";
   const waiting = (inbox?.payments ?? []).filter((p) => p.groupId === groupId);
   const owedByMe = plan.filter((edge) => edge.fromDebtor === me.userId);
   const owedToMe = plan.filter((edge) => edge.toCreditor === me.userId);
@@ -329,11 +337,16 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
 
       {archived && (
         <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">
-          This group is archived and read-only.
+          This group is archived and read-only. An admin can unarchive it to make changes.
+        </p>
+      )}
+      {!archived && groupStatus === "CLOSED" && (
+        <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">
+          This financial period is closed at 0,00 €. An admin can reopen it if corrections are needed.
         </p>
       )}
 
-      {!archived && waiting.length > 0 && (
+      {!frozen && waiting.length > 0 && (
         <Section title="Needs your answer">
           <ul className="card divide-y border-accent">
             {waiting.map((payment) => {
@@ -371,7 +384,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
                       text={`${edge.fromDebtorName} pays you ${euro(edge.amount)}`}
                       note={pending > 0 ? `${formatEuro(pending)} reported, waiting for your answer` : undefined}
                       action={
-                        !archived &&
+                        !frozen &&
                         payableCents(edge) > 0 && (
                           <button
                             type="button"
@@ -411,7 +424,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
                             : "Not payable right now: payments that wait for an answer use up this amount."
                       }
                       action={
-                        !archived &&
+                        !frozen &&
                         payable && (
                           <button
                             type="button"

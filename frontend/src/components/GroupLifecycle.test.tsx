@@ -10,68 +10,109 @@ afterEach(() => vi.resetAllMocks());
 
 describe("GroupLifecycle", () => {
   it("showsNothingToAMemberOfAnOpenGroup", () => {
-    // when
-    const { container } = render(<GroupLifecycle groupId="g1" status="OPEN" isAdmin={false} onChanged={vi.fn()} />);
-
-    // then
+    const { container } = render(
+      <GroupLifecycle groupId="g1" status="OPEN" archived={false} lifecycleRevision={0} isAdmin={false} onChanged={vi.fn()} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("anAdminClosesAnOpenGroupOnlyAfterConfirming", async () => {
-    // given
+  it("anAdminLocksExpensesOnlyAfterConfirming", async () => {
     apiMock.mockResolvedValue({});
     const onChanged = vi.fn();
-    render(<GroupLifecycle groupId="g1" status="OPEN" isAdmin onChanged={onChanged} />);
+    render(
+      <GroupLifecycle groupId="g1" status="OPEN" archived={false} lifecycleRevision={0} isAdmin onChanged={onChanged} />,
+    );
 
-    // when
     await userEvent.click(screen.getByRole("button", { name: "Lock expenses" }));
     expect(apiMock).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog", { name: "Lock expenses?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Lock expenses" }));
 
-    // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/close", { method: "POST" });
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/lock", { method: "POST" });
     expect(onChanged).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("aClosedGroupShowsTheBannerToEverybodyAndReopenAndArchiveOnlyToAnAdmin", () => {
-    // given
-    const { rerender } = render(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin={false} onChanged={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Expenses locked.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-
-    // when
-    rerender(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin onChanged={vi.fn()} />);
-
-    // then
-    expect(screen.getByRole("button", { name: "Unlock expenses" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Archive group" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Lock expenses" })).not.toBeInTheDocument();
-  });
-
-  it("aRefusedArchiveShowsWhyInTheDialogAndChangesNothing", async () => {
-    // given
-    apiMock.mockRejectedValue(new ApiError(409, "BALANCE_NOT_ZERO"));
+  it("closesPeriodWithReadinessChecklistAndOptionalArchiveCheckbox", async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/groups/g1/closure-readiness") {
+        return { revision: 2, canClose: true, pendingPayments: 0, processingPending: false, blockers: [] };
+      }
+      if (path === "/groups/g1/close") return {};
+      throw new Error(`unexpected ${path}`);
+    });
     const onChanged = vi.fn();
-    render(<GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" isAdmin onChanged={onChanged} />);
+    render(
+      <GroupLifecycle groupId="g1" status="CLOSED_FOR_SETTLEMENT" archived={false} lifecycleRevision={2} isAdmin onChanged={onChanged} />,
+    );
 
-    // when
-    await userEvent.click(screen.getByRole("button", { name: "Archive group" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Archive group" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close period" }));
+    const dialog = screen.getByRole("dialog", { name: "Close financial period?" });
+    await within(dialog).findByText(/All balances are 0,00 €/i);
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /also move group to archived/i }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close period" }));
 
-    // then
-    expect(apiMock).toHaveBeenCalledWith("/groups/g1/archive", { method: "POST" });
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/balance must be 0/i);
-    expect(onChanged).not.toHaveBeenCalled();
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/close", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedRevision: 2, alsoArchive: true }),
+    });
+    expect(onChanged).toHaveBeenCalledOnce();
   });
 
-  it("anArchivedGroupShowsTheBannerAndNoActionsEvenToAnAdmin", () => {
-    // when
-    render(<GroupLifecycle groupId="g1" status="ARCHIVED" isAdmin onChanged={vi.fn()} />);
+  it("reopensClosedPeriodOnlyWithNonBlankAuditReason", async () => {
+    apiMock.mockResolvedValue({});
+    const onChanged = vi.fn();
+    render(
+      <GroupLifecycle groupId="g1" status="CLOSED" archived={false} lifecycleRevision={3} isAdmin onChanged={onChanged} />,
+    );
 
-    // then
+    await userEvent.click(screen.getByRole("button", { name: "Reopen period" }));
+    const dialog = screen.getByRole("dialog", { name: "Reopen closed period?" });
+    expect(within(dialog).getByRole("button", { name: "Reopen period" })).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText("Reason for reopening"), "Missed taxi");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reopen period" }));
+
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/reopen", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedRevision: 3, reason: "Missed taxi" }),
+    });
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+
+  it("allowsArchivingOpenGroupWithBalanceWarningAndUnarchivingAnytime", async () => {
+    apiMock.mockResolvedValue({});
+    const onChanged = vi.fn();
+    const { rerender } = render(
+      <GroupLifecycle groupId="g1" status="OPEN" archived={false} lifecycleRevision={0} isAdmin hasOpenBalances onChanged={onChanged} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Archive group" }));
+    const dialog = screen.getByRole("dialog", { name: "Move group to Archived?" });
+    expect(within(dialog).getByText(/still owe money/i)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Archive group" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/archive", { method: "POST" });
+
+    rerender(<GroupLifecycle groupId="g1" status="OPEN" archived lifecycleRevision={0} isAdmin onChanged={onChanged} />);
     expect(screen.getByRole("status")).toHaveTextContent("Archived.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Unarchive group" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Unarchive group" }));
+    expect(apiMock).toHaveBeenCalledWith("/groups/g1/unarchive", { method: "POST" });
+  });
+
+  it("showsRefusalErrorInsideDialog", async () => {
+    apiMock.mockRejectedValue(new ApiError(409, "LIFECYCLE_CONFLICT"));
+    const onChanged = vi.fn();
+    render(
+      <GroupLifecycle groupId="g1" status="CLOSED" archived={false} lifecycleRevision={1} isAdmin onChanged={onChanged} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Reopen period" }));
+    await userEvent.type(screen.getByLabelText("Reason for reopening"), "Fix");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reopen period" }));
+
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(/lifecycle changed/i);
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });

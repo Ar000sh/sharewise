@@ -27,13 +27,20 @@ function describe(entry: Notification): string {
       return `${who} made you an admin of ${group}`;
     case "MEMBER_REMOVED":
       return `${who} removed you from ${group}`;
-    case "GROUP_CLOSED":
+    case "GROUP_LOCKED":
       return `${who} locked the expenses of ${group}`;
-    case "GROUP_REOPENED":
+    case "GROUP_UNLOCKED":
       return `${who} unlocked the expenses of ${group}`;
+    case "GROUP_CLOSED":
+      return `${who} closed ${group} and saved a closing statement`;
+    case "GROUP_REOPENED":
+      return `${who} reopened ${group} for corrections`;
     case "GROUP_ARCHIVED":
-      // Entries of the automatic archive (built until 02.12.26) have no actor.
       return entry.actor ? `${who} archived ${group}` : `${group} was archived: everybody is settled`;
+    case "GROUP_UNARCHIVED":
+      return `${who} unarchived ${group}`;
+    case "GROUP_DELETED":
+      return entry.actor ? `${who} deleted a group` : "A group was deleted";
     case "PAYMENT_CONFIRMED":
       return `${who} confirmed your payment in ${group}`;
     case "PAYMENT_REJECTED":
@@ -274,7 +281,7 @@ export function Inbox() {
                     <span className="text-xs text-muted">{formatOccurredAt(entry.occurredAt)}</span>
                   </div>
                 )}
-                {entry.group?.id && entry.type !== "MEMBER_REMOVED" && (
+                {entry.group?.id && entry.group?.name && entry.type !== "MEMBER_REMOVED" && entry.type !== "GROUP_DELETED" && (
                   <Link href={`/groups/${entry.group.id}`} className="text-sm font-bold underline">
                     Open group
                   </Link>

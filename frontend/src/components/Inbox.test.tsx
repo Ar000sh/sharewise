@@ -300,28 +300,28 @@ describe("Inbox", () => {
     expect(screen.getByRole("listitem")).toHaveTextContent("Bob Tester removed you from Mallorca 2027");
   });
 
-  it("saysWhoClosedAGroupAndThatAnAutomaticArchiveMeansEverybodyIsSettled", async () => {
-    // given
+  it("describesLifecycleArchiveAndDeletedEntriesCleanly", async () => {
     inbox = {
       invitations: [],
       notifications: {
-        unreadCount: 2,
+        unreadCount: 3,
         items: [
-          { ...entry, id: "n5", type: "GROUP_CLOSED" },
+          { ...entry, id: "n5", type: "GROUP_LOCKED" },
           { ...entry, id: "n6", type: "GROUP_ARCHIVED", actor: null },
+          { ...entry, id: "n7", type: "GROUP_DELETED", group: null },
         ],
       },
       payments: [],
     };
     backend();
 
-    // when
     await renderOpened();
 
-    // then
     const items = screen.getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Bob Tester locked the expenses of Mallorca 2027");
     expect(items[1]).toHaveTextContent("Mallorca 2027 was archived: everybody is settled");
+    expect(items[2]).toHaveTextContent("Bob Tester deleted a group");
+    expect(within(items[2]).queryByRole("link", { name: "Open group" })).not.toBeInTheDocument();
   });
 
   it("describesADeclinedInvitationAndFallsBackWhenNamesAreMissing", async () => {

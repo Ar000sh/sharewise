@@ -17,8 +17,8 @@ afterEach(() => vi.resetAllMocks());
 describe("GroupList", () => {
   it("rendersGroupsFromApi", async () => {
     apiMock.mockResolvedValue([
-      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
-      { id: "g2", name: "Flat", status: "OPEN", memberCount: 1 },
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 4 },
+      { id: "g2", name: "Flat", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 1 },
     ]);
 
     renderWithQueryClient(<GroupList />);
@@ -38,8 +38,8 @@ describe("GroupList", () => {
       if (path === "/groups/g2/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "-48.50" }];
       if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
       return [
-        { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 3 },
-        { id: "g2", name: "Flat", status: "OPEN", memberCount: 2 },
+        { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 3 },
+        { id: "g2", name: "Flat", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 2 },
       ];
     });
 
@@ -62,8 +62,8 @@ describe("GroupList", () => {
   it("showsTheStatusOfEachGroupInWords", async () => {
     // given
     apiMock.mockResolvedValue([
-      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
-      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", memberCount: 4 },
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 4 },
+      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", archived: false, lifecycleRevision: 0, memberCount: 4 },
     ]);
 
     // when
@@ -80,8 +80,8 @@ describe("GroupList", () => {
       path === "/inbox"
         ? { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [{ id: "p1", groupId: "g1" }] }
         : [
-            { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
-            { id: "g2", name: "Flat", status: "OPEN", memberCount: 2 },
+            { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 4 },
+            { id: "g2", name: "Flat", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 2 },
           ],
     );
 
@@ -112,8 +112,8 @@ describe("GroupList", () => {
 
   it("hidesTheFilterTabsWhenThereAreNoArchivedGroups", async () => {
     apiMock.mockResolvedValue([
-      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
-      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", memberCount: 4 },
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 4 },
+      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", archived: false, lifecycleRevision: 0, memberCount: 4 },
     ]);
 
     renderWithQueryClient(<GroupList />);
@@ -125,15 +125,16 @@ describe("GroupList", () => {
   it("separatesArchivedGroupsIntoAnArchivedTabWhileKeepingClosedGroupsActive", async () => {
     const user = userEvent.setup();
     apiMock.mockResolvedValue([
-      { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 4 },
-      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", memberCount: 4 },
-      { id: "g3", name: "Lisbon 2025", status: "ARCHIVED", memberCount: 3 },
+      { id: "g1", name: "Mallorca 2027", status: "OPEN", archived: false, lifecycleRevision: 0, memberCount: 4 },
+      { id: "g2", name: "Ski weekend", status: "CLOSED_FOR_SETTLEMENT", archived: false, lifecycleRevision: 0, memberCount: 4 },
+      { id: "g3", name: "Lisbon 2025", status: "CLOSED", archived: true, lifecycleRevision: 1, memberCount: 3 },
+      { id: "g4", name: "Paused trip", status: "OPEN", archived: true, lifecycleRevision: 0, memberCount: 2 },
     ]);
 
     renderWithQueryClient(<GroupList />);
 
     const activeTab = await screen.findByRole("tab", { name: "Active (2)" });
-    const archivedTab = screen.getByRole("tab", { name: "Archived (1)" });
+    const archivedTab = screen.getByRole("tab", { name: "Archived (2)" });
     expect(activeTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("link", { name: /Mallorca 2027/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ski weekend/ })).toBeInTheDocument();
@@ -142,13 +143,14 @@ describe("GroupList", () => {
     await user.click(archivedTab);
 
     expect(archivedTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("link", { name: /Lisbon 2025/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Lisbon 2025.*Period closed.*Archived/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Paused trip.*Open.*Archived/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Mallorca 2027/ })).toBeNull();
   });
 
   it("showsAnEmptyStateOnActiveTabWhenAllGroupsAreArchived", async () => {
     const user = userEvent.setup();
-    apiMock.mockResolvedValue([{ id: "g3", name: "Lisbon 2025", status: "ARCHIVED", memberCount: 3 }]);
+    apiMock.mockResolvedValue([{ id: "g3", name: "Lisbon 2025", status: "CLOSED", archived: true, lifecycleRevision: 1, memberCount: 3 }]);
 
     renderWithQueryClient(<GroupList />);
 

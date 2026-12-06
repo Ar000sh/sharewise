@@ -43,7 +43,7 @@ export function GroupHero({
   const { lastChangedAt } = useGroupChange(group.id);
   const { updating } = useLookAgain(lastChangedAt, reload);
   const own = balances?.find((b) => b.userId === currentUserId);
-  const open = group.status === "OPEN";
+  const open = group.status === "OPEN" && !group.archived;
 
   return (
     <section aria-label="Group" className="flex flex-col gap-4 rounded-3xl bg-surface-2 p-6 sm:p-8">
@@ -59,7 +59,7 @@ export function GroupHero({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <GroupStatusBadge status={group.status} />
+        <GroupStatusBadge status={group.status} archived={group.archived} />
         <span className="text-muted">
           {group.memberCount} {group.memberCount === 1 ? "member" : "members"} · EUR
         </span>

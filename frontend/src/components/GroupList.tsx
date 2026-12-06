@@ -84,8 +84,8 @@ export function GroupList() {
   const iOwe = known.filter((c) => c < 0).reduce((sum, c) => sum + c, 0);
   const waiting = (inbox?.payments ?? []).length;
 
-  const activeGroups = groups.filter((g) => g.status !== "ARCHIVED");
-  const archivedGroups = groups.filter((g) => g.status === "ARCHIVED");
+  const activeGroups = groups.filter((g) => !g.archived);
+  const archivedGroups = groups.filter((g) => Boolean(g.archived));
   const hasArchived = archivedGroups.length > 0;
   const effectiveTab: FilterTab = hasArchived ? tab : "active";
   const visibleGroups = effectiveTab === "archived" ? archivedGroups : activeGroups;
@@ -129,7 +129,7 @@ export function GroupList() {
                 <span className="flex min-w-0 flex-1 flex-col gap-2">
                   <span className="font-display text-2xl font-bold tracking-tight">{g.name}</span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                    <GroupStatusBadge status={g.status} />
+                    <GroupStatusBadge status={g.status} archived={g.archived} />
                     <span className="text-muted">
                       {g.memberCount} {g.memberCount === 1 ? "member" : "members"}
                     </span>

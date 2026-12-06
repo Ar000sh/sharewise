@@ -268,13 +268,34 @@ test("corrects and removes expenses and closes, reopens, and archives a group", 
 
   await eva.getByRole("button", { name: "Lock expenses" }).click();
   await eva.getByRole("dialog", { name: "Lock expenses?" }).getByRole("button", { name: "Lock expenses" }).click();
-  await eva.getByRole("button", { name: "Archive group" }).click();
-  await eva.getByRole("dialog", { name: "Archive the group?" }).getByRole("button", { name: "Archive group" }).click();
+  await eva.getByRole("button", { name: "Close period" }).click();
+  const closeDialog = eva.getByRole("dialog", { name: "Close financial period?" });
+  await expect(closeDialog.getByText(/All balances are 0,00 €/i)).toBeVisible();
+  await closeDialog.getByRole("checkbox", { name: /also move group to archived/i }).check();
+  await closeDialog.getByRole("button", { name: "Close period" }).click();
   await expect(eva.getByText("Archived.")).toBeVisible();
 
   await eva.getByRole("link", { name: "My groups" }).click();
   const archivedTab = eva.getByRole("tab", { name: /Archived/ });
   await expect(archivedTab).toBeVisible();
   await archivedTab.click();
+  await expect(eva.getByRole("link", { name: /Berlin Trip.*Period closed.*Archived/ })).toBeVisible();
+  await eva.getByRole("link", { name: /Berlin Trip/ }).click();
+
+  // Unarchive restores CLOSED period to Active; Reopen allows edits again while Statement v1 remains intact
+  await eva.getByRole("button", { name: "Unarchive group" }).click();
+  await eva.getByRole("dialog", { name: "Restore group to Active?" }).getByRole("button", { name: "Unarchive group" }).click();
+  await expect(eva.getByText("Period closed.")).toBeVisible();
+  await eva.getByRole("tab", { name: "Closing statements" }).click();
+  await expect(eva.getByRole("heading", { name: /Berlin Trip · Statement v1/ })).toBeVisible();
+
+  // Empty unused group can be deleted cleanly
+  await eva.getByRole("link", { name: "My groups" }).click();
+  await eva.getByRole("link", { name: "Create group" }).first().click();
+  await eva.getByLabel("Group name").fill("Accidental Group");
+  await eva.getByRole("button", { name: "Create group" }).click();
+  await eva.getByRole("tab", { name: "Members" }).click();
+  await eva.getByRole("button", { name: "Delete group" }).click();
+  await eva.getByRole("dialog", { name: "Delete Accidental Group?" }).getByRole("button", { name: "Delete group" }).click();
   await expect(eva.getByRole("link", { name: /Berlin Trip/ })).toBeVisible();
 });

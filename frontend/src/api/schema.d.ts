@@ -53,7 +53,8 @@ export interface paths {
         get: operations["getGroup"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Permanently deletes an unused group (zero expenses and zero settlement payments). Restricted to an active admin while the group is not archived. Remaining members receive GROUP_DELETED in their inbox. */
+        delete: operations["deleteGroup"];
         options?: never;
         head?: never;
         patch?: never;
@@ -137,6 +138,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/groups/{groupId}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An admin locks expenses in an OPEN group (CLOSED_FOR_SETTLEMENT, J12). Balances need not be 0. Expenses and invitations are paused while members finish paying each other back; settlement payments remain possible. The other members receive GROUP_LOCKED. */
+        post: operations["lockExpenses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An admin unlocks expenses (CLOSED_FOR_SETTLEMENT -> OPEN) so expenses and invitations can change again. The other members receive GROUP_UNLOCKED. */
+        post: operations["unlockExpenses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/groups/{groupId}/close": {
         parameters: {
             query?: never;
@@ -148,8 +187,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An admin closes an OPEN group for settlement (J12, L1). Balances need not be 0 (L4). From now on expenses cannot be recorded, corrected or removed (L2, L3, R5); settlement payments stay possible. The other members get an inbox entry GROUP_CLOSED. */
-        post: operations["closeForSettlement"];
+        /** An admin closes the financial period (OPEN or CLOSED_FOR_SETTLEMENT -> CLOSED) when every member balance is 0, no settlement payment is pending, and all outbox financial updates are complete. Atomically writes an immutable closing statement snapshot (v1, v2, ...) and optionally archives the group into the workspace Archived tab. */
+        post: operations["closeGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -167,7 +206,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An admin reopens a group that is CLOSED_FOR_SETTLEMENT (J12b, L1, L6): expenses can be recorded and corrected again. The other members get an inbox entry GROUP_REOPENED. */
+        /** An admin reopens a CLOSED group back to OPEN with a mandatory audit reason, preserving all earlier closing statement snapshots untouched. Closing again creates the next version. */
         post: operations["reopenGroup"];
         delete?: never;
         options?: never;
@@ -186,8 +225,104 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An admin archives a group that is CLOSED_FOR_SETTLEMENT when every balance is 0 (J13, L4, L5). ARCHIVED is final and read-only (L6). There is no automatic archive: an admin archives on purpose (changed 02.12.26). The other members get an inbox entry GROUP_ARCHIVED. */
+        /** An admin moves the group to the Archived shelf regardless of whether its status is OPEN, CLOSED_FOR_SETTLEMENT or CLOSED. While archived, the group is read-only until an admin unarchives it. Other members receive GROUP_ARCHIVED. */
         post: operations["archiveGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An admin restores an archived group back to the Active tab in its exact preserved financial status (OPEN, CLOSED_FOR_SETTLEMENT or CLOSED). Other members receive GROUP_UNARCHIVED. */
+        post: operations["unarchiveGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Current lifecycle state, audit history, archive count, and deletion eligibility for active members */
+        get: operations["getLifecycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/closure-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** Explain whether the period can close right now; the close command always revalidates under lock */
+        get: operations["getClosureReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/archive-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** List immutable closing statement versions without transferring full snapshots */
+        get: operations["listArchiveSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/archives/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** Read one immutable closing statement snapshot for active members */
+        get: operations["getArchive"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -499,7 +634,7 @@ export interface components {
             title?: string;
             status: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "BALANCES_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "GROUP_HAS_FINANCIAL_HISTORY" | "LIFECYCLE_CONFLICT" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING" | "ARCHIVE_NOT_FOUND" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
             detail?: string;
         };
         User: {
@@ -526,13 +661,154 @@ export interface components {
         CreateGroupRequest: {
             name: string;
         };
+        /** @enum {string} */
+        GroupStatus: "OPEN" | "CLOSED_FOR_SETTLEMENT" | "CLOSED";
         Group: {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @enum {string} */
-            status: "OPEN" | "CLOSED_FOR_SETTLEMENT" | "ARCHIVED";
+            status: components["schemas"]["GroupStatus"];
+            /** @description True when the group is hidden in the Archived shelf and frozen for writes. */
+            archived: boolean;
+            /** Format: date-time */
+            archivedAt?: string | null;
+            lifecycleRevision: number;
             memberCount: number;
+        };
+        CloseGroupRequest: {
+            expectedRevision: number;
+            /** @default false */
+            alsoArchive: boolean;
+        };
+        ReopenGroupRequest: {
+            expectedRevision: number;
+            reason: string;
+        };
+        /** @enum {string} */
+        LifecycleAction: "CLOSED" | "REOPENED";
+        LifecycleEntry: {
+            /** Format: uuid */
+            id: string;
+            action: components["schemas"]["LifecycleAction"];
+            /** Format: uuid */
+            actor: string;
+            reason: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        Lifecycle: {
+            status: components["schemas"]["GroupStatus"];
+            archived: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+            revision: number;
+            archiveCount: number;
+            canDelete: boolean;
+            deleteBlockedReason?: string | null;
+            history: components["schemas"]["LifecycleEntry"][];
+        };
+        ClosureReadiness: {
+            revision: number;
+            canClose: boolean;
+            pendingPayments: number;
+            processingPending: boolean;
+            blockers: ("NOT_AN_ADMIN" | "GROUP_ARCHIVED" | "GROUP_NOT_OPEN" | "PAYMENTS_PENDING" | "FINANCIAL_PROCESSING_PENDING" | "BALANCES_NOT_ZERO")[];
+        };
+        ArchiveSummary: {
+            version: number;
+            /** Format: uuid */
+            closedBy: string;
+            /** Format: date-time */
+            closedAt: string;
+        };
+        GroupArchive: {
+            version: number;
+            /** Format: uuid */
+            closedBy: string;
+            /** Format: date-time */
+            closedAt: string;
+            snapshot: components["schemas"]["ArchiveSnapshot"];
+        };
+        ArchiveSnapshot: {
+            /**
+             * @default 2
+             * @enum {integer}
+             */
+            schemaVersion: 1 | 2;
+            /** Format: uuid */
+            groupId: string;
+            name: string;
+            currency: string;
+            members: components["schemas"]["ArchiveMember"][];
+            finances: components["schemas"]["ArchiveFinances"];
+        };
+        ArchiveMember: {
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            /** @enum {string} */
+            role: "ADMIN" | "MEMBER";
+            /** @enum {string} */
+            status: "ACTIVE" | "FORMER";
+        };
+        ArchiveFinances: {
+            expenses: components["schemas"]["ArchiveExpense"][];
+            payments: components["schemas"]["ArchivePayment"][];
+            balances: components["schemas"]["ArchiveBalance"][];
+        };
+        ArchiveExpenseRevision: {
+            revisionNo: number;
+            previousTitle: string;
+            previousTotalAmount: components["schemas"]["Amount"];
+            /** Format: date */
+            previousDate: string;
+            /** Format: uuid */
+            previousPaidBy: string;
+            previousSplitStrategy: components["schemas"]["SplitStrategy"];
+            previousShares: components["schemas"]["ExpenseShare"][];
+            /** Format: uuid */
+            correctedBy: string;
+            /** Format: date-time */
+            correctedAt: string;
+            reason: string | null;
+        };
+        ArchiveExpense: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            totalAmount: components["schemas"]["Amount"];
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            paidBy: string;
+            /** Format: uuid */
+            recordedBy: string;
+            splitStrategy: components["schemas"]["SplitStrategy"];
+            status: components["schemas"]["ExpenseStatus"];
+            shares: components["schemas"]["ExpenseShare"][];
+            /** Format: date-time */
+            createdAt: string;
+            revisions: components["schemas"]["ArchiveExpenseRevision"][];
+        };
+        ArchivePayment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fromDebtor: string;
+            /** Format: uuid */
+            toCreditor: string;
+            amount: components["schemas"]["Amount"];
+            status: string;
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        ArchiveBalance: {
+            /** Format: uuid */
+            userId: string;
+            netBalance: components["schemas"]["Amount"];
         };
         Member: {
             /** Format: uuid */
@@ -578,10 +854,10 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
+         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_LOCKED, GROUP_UNLOCKED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED, GROUP_UNARCHIVED and GROUP_DELETED tell every member except the acting admin about group lifecycle, archive and deletion events; the reference is the group. Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
          * @enum {string}
          */
-        NotificationType: "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED" | "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "GROUP_ARCHIVED";
+        NotificationType: "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED" | "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_LOCKED" | "GROUP_UNLOCKED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "GROUP_ARCHIVED" | "GROUP_UNARCHIVED" | "GROUP_DELETED";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -814,7 +1090,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description The group is archived (L6) and can no longer change */
+        /** @description The group is archived and read-only until unarchived */
         GroupArchived: {
             headers: {
                 [name: string]: unknown;
@@ -1131,6 +1407,8 @@ export interface operations {
                      *         "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *         "name": "Mallorca 2027",
                      *         "status": "OPEN",
+                     *         "archived": false,
+                     *         "lifecycleRevision": 0,
                      *         "memberCount": 4
                      *       }
                      *     ]
@@ -1170,6 +1448,8 @@ export interface operations {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
                      *       "status": "OPEN",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 1
                      *     }
                      */
@@ -1202,6 +1482,8 @@ export interface operations {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
                      *       "status": "OPEN",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 2,
                      *       "members": [
                      *         {
@@ -1231,6 +1513,38 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotAMember"];
             404: components["responses"]["GroupNotFound"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAnAdmin"];
+            404: components["responses"]["GroupNotFound"];
+            /** @description The group is archived, or it already has expenses or settlement payments */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     createInvitation: {
@@ -1471,7 +1785,7 @@ export interface operations {
             };
         };
     };
-    closeForSettlement: {
+    lockExpenses: {
         parameters: {
             query?: never;
             header?: never;
@@ -1493,6 +1807,8 @@ export interface operations {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
                      *       "status": "CLOSED_FOR_SETTLEMENT",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 4
                      *     }
                      */
@@ -1503,7 +1819,7 @@ export interface operations {
             403: components["responses"]["NotAnAdmin"];
             404: components["responses"]["GroupNotFound"];
             409: components["responses"]["GroupArchived"];
-            /** @description The group is not OPEN (it is already closed) */
+            /** @description The group is not OPEN */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1515,7 +1831,7 @@ export interface operations {
                      *       "title": "Unprocessable Entity",
                      *       "status": 422,
                      *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Only an open group can be closed"
+                     *       "detail": "Only an open group can lock expenses"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -1523,7 +1839,7 @@ export interface operations {
             };
         };
     };
-    reopenGroup: {
+    unlockExpenses: {
         parameters: {
             query?: never;
             header?: never;
@@ -1545,6 +1861,8 @@ export interface operations {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
                      *       "status": "OPEN",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 4
                      *     }
                      */
@@ -1554,7 +1872,106 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotAnAdmin"];
             404: components["responses"]["GroupNotFound"];
-            /** @description The group is archived, or it is not closed */
+            /** @description The group is archived, or expenses are not locked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    closeGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expectedRevision": 0,
+                 *       "alsoArchive": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["CloseGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated lifecycle state and audit entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAnAdmin"];
+            404: components["responses"]["GroupNotFound"];
+            /** @description Archived, stale revision, balances not zero, pending payments, or async processing still running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group is already CLOSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopenGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expectedRevision": 1,
+                 *       "reason": "Forgot shared taxi receipt"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReopenGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated lifecycle state and audit entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAnAdmin"];
+            404: components["responses"]["GroupNotFound"];
+            /** @description Group is archived, not CLOSED, or revision conflicted */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1576,7 +1993,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The group, now ARCHIVED */
+            /** @description The group, now archived */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1586,7 +2003,10 @@ export interface operations {
                      * @example {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
-                     *       "status": "ARCHIVED",
+                     *       "status": "OPEN",
+                     *       "archived": true,
+                     *       "archivedAt": "2026-12-01T10:00:00Z",
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 4
                      *     }
                      */
@@ -1596,7 +2016,43 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotAnAdmin"];
             404: components["responses"]["GroupNotFound"];
-            /** @description The group is archived already, it is not closed, or a balance is not 0 */
+            409: components["responses"]["GroupArchived"];
+        };
+    };
+    unarchiveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group, restored to Active */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
+                     *       "name": "Mallorca 2027",
+                     *       "status": "OPEN",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
+                     *       "memberCount": 4
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAnAdmin"];
+            404: components["responses"]["GroupNotFound"];
+            /** @description The group is not archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1605,6 +2061,108 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    getLifecycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lifecycle overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lifecycle"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAMember"];
+            404: components["responses"]["GroupNotFound"];
+        };
+    };
+    getClosureReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live closure readiness check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAMember"];
+            404: components["responses"]["GroupNotFound"];
+        };
+    };
+    listArchiveSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ascending closing statement summaries for active members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAMember"];
+            404: components["responses"]["GroupNotFound"];
+        };
+    };
+    getArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable closing statement snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupArchive"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotAMember"];
+            404: components["responses"]["GroupNotFound"];
         };
     };
     listPendingInvitations: {
@@ -1668,6 +2226,8 @@ export interface operations {
                      *       "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "name": "Mallorca 2027",
                      *       "status": "OPEN",
+                     *       "archived": false,
+                     *       "lifecycleRevision": 0,
                      *       "memberCount": 2
                      *     }
                      */
