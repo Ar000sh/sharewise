@@ -4,7 +4,7 @@
 
 **Convention:** "(slides)" marks what comes from the lecture (`07 Microservices`, `08 Microservices patterns`). Everything else is our design. "(new)" marks a name the domain diagram does not have yet; it goes into the diagram before code uses it.
 
-Supersedes the proposals in `docs/notes/2026-12-05-microservices-considerations.md` where they differ (membership copy, Spring Modulith externalization, gateway adding names).
+Supersedes the proposals in `docs/notes/2026-12-05-microservices-considerations.md` where they differ (a membership copy for writes, Spring Modulith externalization, gateway adding names). A membership copy for reads only came back on 07.12 (section 3).
 
 ## 1. Intent
 
@@ -38,17 +38,17 @@ The semester ends with microservices and messaging. ShareWise is today a Spring 
 
 | Service | Owns (authoritative) | Publishes | Consumes |
 |---|---|---|---|
-| account | Account, display name, username | nothing | nothing; answers calls |
+| account | Account, display name, username | nothing | nothing; answers the page through the gateway only (`/me`, names, user lookup) |
 | group | Group, Membership, Invitation, approval list (section 5) | 10 group events; replies with facts; saga commands | check commands; saga replies; ExpenseRejected and payment rejections (to clean the approval list) |
-| expense | Expense, revisions | ExpenseRecorded, ExpenseCorrected, ExpenseRemoved, ExpenseRejected (new) | facts from group |
-| settlement | GroupLedger, SettlementPayment | SettlementPaymentConfirmed, SettlementPaymentRejected, DebtWaived, payment rejection (new); saga replies. `SettlementPaymentRecorded` and `AllBalancesSettled` have no consumer today and are not sent to the broker (my call) | expense events; facts from group; saga command |
+| expense | Expense, revisions; read copy of the memberships (section 3) | ExpenseRecorded, ExpenseCorrected, ExpenseRemoved, ExpenseRejected (new) | facts from group; group's membership events (read copy) |
+| settlement | GroupLedger, SettlementPayment; read copy of the memberships (section 3) | SettlementPaymentConfirmed, SettlementPaymentRejected, DebtWaived, payment rejection (new); saga replies. `SettlementPaymentRecorded` and `AllBalancesSettled` have no consumer today and are not sent to the broker (my call) | expense events; facts from group; group's membership events (read copy); saga command |
 | notification | Notification (the inbox) | nothing | 13 events as today, plus ExpenseRejected and the payment rejection |
 
 Each service keeps the modulith's package layout (`api`, `domain`, `application`, `persistence`, `web`), so a module moves out with few changes. Approaches considered: four services with expense and settlement merged (keeps the hottest path in one transaction, but undoes a boundary of our own diagram), and fewer services with account dissolved into Keycloak (display names and first-login accounts need a home anyway). **Chosen: five, one per module**, because the cut already exists and is defended by the diagram.
 
 ## 3. How services talk
 
-One rule: **a write that depends on another service's facts asks by command; a read asks directly; what has happened is told by event.**
+One rule: **a write that depends on another service's facts asks by command; what has happened is told by event; a read answers from the service's own data, including a copy fed by events.** No service calls another one directly: display names and the invite lookup are asked by the page, through the gateway (decided 08.12).
 
 | From → to | What | How |
 |---|---|---|
@@ -56,14 +56,16 @@ One rule: **a write that depends on another service's facts asks by command; a r
 | expense → group | may this expense be recorded, corrected, removed | command + reply (section 4) |
 | settlement → group | may this payment be reported, this debt waived | command + reply (section 4) |
 | group → settlement | is this member at 0 (leave, remove, archive) | saga (section 5) |
-| expense, settlement → group | reading: is the caller a member, who are the members | direct call |
-| group, settlement, notification → account | display names, find a person to invite | direct call, as today; fallback "unknown" |
+| expense, settlement → group | reading: is the caller a member, who are the members | **read copy** (decided 07.12): each keeps its own table of the memberships per group, fed by group's events (GroupCreated, MemberJoined, MemberLeft, MemberRemoved). Used for reads only, never for a write |
+| ~~group, settlement, notification → account~~ | display names, find a person to invite | **moved to the page** (decided 08.12): the tables already hold ids only, and today the names are added only when a response is built (`GroupController`, `BalanceController`, `SettlementResponseMapper`, `NotificationService`). Tomorrow the responses carry ids; the page asks account `GET /api/users?ids=…` through the gateway and caches the names; the invite form first asks `GET /api/users/lookup?q=…` and sends the userId to group. account down: names show "unknown" and inviting fails, no service is affected |
 | group → notification | who gets an entry, the group name | carried in group's events: GroupClosedForSettlement, GroupReopened, GroupArchived carry the active member list; the group name travels in the events and is stored with the entry (groups cannot be renamed). A change: today notification asks group for members when writing (`membersExcept`) and for group names when reading (`GroupDirectory.findNames`); tomorrow it never calls group |
 | expense → settlement, notification | expense recorded, corrected, removed | event; only confirmed changes are published |
 | group, settlement → notification | what happened | event, as today |
 | settlement → group | ~~MemberBalanceStatusChanged~~ | **dropped** with the balance flag (section 5) |
 
-Approaches considered for the writes that need group: a direct call (fresh, but group down means nobody can write), a copy of the members fed by events (independent, but a moment behind, so one expense can slip through right after a close or a removal), and a copy with a correction afterwards. **Chosen: command + reply**, so the check uses group's current data and a write never depends on group being up at that moment. Reads use a direct call because without group the group page cannot load anyway, and a copy would have to be maintained only for reading.
+Approaches considered for the writes that need group: a direct call (fresh, but group down means nobody can write), a copy of the members fed by events (independent, but a moment behind, so one expense can slip through right after a close or a removal), and a copy with a correction afterwards. **Chosen: command + reply**, so the check uses group's current data and a write never depends on group being up at that moment.
+
+For the reads that need group (opening the expense list, the balances, the plan, the payments of a group), the first version of this design had a direct call: always fresh, but expense and settlement could not answer while group is down, a synchronous coupling. **Chosen instead (07.12): a read copy** of the memberships in expense and settlement, fed by group's events (slides: event-carried state transfer). Reads then never wait for another service. The price, accepted: the copy is a moment behind. Someone who joined a second ago may get "not a member" until MemberJoined arrives (the page looks again); someone removed a second ago may still read the group for that moment. No write can use the copy, so it never lets a wrong expense or payment through: writes still ask group by command. Events can arrive out of order, so each copied membership keeps the time of the last change applied and ignores an older one.
 
 ## 4. Writes that need group: command and reply
 
@@ -165,8 +167,8 @@ Today a confirmed payment and a waiver are booked by settlement listening to its
 - **Next.js is the gateway** (slides: backends for frontends). A routing table sends each path to its service; each service has one fixed private address, passed as an environment variable (`ACCOUNT_URL`, `GROUP_URL`, ...). No extra gateway product, no service registry. `/api/inbox` keeps merging its three answers; its parts now come from group (invitations), notification (entries) and settlement (payments waiting for the caller). No business logic in the gateway (the slides' named risk).
 - **Every service checks the token itself**: the same Spring Security resource-server setup in each, Keycloak's signing keys cached; the caller is the token's subject.
 - **account creates the account on the first `GET /me`**, which the Next.js server calls once after login (callback). If that call fails, nothing is lost: every page asks `/api/me` when it opens (`CurrentUserProvider`), so the account exists before the person can do anything. The ACTIVE check goes (nothing sets another status; blocking would happen in Keycloak). As today, a person can be invited only after their first login.
-- **Internal endpoints** (members of a group, is X a member, names for ids, invite lookup) are in each service's `openapi.yaml` under their own tag and path prefix `/internal`; the gateway does not route them. They accept only service tokens; user endpoints accept only user tokens. (my call)
-- **Every call between services carries a token**: each service has its own Keycloak client and sends its own token (client credentials). The receiving service accepts users and services. Approaches considered: trust the internal network, and pass the user's token on. Chosen: one rule, no trusted inside.
+- **No calls between services (08.12).** With reads from the copy and names on the page, services talk only through RabbitMQ. So the earlier plan for `/internal` endpoints and a Keycloak client with its own token per service (client credentials) is dropped: messages carry no tokens, and every HTTP request that reaches a service comes from the gateway with the user's token.
+- **Contract changes for names:** responses carry userIds instead of display names; account gets `GET /users?ids=…` (names for ids) and `GET /users/lookup?q=…` (exact username or e-mail, as `findByIdentifier` today); `POST /groups/{groupId}/invitations` takes the userId. An invitation to an id that has no account is harmless: only the person with that id can accept it. Contract first (`/contract-change`).
 
 ## 8. Design for failure
 
@@ -174,7 +176,7 @@ One rule: **a timeout where someone is blocked, none where nothing is** (slides:
 
 | Where | Who waits | Limit | Then |
 |---|---|---|---|
-| Direct calls (reads, names, invite lookup, gateway to service) | a user, right now | 2 s; retry reads only, at most 2 more times with backoff and jitter; circuit breaker per target (Resilience4J) | names: "unknown"; reads: an error with "try again" |
+| Gateway to a service (pages, names, user lookup) | a user, right now | 2 s; retry reads only, at most 2 more times with backoff and jitter; circuit breaker per target in the gateway | names: "unknown"; a page: an error with "try again" |
 | Approvals (expense, payment) | nobody; the user already has 202 | 60 s | REJECTED and an inbox entry "not recorded, please try again" |
 | Saga | the member, locked in LEAVING | 30 s | compensation, "try again later" |
 | Processing a message | the queue behind it | 3 tries (about 1 s, 5 s, 30 s) | dead-letter queue; we look and requeue by hand |
@@ -208,12 +210,15 @@ Data: one database per service with its own user, no rights on the others (slide
 | Bob leaves while an approved expense with him is not booked | the saga sends its id; settlement books it first, then answers: not 0, Bob stays |
 | An approved expense never arrives at settlement | NotYet after 30 s; Bob can try again; the message is visible in a dead-letter queue |
 | A message is delivered twice | the inbox claim skips it |
-| account down | names "unknown"; inviting fails fast (circuit breaker); everything else works |
+| account down | the page shows names as "unknown"; the invite form cannot look up a person; no other service notices |
+| group down | expense list, balances, plan and payments still load from the read copies; writes wait for the check and are rejected after 60 s |
+| Bob joined a second ago and opens the expense list | the read copy may not know him yet: "not a member" for a moment, the page looks again |
+| Bob was removed a second ago | he can still read the group for that moment; he cannot write, because writes ask group |
 | settlement down | expenses are still checked and confirmed; bookings wait in its queue; balances, plan, payments and leaving are unavailable |
 | notification down | entries wait in its queue |
 
 ## 11. New names for the domain diagram (before code)
-Expense status PENDING and REJECTED; the pending change of a correction or removal; the payment's state while waiting for the check; membership status LEAVING; commands CheckExpense, CheckPayment, ConfirmZeroBalance; replies GroupFacts, ZeroBalanceConfirmed, BalanceNotZero, NotYet; events ExpenseRejected and the payment rejection; the approval list; notification types for "not recorded" and for the saga results (left, removed, archived, not possible); the error code for "a change is being checked" (409). All names here are proposals until they are in the diagram.
+Expense status PENDING and REJECTED; the pending change of a correction or removal; the payment's state while waiting for the check; membership status LEAVING; commands CheckExpense, CheckPayment, ConfirmZeroBalance; replies GroupFacts, ZeroBalanceConfirmed, BalanceNotZero, NotYet; events ExpenseRejected and the payment rejection; the approval list; the read copy of the memberships in expense and settlement; notification types for "not recorded" and for the saga results (left, removed, archived, not possible); the error code for "a change is being checked" (409). All names here are proposals until they are in the diagram.
 
 ## 12. Open
 - **Deployment and hosting**: how many VMs, where gateway, RabbitMQ and the databases run, memory (five JVMs, Keycloak, RabbitMQ: roughly 2.5 to 3.5 GB, an estimate) and cost.
@@ -222,7 +227,8 @@ Expense status PENDING and REJECTED; the pending change of a correction or remov
 - **Review**: `/design-review` (statuses, events, service split) before the plan.
 
 ## 13. Left to the builder
-- Table layouts of outbox, inbox, approval list and saga state; indexes; how long rejected ids are kept.
+- Table layouts of outbox, inbox, approval list, saga state and the read copy; indexes; how long rejected ids are kept.
+- How a read copy is filled the first time (all current memberships of group) and rebuilt if it is lost.
 - Relay interval and locking; RabbitMQ topology details (names of queues, prefetch).
 - Exact retry pauses and circuit breaker settings within the limits of section 8.
 - Error message texts of the new inbox entries.
