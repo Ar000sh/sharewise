@@ -1,6 +1,6 @@
 # One rule for duplicates, before the split
 
-**Date:** 19.12.26 · **Status:** decided in discussion with the user on 19.12, waiting for approval · **Branch:** `refactor/uniform-duplicate-rule` · **Builds on:** `docs/specs/2026-12-06-microservices-architecture/design.md` section 6 ("Receiving: one rule for duplicates")
+**Date:** 19.12.26 · **Status:** decided in discussion with the user on 19.12, approved 19.12, built on `refactor/uniform-duplicate-rule` 20.12 · **Branch:** `refactor/uniform-duplicate-rule` · **Builds on:** `docs/specs/2026-12-06-microservices-architecture/design.md` section 6 ("Receiving: one rule for duplicates")
 
 **Convention:** "(slides)" marks what comes from the lecture. Everything else is our design; "(my call)" marks a choice Claude made that the user can overrule.
 

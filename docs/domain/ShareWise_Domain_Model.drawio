@@ -663,6 +663,9 @@
         <mxCell id="NotificationType" parent="N" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;fillColor=#FDF1D6;strokeColor=#C79A2B;" value="&lt;p style=&quot;margin:0px;margin-top:5px;text-align:center;&quot;&gt;&lt;i&gt;«Enumeration»&lt;/i&gt;&lt;br&gt;&lt;b&gt;NotificationType&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:8px;&quot;&gt;MEMBER_JOINED&lt;br&gt;INVITATION_DECLINED&lt;br&gt;MEMBER_PROMOTED&lt;br&gt;PAYMENT_CONFIRMED&lt;br&gt;PAYMENT_REJECTED&lt;br&gt;DEBT_WAIVED&lt;br&gt;EXPENSE_RECORDED&lt;br&gt;(later: MEMBER_REMOVED)&lt;/p&gt;" vertex="1">
           <mxGeometry height="160" width="170" x="370" y="50" as="geometry" />
         </mxCell>
+        <mxCell id="noteMessageId" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=8;fontSize=11;fillColor=#FFFDF2;strokeColor=#B8A77A;" value="&lt;b&gt;Decision 19.12: every event carries a messageId&lt;/b&gt;&lt;br/&gt;What: every domain event starts with messageId: MessageId, made once when the event is made. Every listener claims it in its module's processed messages and skips a message it has seen.&lt;br/&gt;Why: delivery is at least once; the claim makes every receiver idempotent the same way (design 2026-12-19). A technical field, not a domain concept, so it is not drawn in each event box." vertex="1">
+          <mxGeometry height="120" width="420" x="3420" y="20" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
