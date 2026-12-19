@@ -3,6 +3,7 @@ package de.hsh.favs.sharewise;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.hsh.favs.sharewise.group.persistence.GroupProcessedMessages;
 import de.hsh.favs.sharewise.notification.persistence.NotificationProcessedMessages;
 import de.hsh.favs.sharewise.settlement.persistence.SettlementProcessedMessages;
 import de.hsh.favs.sharewise.shared.MessageId;
@@ -23,6 +24,9 @@ class ProcessedMessagesTest {
 
 	@Autowired
 	NotificationProcessedMessages notification;
+
+	@Autowired
+	GroupProcessedMessages group;
 
 	@Autowired
 	TransactionTemplate tx;
@@ -65,6 +69,19 @@ class ProcessedMessagesTest {
 
 		// when notification receives the same message
 		Boolean claimed = tx.execute(s -> notification.claim(id));
+
+		// then it still does its own work
+		assertThat(claimed).isTrue();
+	}
+
+	@Test
+	void groupClaimsInItsOwnTable() {
+		// given settlement processed the message
+		var id = MessageId.random();
+		tx.execute(s -> settlement.claim(id));
+
+		// when group receives the same message
+		Boolean claimed = tx.execute(s -> group.claim(id));
 
 		// then it still does its own work
 		assertThat(claimed).isTrue();
