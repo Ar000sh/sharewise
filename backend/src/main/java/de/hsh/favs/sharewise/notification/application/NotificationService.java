@@ -83,12 +83,12 @@ public class NotificationService {
 	}
 
 	/**
-	 * Stores the entry unless the same event was recorded before (idempotent).
-	 * @return true when a new entry was written
+	 * Stores the entry. A second delivery of the same event never gets here: the listener
+	 * claims each message first (design 2026-12-19).
 	 */
 	@Transactional
-	public boolean record(Notification notification) {
-		return notifications.insertIfAbsent(notification);
+	public void record(Notification notification) {
+		notifications.save(notification);
 	}
 
 	/**
@@ -192,8 +192,7 @@ public class NotificationService {
 
 	/**
 	 * Tells everybody involved in an expense that somebody recorded it: the participants
-	 * and the payer, but not the recorder, who knows. One entry per person; a repeated
-	 * event adds none.
+	 * and the payer, but not the recorder, who knows. One entry per person.
 	 */
 	@Transactional
 	public void recordExpenseRecorded(ExpenseRecorded event) {
@@ -225,7 +224,7 @@ public class NotificationService {
 
 	/**
 	 * One entry per person among the participants and payers, without the actor, who
-	 * knows; a repeated event adds none.
+	 * knows.
 	 */
 	private void notifyInvolved(NotificationType type, GroupId groupId, UserId actor, ExpenseId expenseId,
 			Instant occurredAt, UserId paidBy, List<ExpenseShare> shares, UserId... morePayers) {

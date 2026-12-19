@@ -82,25 +82,12 @@ class NotificationEventsTest {
 	}
 
 	@Test
-	void theSameEventTwiceCreatesOneEntry() {
-		// given
-		var event = new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW);
-
-		// when
-		notifications.recordMemberJoined(event);
-		notifications.recordMemberJoined(event);
-
-		// then
-		assertThat(count("recipient_id", inviter)).isEqualTo(1);
-	}
-
-	@Test
-	void aPersonJoiningTwiceAtDifferentTimesCreatesTwoEntries() {
-		// when
+	void theSameContentUnderTwoMessageIdsCreatesTwoEntries() {
+		// when a person joins, leaves and joins again within the same instant
 		notifications
 			.recordMemberJoined(new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW));
-		notifications.recordMemberJoined(
-				new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW.plusSeconds(3600)));
+		notifications
+			.recordMemberJoined(new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW));
 
 		// then
 		assertThat(count("recipient_id", inviter)).isEqualTo(2);
@@ -112,8 +99,6 @@ class NotificationEventsTest {
 		InvitationId invitation = new InvitationId(UUID.randomUUID());
 
 		// when
-		notifications.recordInvitationDeclined(
-				new InvitationDeclined(MessageId.random(), group, invitation, joiner, inviter, NOW));
 		notifications.recordInvitationDeclined(
 				new InvitationDeclined(MessageId.random(), group, invitation, joiner, inviter, NOW));
 
@@ -130,8 +115,7 @@ class NotificationEventsTest {
 		var event = new SettlementPaymentConfirmed(MessageId.random(), payment, group, debtor, creditor,
 				Money.eur("50.00"), NOW);
 
-		// when delivered twice
-		notifications.recordPaymentConfirmed(event);
+		// when
 		notifications.recordPaymentConfirmed(event);
 
 		// then
@@ -144,8 +128,7 @@ class NotificationEventsTest {
 		var event = new SettlementPaymentRejected(MessageId.random(), payment, group, debtor, creditor,
 				Money.eur("50.00"), NOW);
 
-		// when delivered twice
-		notifications.recordPaymentRejected(event);
+		// when
 		notifications.recordPaymentRejected(event);
 
 		// then
@@ -157,8 +140,7 @@ class NotificationEventsTest {
 		// given
 		var event = new DebtWaived(MessageId.random(), payment, group, debtor, creditor, Money.eur("50.00"), NOW);
 
-		// when delivered twice
-		notifications.recordDebtWaived(event);
+		// when
 		notifications.recordDebtWaived(event);
 
 		// then
@@ -166,15 +148,14 @@ class NotificationEventsTest {
 	}
 
 	@Test
-	void anExpenseTellsEveryoneInvolvedExceptTheRecorderOnce() {
+	void anExpenseTellsEveryoneInvolvedExceptTheRecorder() {
 		// given alice records and pays; bob and carol share it with her
 		UserId alice = new UserId(UUID.randomUUID());
 		UserId bob = new UserId(UUID.randomUUID());
 		UserId carol = new UserId(UUID.randomUUID());
 		var event = expense(alice, alice, alice, bob, carol);
 
-		// when delivered twice
-		notifications.recordExpenseRecorded(event);
+		// when
 		notifications.recordExpenseRecorded(event);
 
 		// then bob and carol have one entry each, alice none
@@ -230,7 +211,6 @@ class NotificationEventsTest {
 		var event = new MemberPromoted(MessageId.random(), group, joiner, inviter, NOW);
 
 		// when
-		notifications.recordMemberPromoted(event);
 		notifications.recordMemberPromoted(event);
 
 		// then
