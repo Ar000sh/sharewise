@@ -17,6 +17,7 @@ import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRejected;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
@@ -57,7 +58,8 @@ class NotificationEventsTest {
 	@Test
 	void joiningThroughAnInvitationCreatesAnEntryForTheInviter() {
 		// when
-		notifications.recordMemberJoined(new MemberJoined(group, joiner, GroupRole.MEMBER, inviter, NOW));
+		notifications
+			.recordMemberJoined(new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW));
 
 		// then
 		var row = jdbc.queryForMap("select * from notifications where recipient_id = ?", inviter.value());
@@ -71,7 +73,8 @@ class NotificationEventsTest {
 	@Test
 	void theCreatorsOwnJoinCreatesNothing() {
 		// when
-		notifications.recordMemberJoined(new MemberJoined(group, inviter, GroupRole.ADMIN, null, NOW));
+		notifications
+			.recordMemberJoined(new MemberJoined(MessageId.random(), group, inviter, GroupRole.ADMIN, null, NOW));
 
 		// then
 		assertThat(count("actor_id", inviter)).isZero();
@@ -81,7 +84,7 @@ class NotificationEventsTest {
 	@Test
 	void theSameEventTwiceCreatesOneEntry() {
 		// given
-		var event = new MemberJoined(group, joiner, GroupRole.MEMBER, inviter, NOW);
+		var event = new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW);
 
 		// when
 		notifications.recordMemberJoined(event);
@@ -94,9 +97,10 @@ class NotificationEventsTest {
 	@Test
 	void aPersonJoiningTwiceAtDifferentTimesCreatesTwoEntries() {
 		// when
-		notifications.recordMemberJoined(new MemberJoined(group, joiner, GroupRole.MEMBER, inviter, NOW));
 		notifications
-			.recordMemberJoined(new MemberJoined(group, joiner, GroupRole.MEMBER, inviter, NOW.plusSeconds(3600)));
+			.recordMemberJoined(new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW));
+		notifications.recordMemberJoined(
+				new MemberJoined(MessageId.random(), group, joiner, GroupRole.MEMBER, inviter, NOW.plusSeconds(3600)));
 
 		// then
 		assertThat(count("recipient_id", inviter)).isEqualTo(2);
@@ -108,8 +112,10 @@ class NotificationEventsTest {
 		InvitationId invitation = new InvitationId(UUID.randomUUID());
 
 		// when
-		notifications.recordInvitationDeclined(new InvitationDeclined(group, invitation, joiner, inviter, NOW));
-		notifications.recordInvitationDeclined(new InvitationDeclined(group, invitation, joiner, inviter, NOW));
+		notifications.recordInvitationDeclined(
+				new InvitationDeclined(MessageId.random(), group, invitation, joiner, inviter, NOW));
+		notifications.recordInvitationDeclined(
+				new InvitationDeclined(MessageId.random(), group, invitation, joiner, inviter, NOW));
 
 		// then
 		var row = jdbc.queryForMap("select * from notifications where recipient_id = ?", inviter.value());
@@ -121,7 +127,8 @@ class NotificationEventsTest {
 	@Test
 	void aConfirmedPaymentCreatesOneEntryForTheDebtorFromTheCreditor() {
 		// given
-		var event = new SettlementPaymentConfirmed(payment, group, debtor, creditor, Money.eur("50.00"), NOW);
+		var event = new SettlementPaymentConfirmed(MessageId.random(), payment, group, debtor, creditor,
+				Money.eur("50.00"), NOW);
 
 		// when delivered twice
 		notifications.recordPaymentConfirmed(event);
@@ -134,7 +141,8 @@ class NotificationEventsTest {
 	@Test
 	void aRejectedPaymentCreatesOneEntryForTheDebtorFromTheCreditor() {
 		// given
-		var event = new SettlementPaymentRejected(payment, group, debtor, creditor, Money.eur("50.00"), NOW);
+		var event = new SettlementPaymentRejected(MessageId.random(), payment, group, debtor, creditor,
+				Money.eur("50.00"), NOW);
 
 		// when delivered twice
 		notifications.recordPaymentRejected(event);
@@ -147,7 +155,7 @@ class NotificationEventsTest {
 	@Test
 	void aWaivedDebtCreatesOneEntryForTheDebtorFromTheCreditor() {
 		// given
-		var event = new DebtWaived(payment, group, debtor, creditor, Money.eur("50.00"), NOW);
+		var event = new DebtWaived(MessageId.random(), payment, group, debtor, creditor, Money.eur("50.00"), NOW);
 
 		// when delivered twice
 		notifications.recordDebtWaived(event);
@@ -202,7 +210,7 @@ class NotificationEventsTest {
 			.stream()
 			.map(participant -> new ExpenseShare(participant, Money.eur("10.00")))
 			.toList();
-		return new ExpenseRecorded(new ExpenseId(UUID.randomUUID()), group, paidBy, recordedBy,
+		return new ExpenseRecorded(MessageId.random(), new ExpenseId(UUID.randomUUID()), group, paidBy, recordedBy,
 				Money.eur(shares.size() * 10 + ".00"), shares, NOW);
 	}
 
@@ -219,7 +227,7 @@ class NotificationEventsTest {
 	@Test
 	void aPromotionCreatesOneEntryForThePromotedPersonPointingAtThemselves() {
 		// given
-		var event = new MemberPromoted(group, joiner, inviter, NOW);
+		var event = new MemberPromoted(MessageId.random(), group, joiner, inviter, NOW);
 
 		// when
 		notifications.recordMemberPromoted(event);

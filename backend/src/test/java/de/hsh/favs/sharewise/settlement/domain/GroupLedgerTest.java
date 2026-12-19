@@ -13,6 +13,7 @@ import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.util.List;
@@ -99,8 +100,8 @@ class GroupLedgerTest {
 		var paymentId = new SettlementPaymentId(UUID.randomUUID());
 
 		// when bob's 100.00 is confirmed
-		ledger.appendSettlementPayment(new SettlementPaymentConfirmed(paymentId, ExpenseRecordedFixture.GROUP, bob,
-				alice, Money.eur("100.00"), MutableClock.START), MutableClock.START);
+		ledger.appendSettlementPayment(new SettlementPaymentConfirmed(MessageId.random(), paymentId,
+				ExpenseRecordedFixture.GROUP, bob, alice, Money.eur("100.00"), MutableClock.START), MutableClock.START);
 
 		// then
 		assertThat(ledger.entries()).filteredOn(e -> e.referenceId().equals(paymentId.value()))
@@ -119,8 +120,8 @@ class GroupLedgerTest {
 		var paymentId = new SettlementPaymentId(UUID.randomUUID());
 
 		// when alice forgives 25.00 of bob's debt
-		ledger.appendDebtWaiver(new DebtWaived(paymentId, ExpenseRecordedFixture.GROUP, bob, alice, Money.eur("25.00"),
-				MutableClock.START), MutableClock.START);
+		ledger.appendDebtWaiver(new DebtWaived(MessageId.random(), paymentId, ExpenseRecordedFixture.GROUP, bob, alice,
+				Money.eur("25.00"), MutableClock.START), MutableClock.START);
 
 		// then
 		assertThat(ledger.entries()).filteredOn(e -> e.referenceId().equals(paymentId.value()))
@@ -197,8 +198,10 @@ class GroupLedgerTest {
 		ledger.appendExpenseEntry(dinner, MutableClock.START);
 
 		// when (R8)
-		ledger.appendRemovalReversal(new ExpenseRemoved(dinner.expenseId(), dinner.groupId(), UUID.randomUUID(), bob,
-				dinner.paidBy(), dinner.totalAmount(), dinner.shares(), MutableClock.START), MutableClock.START);
+		ledger.appendRemovalReversal(
+				new ExpenseRemoved(MessageId.random(), dinner.expenseId(), dinner.groupId(), UUID.randomUUID(), bob,
+						dinner.paidBy(), dinner.totalAmount(), dinner.shares(), MutableClock.START),
+				MutableClock.START);
 
 		// then
 		assertThat(ledger.projectBalances()).extracting(MemberBalance::netBalance).containsOnly(Money.eur("0.00"));
@@ -209,9 +212,9 @@ class GroupLedgerTest {
 	 */
 	private ExpenseCorrected corrected(ExpenseRecorded expense, UUID revision, String total) {
 		ExpenseRecorded after = new ExpenseRecordedFixture().paidBy(expense.paidBy()).withTotalAmount(total).build();
-		return new ExpenseCorrected(expense.expenseId(), expense.groupId(), revision, bob, expense.paidBy(),
-				expense.totalAmount(), expense.shares(), after.paidBy(), after.totalAmount(), after.shares(),
-				MutableClock.START);
+		return new ExpenseCorrected(MessageId.random(), expense.expenseId(), expense.groupId(), revision, bob,
+				expense.paidBy(), expense.totalAmount(), expense.shares(), after.paidBy(), after.totalAmount(),
+				after.shares(), MutableClock.START);
 	}
 
 	@Test

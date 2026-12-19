@@ -20,6 +20,7 @@ import de.hsh.favs.sharewise.notification.domain.NotificationType;
 import de.hsh.favs.sharewise.settlement.application.GroupLedgerService;
 import de.hsh.favs.sharewise.settlement.web.SettlementRequests;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Duration;
 import java.util.List;
@@ -210,7 +211,8 @@ class NotificationControllerTest {
 		UUID group = groups.groupWith(alice, "Mallorca 2027", bob);
 
 		// when the group archived itself (no admin did it)
-		notifications.recordGroupArchived(new GroupArchived(new GroupId(group), null, MutableClock.START));
+		notifications
+			.recordGroupArchived(new GroupArchived(MessageId.random(), new GroupId(group), null, MutableClock.START));
 
 		// then both read it, without an actor; Alice also still has Bob's join
 		for (AccountFixture member : List.of(alice, bob)) {

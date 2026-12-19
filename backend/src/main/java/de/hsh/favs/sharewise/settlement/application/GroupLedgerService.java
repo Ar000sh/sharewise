@@ -8,6 +8,7 @@ import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
 import de.hsh.favs.sharewise.settlement.persistence.GroupLedgerRepository;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import de.hsh.favs.sharewise.shared.events.AllBalancesSettled;
 import de.hsh.favs.sharewise.shared.events.MemberBalanceStatusChanged;
@@ -128,13 +129,14 @@ public class GroupLedgerService {
 			boolean wasZero = isZero(balancesBefore.get(person));
 			boolean isZeroNow = isZero(balancesAfter.get(person));
 			if (wasZero != isZeroNow) {
-				events.publishEvent(new MemberBalanceStatusChanged(groupId, new UserId(person), isZeroNow, now));
+				events.publishEvent(new MemberBalanceStatusChanged(MessageId.random(), groupId, new UserId(person),
+						isZeroNow, now));
 			}
 		}
 		boolean everybodyZeroNow = balancesAfter.values().stream().allMatch(GroupLedgerService::isZero);
 		boolean somebodyWasNot = !balancesBefore.values().stream().allMatch(GroupLedgerService::isZero);
 		if (everybodyZeroNow && somebodyWasNot) {
-			events.publishEvent(new AllBalancesSettled(groupId, now));
+			events.publishEvent(new AllBalancesSettled(MessageId.random(), groupId, now));
 		}
 	}
 

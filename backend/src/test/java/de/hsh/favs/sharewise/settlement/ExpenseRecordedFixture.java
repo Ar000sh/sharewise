@@ -6,6 +6,7 @@ import de.hsh.favs.sharewise.expense.api.ExpenseId;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.domain.EqualSplit;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
@@ -68,7 +69,7 @@ public class ExpenseRecordedFixture {
 	}
 
 	public ExpenseRecorded build() {
-		return new ExpenseRecorded(expenseId, groupId, paidBy, recordedBy, totalAmount,
+		return new ExpenseRecorded(MessageId.random(), expenseId, groupId, paidBy, recordedBy, totalAmount,
 				EqualSplit.split(totalAmount, participants), occurredAt);
 	}
 

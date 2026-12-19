@@ -14,6 +14,7 @@ import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRecorded;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRejected;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import java.time.Duration;
 import java.time.Instant;
@@ -139,8 +140,10 @@ class SettlementPaymentTest {
 		// then
 		assertThat(payment.status()).isEqualTo(PaymentStatus.CONFIRMED);
 		assertThat(payment.resolvedAt()).isEqualTo(LATER);
-		assertThat(event).isEqualTo(
-				new SettlementPaymentConfirmed(payment.paymentId(), GROUP, BOB, ALICE, Money.eur("270.00"), LATER));
+		assertThat(event).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new SettlementPaymentConfirmed(MessageId.random(), payment.paymentId(), GROUP, BOB, ALICE,
+					Money.eur("270.00"), LATER));
 	}
 
 	@Test
@@ -172,8 +175,10 @@ class SettlementPaymentTest {
 		assertThat(payment.status()).isEqualTo(PaymentStatus.REJECTED);
 		assertThat(payment.note()).isEqualTo("Money never arrived");
 		assertThat(payment.resolvedAt()).isEqualTo(LATER);
-		assertThat(event).isEqualTo(
-				new SettlementPaymentRejected(payment.paymentId(), GROUP, BOB, ALICE, Money.eur("270.00"), LATER));
+		assertThat(event).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new SettlementPaymentRejected(MessageId.random(), payment.paymentId(), GROUP, BOB, ALICE,
+					Money.eur("270.00"), LATER));
 	}
 
 	@Test
@@ -251,10 +256,14 @@ class SettlementPaymentTest {
 		SettlementPayment.Waived waived = new SettlementPaymentFixture().withAmount("90.00").waive();
 
 		// then
-		assertThat(recorded.event()).isEqualTo(new SettlementPaymentRecorded(recorded.payment().paymentId(), GROUP, BOB,
-				ALICE, Money.eur("270.00"), MutableClock.START));
-		assertThat(waived.event()).isEqualTo(new DebtWaived(waived.payment().paymentId(), GROUP, BOB, ALICE,
-				Money.eur("90.00"), MutableClock.START));
+		assertThat(recorded.event()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new SettlementPaymentRecorded(MessageId.random(), recorded.payment().paymentId(), GROUP, BOB,
+					ALICE, Money.eur("270.00"), MutableClock.START));
+		assertThat(waived.event()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new DebtWaived(MessageId.random(), waived.payment().paymentId(), GROUP, BOB, ALICE,
+					Money.eur("90.00"), MutableClock.START));
 	}
 
 }

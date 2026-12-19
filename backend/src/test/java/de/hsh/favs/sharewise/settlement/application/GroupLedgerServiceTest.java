@@ -17,12 +17,13 @@ import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.MemberBalance;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
+import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
+import de.hsh.favs.sharewise.settlement.persistence.GroupLedgerRepository;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import de.hsh.favs.sharewise.shared.events.AllBalancesSettled;
 import de.hsh.favs.sharewise.shared.events.MemberBalanceStatusChanged;
-import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
-import de.hsh.favs.sharewise.settlement.persistence.GroupLedgerRepository;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -103,8 +104,9 @@ class GroupLedgerServiceTest {
 	@Test
 	void bookingTheSameConfirmedPaymentTwiceBooksOnce() {
 		// given the payment is booked by the first delivery
-		var confirmed = new SettlementPaymentConfirmed(new SettlementPaymentId(UUID.randomUUID()), event.groupId(),
-				AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"), MutableClock.START);
+		var confirmed = new SettlementPaymentConfirmed(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()),
+				event.groupId(), AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"),
+				MutableClock.START);
 		when(ledgers.isBooked(event.groupId().value(), confirmed.paymentId().value())).thenReturn(false, true);
 
 		// when the event is delivered twice
@@ -120,7 +122,7 @@ class GroupLedgerServiceTest {
 	@Test
 	void bookingTheSameWaiverTwiceBooksOnce() {
 		// given
-		var waived = new DebtWaived(new SettlementPaymentId(UUID.randomUUID()), event.groupId(),
+		var waived = new DebtWaived(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()), event.groupId(),
 				AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"), MutableClock.START);
 		when(ledgers.isBooked(event.groupId().value(), waived.paymentId().value())).thenReturn(false, true);
 
@@ -136,8 +138,9 @@ class GroupLedgerServiceTest {
 	@Test
 	void bookingCreatesTheLedgerIfNoExpenseCameFirst() {
 		// given
-		var confirmed = new SettlementPaymentConfirmed(new SettlementPaymentId(UUID.randomUUID()), event.groupId(),
-				AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"), MutableClock.START);
+		var confirmed = new SettlementPaymentConfirmed(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()),
+				event.groupId(), AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"),
+				MutableClock.START);
 
 		// when
 		service.bookSettlementPayment(confirmed);
@@ -162,8 +165,9 @@ class GroupLedgerServiceTest {
 		service.bookExpense(event);
 
 		// then one change per person, and the group is not settled
-		assertThat(published(4)).containsExactlyInAnyOrder(statusChanged(alice, false), statusChanged(bob, false),
-				statusChanged(carol, false), statusChanged(david, false));
+		assertThat(published(4)).usingRecursiveFieldByFieldElementComparatorIgnoringFields("messageId")
+			.containsExactlyInAnyOrder(statusChanged(alice, false), statusChanged(bob, false),
+					statusChanged(carol, false), statusChanged(david, false));
 	}
 
 	@Test
@@ -179,8 +183,9 @@ class GroupLedgerServiceTest {
 		service.bookSettlementPayment(confirmed);
 
 		// then Alice and Bob flip, Carol does not, and the group is settled once
-		assertThat(published(3)).containsExactlyInAnyOrder(statusChanged(alice, true), statusChanged(bob, true),
-				new AllBalancesSettled(event.groupId(), MutableClock.START));
+		assertThat(published(3)).usingRecursiveFieldByFieldElementComparatorIgnoringFields("messageId")
+			.containsExactlyInAnyOrder(statusChanged(alice, true), statusChanged(bob, true),
+					new AllBalancesSettled(MessageId.random(), event.groupId(), MutableClock.START));
 	}
 
 	@Test
@@ -202,8 +207,8 @@ class GroupLedgerServiceTest {
 	@Test
 	void aRedeliveredBookingPublishesNothing() {
 		// given the waiver is already booked
-		var waived = new DebtWaived(new SettlementPaymentId(UUID.randomUUID()), event.groupId(), bob, alice,
-				Money.eur("10.00"), MutableClock.START);
+		var waived = new DebtWaived(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()), event.groupId(),
+				bob, alice, Money.eur("10.00"), MutableClock.START);
 		when(ledgers.isBooked(event.groupId().value(), waived.paymentId().value())).thenReturn(true);
 
 		// when
@@ -215,12 +220,13 @@ class GroupLedgerServiceTest {
 	}
 
 	private SettlementPaymentConfirmed bobPaysAlice(String amount) {
-		return new SettlementPaymentConfirmed(new SettlementPaymentId(UUID.randomUUID()), event.groupId(), bob, alice,
-				Money.eur(amount), MutableClock.START);
+		return new SettlementPaymentConfirmed(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()),
+				event.groupId(), bob, alice, Money.eur(amount), MutableClock.START);
 	}
 
 	private MemberBalanceStatusChanged statusChanged(UserId user, boolean hasZeroBalance) {
-		return new MemberBalanceStatusChanged(event.groupId(), user, hasZeroBalance, MutableClock.START);
+		return new MemberBalanceStatusChanged(MessageId.random(), event.groupId(), user, hasZeroBalance,
+				MutableClock.START);
 	}
 
 	private List<Object> published(int count) {

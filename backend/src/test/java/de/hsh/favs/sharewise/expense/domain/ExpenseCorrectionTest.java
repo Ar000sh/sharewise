@@ -16,6 +16,7 @@ import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Duration;
@@ -83,8 +84,10 @@ class ExpenseCorrectionTest {
 			assertThat(revision.correctedAt()).isEqualTo(LATER);
 			assertThat(revision.reason()).contains("Receipt was wrong");
 		});
-		assertThat(corrected).isEqualTo(new ExpenseCorrected(hotel.expenseId(), GROUP, hotel.revisions().get(0).id(),
-				ALICE, ALICE, Money.eur("900.00"), oldShares, ALICE, Money.eur("1000.00"), newShares, LATER));
+		assertThat(corrected).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new ExpenseCorrected(MessageId.random(), hotel.expenseId(), GROUP, hotel.revisions().get(0).id(),
+					ALICE, ALICE, Money.eur("900.00"), oldShares, ALICE, Money.eur("1000.00"), newShares, LATER));
 	}
 
 	@Test
@@ -173,8 +176,10 @@ class ExpenseCorrectionTest {
 
 		// then (R8)
 		assertThat(hotel.status()).isEqualTo(ExpenseStatus.REMOVED);
-		assertThat(removed).isEqualTo(new ExpenseRemoved(hotel.expenseId(), GROUP, removed.removalId(), ALICE, ALICE,
-				Money.eur("900.00"), hotel.shares(), LATER));
+		assertThat(removed).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new ExpenseRemoved(MessageId.random(), hotel.expenseId(), GROUP, removed.removalId(), ALICE,
+					ALICE, Money.eur("900.00"), hotel.shares(), LATER));
 	}
 
 	@Test

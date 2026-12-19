@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.events.MemberBalanceStatusChanged;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -22,8 +23,8 @@ class BalanceStatusListenerTest {
 	@Test
 	void aBalanceStatusChangeIsHandedToTheGroupService() {
 		// given
-		var event = new MemberBalanceStatusChanged(new GroupId(UUID.randomUUID()), AccountFixture.bob().userId(), false,
-				MutableClock.START);
+		var event = new MemberBalanceStatusChanged(MessageId.random(), new GroupId(UUID.randomUUID()),
+				AccountFixture.bob().userId(), false, MutableClock.START);
 
 		// when
 		new BalanceStatusListener(groups).on(event);

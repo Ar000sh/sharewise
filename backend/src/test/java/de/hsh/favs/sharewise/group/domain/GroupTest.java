@@ -21,6 +21,7 @@ import de.hsh.favs.sharewise.group.api.MemberPromoted;
 import de.hsh.favs.sharewise.group.api.MemberRemoved;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,7 +64,9 @@ class GroupTest {
 			assertThat(m.status()).isEqualTo(MembershipStatus.ACTIVE);
 			assertThat(m.hasZeroBalance()).isTrue();
 		});
-		assertThat(creation.groupCreated()).isEqualTo(new GroupCreated(created.groupId(), alice, NOW));
+		assertThat(creation.groupCreated()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new GroupCreated(MessageId.random(), created.groupId(), alice, NOW));
 	}
 
 	@Test
@@ -72,8 +75,10 @@ class GroupTest {
 		Group.Creation creation = Group.createGroup(new GroupName("Trip"), Currency.getInstance("EUR"), alice, NOW);
 
 		// then
-		assertThat(creation.creatorJoined())
-			.isEqualTo(new MemberJoined(creation.group().groupId(), alice, GroupRole.ADMIN, null, NOW));
+		assertThat(creation.creatorJoined()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberJoined(MessageId.random(), creation.group().groupId(), alice, GroupRole.ADMIN, null,
+					NOW));
 	}
 
 	@Test
@@ -86,8 +91,10 @@ class GroupTest {
 		assertThat(invitation.invitee()).isEqualTo(bob);
 		assertThat(invitation.statusAt(NOW)).isEqualTo(InvitationStatus.PENDING);
 		assertThat(invitation.expiresAt()).isEqualTo(EXPIRY);
-		assertThat(invited.event())
-			.isEqualTo(new MemberInvited(group.groupId(), invitation.id(), bob, alice, GroupRole.MEMBER, NOW));
+		assertThat(invited.event()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberInvited(MessageId.random(), group.groupId(), invitation.id(), bob, alice,
+					GroupRole.MEMBER, NOW));
 	}
 
 	@Test
@@ -134,7 +141,9 @@ class GroupTest {
 		MemberPromoted promoted = trip.promoteToAdmin(bob, alice, NOW.plusSeconds(5));
 
 		// then
-		assertThat(promoted).isEqualTo(new MemberPromoted(trip.groupId(), bob, alice, NOW.plusSeconds(5)));
+		assertThat(promoted).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberPromoted(MessageId.random(), trip.groupId(), bob, alice, NOW.plusSeconds(5)));
 		assertThat(trip.membershipView().admins()).containsExactlyInAnyOrder(alice, bob);
 	}
 
@@ -266,8 +275,10 @@ class GroupTest {
 		MemberJoined joined = group.acceptInvitation(invitation.id(), bob, NOW.plusSeconds(5));
 
 		// then
-		assertThat(joined)
-			.isEqualTo(new MemberJoined(group.groupId(), bob, GroupRole.MEMBER, alice, NOW.plusSeconds(5)));
+		assertThat(joined).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberJoined(MessageId.random(), group.groupId(), bob, GroupRole.MEMBER, alice,
+					NOW.plusSeconds(5)));
 		assertThat(group.hasActiveMember(bob)).isTrue();
 		assertThat(invitation.statusAt(NOW.plusSeconds(5))).isEqualTo(InvitationStatus.ACCEPTED);
 		assertThat(group.pendingInvitationsFor(bob, NOW.plusSeconds(5))).isEmpty();
@@ -350,8 +361,10 @@ class GroupTest {
 		InvitationDeclined declined = group.declineInvitation(invitation.id(), bob, NOW.plusSeconds(5));
 
 		// then
-		assertThat(declined)
-			.isEqualTo(new InvitationDeclined(group.groupId(), invitation.id(), bob, alice, NOW.plusSeconds(5)));
+		assertThat(declined).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new InvitationDeclined(MessageId.random(), group.groupId(), invitation.id(), bob, alice,
+					NOW.plusSeconds(5)));
 		assertThat(invitation.statusAt(NOW.plusSeconds(5))).isEqualTo(InvitationStatus.DECLINED);
 		assertThat(group.hasActiveMember(bob)).isFalse();
 		assertThat(group.pendingInvitationsFor(bob, NOW.plusSeconds(5))).isEmpty();
@@ -505,7 +518,9 @@ class GroupTest {
 		MemberLeft left = trip.leaveGroup(bob, NOW);
 
 		// then
-		assertThat(left).isEqualTo(new MemberLeft(trip.groupId(), bob, NOW));
+		assertThat(left).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberLeft(MessageId.random(), trip.groupId(), bob, NOW));
 		assertThat(trip.hasActiveMember(bob)).isFalse();
 		assertThat(trip.formerMemberships()).extracting(Membership::userId).containsExactly(bob);
 		assertThat(trip.membershipView().activeMembers()).containsExactly(alice);
@@ -572,7 +587,9 @@ class GroupTest {
 		MemberRemoved removed = trip.removeMember(bob, alice, NOW);
 
 		// then
-		assertThat(removed).isEqualTo(new MemberRemoved(trip.groupId(), bob, alice, NOW));
+		assertThat(removed).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new MemberRemoved(MessageId.random(), trip.groupId(), bob, alice, NOW));
 		assertThat(trip.hasActiveMember(bob)).isFalse();
 		assertThat(trip.formerMemberships()).extracting(Membership::userId).containsExactly(bob);
 	}
@@ -665,7 +682,9 @@ class GroupTest {
 		GroupClosedForSettlement closed = trip.closeForSettlement(alice, NOW);
 
 		// then
-		assertThat(closed).isEqualTo(new GroupClosedForSettlement(trip.groupId(), alice, NOW));
+		assertThat(closed).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new GroupClosedForSettlement(MessageId.random(), trip.groupId(), alice, NOW));
 		assertThat(trip.status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
 		assertThat(trip.membershipView().isOpen()).isFalse();
 	}
@@ -700,7 +719,9 @@ class GroupTest {
 		GroupReopened reopened = group.reopenGroup(alice, NOW);
 
 		// then
-		assertThat(reopened).isEqualTo(new GroupReopened(group.groupId(), alice, NOW));
+		assertThat(reopened).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new GroupReopened(MessageId.random(), group.groupId(), alice, NOW));
 		assertThat(group.status()).isEqualTo(GroupStatus.OPEN);
 	}
 
@@ -721,7 +742,9 @@ class GroupTest {
 		GroupArchived archived = trip.archiveGroup(alice, NOW);
 
 		// then
-		assertThat(archived).isEqualTo(new GroupArchived(trip.groupId(), alice, NOW));
+		assertThat(archived).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new GroupArchived(MessageId.random(), trip.groupId(), alice, NOW));
 		assertThat(trip.status()).isEqualTo(GroupStatus.ARCHIVED);
 	}
 

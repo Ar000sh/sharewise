@@ -17,6 +17,7 @@ import de.hsh.favs.sharewise.group.api.MemberRemoved;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -94,8 +95,8 @@ public class Group {
 		group.currency = currency.getCurrencyCode();
 		group.createdAt = now;
 		group.memberships.add(new Membership(creator, GroupRole.ADMIN, now));
-		return new Creation(group, new GroupCreated(group.groupId(), creator, now),
-				new MemberJoined(group.groupId(), creator, GroupRole.ADMIN, null, now));
+		return new Creation(group, new GroupCreated(MessageId.random(), group.groupId(), creator, now),
+				new MemberJoined(MessageId.random(), group.groupId(), creator, GroupRole.ADMIN, null, now));
 	}
 
 	/**
@@ -136,7 +137,8 @@ public class Group {
 		}
 		Invitation invitation = Invitation.issue(invitee, role, inviter, now);
 		invitations.add(invitation);
-		return new Invited(invitation, new MemberInvited(groupId(), invitation.id(), invitee, inviter, role, now));
+		return new Invited(invitation,
+				new MemberInvited(MessageId.random(), groupId(), invitation.id(), invitee, inviter, role, now));
 	}
 
 	/**
@@ -159,7 +161,7 @@ public class Group {
 			throw new DomainException(ErrorCode.ALREADY_ADMIN, "This member is already an admin");
 		}
 		membership.promoteToAdmin();
-		return new MemberPromoted(groupId(), user, promotedBy, now);
+		return new MemberPromoted(MessageId.random(), groupId(), user, promotedBy, now);
 	}
 
 	/**
@@ -184,7 +186,7 @@ public class Group {
 			.findFirst()
 			.ifPresentOrElse(former -> former.rejoin(invitation.role(), now),
 					() -> memberships.add(new Membership(user, invitation.role(), now)));
-		return new MemberJoined(groupId(), user, invitation.role(), invitation.createdBy(), now);
+		return new MemberJoined(MessageId.random(), groupId(), user, invitation.role(), invitation.createdBy(), now);
 	}
 
 	/**
@@ -212,7 +214,7 @@ public class Group {
 			throw new DomainException(ErrorCode.LAST_ADMIN, "Make another member an admin before you leave");
 		}
 		membership.leave();
-		return new MemberLeft(groupId(), member, now);
+		return new MemberLeft(MessageId.random(), groupId(), member, now);
 	}
 
 	/**
@@ -247,7 +249,7 @@ public class Group {
 			throw new DomainException(ErrorCode.BALANCE_NOT_ZERO, "This member's balance must be settled first");
 		}
 		membership.leave();
-		return new MemberRemoved(groupId(), targetMember, actingAdmin, now);
+		return new MemberRemoved(MessageId.random(), groupId(), targetMember, actingAdmin, now);
 	}
 
 	/**
@@ -265,7 +267,7 @@ public class Group {
 			throw new DomainException(ErrorCode.GROUP_NOT_OPEN, "Only an open group can be closed");
 		}
 		status = GroupStatus.CLOSED_FOR_SETTLEMENT;
-		return new GroupClosedForSettlement(groupId(), actingAdmin, now);
+		return new GroupClosedForSettlement(MessageId.random(), groupId(), actingAdmin, now);
 	}
 
 	/**
@@ -282,7 +284,7 @@ public class Group {
 		requireNotArchived();
 		requireClosed();
 		status = GroupStatus.OPEN;
-		return new GroupReopened(groupId(), actingAdmin, now);
+		return new GroupReopened(MessageId.random(), groupId(), actingAdmin, now);
 	}
 
 	/**
@@ -305,7 +307,7 @@ public class Group {
 					"Every balance must be 0 before the group is archived");
 		}
 		status = GroupStatus.ARCHIVED;
-		return new GroupArchived(groupId(), actingAdmin, now);
+		return new GroupArchived(MessageId.random(), groupId(), actingAdmin, now);
 	}
 
 	/** An archived group is read-only (L6). */
@@ -341,7 +343,8 @@ public class Group {
 		Invitation invitation = invitation(invitationId);
 		invitation.requireAnswerableBy(user, now);
 		invitation.decline();
-		return new InvitationDeclined(groupId(), invitation.id(), user, invitation.createdBy(), now);
+		return new InvitationDeclined(MessageId.random(), groupId(), invitation.id(), user, invitation.createdBy(),
+				now);
 	}
 
 	/**

@@ -11,6 +11,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -174,6 +175,24 @@ class ConventionTests {
 		assertThat(shared).allSatisfy(c -> assertThat(c.isRecord()).as(c.getName() + " is a record").isTrue());
 		assertThat(shared).extracting(JavaClass::getSimpleName)
 			.containsExactlyInAnyOrder("MemberBalanceStatusChanged", "AllBalancesSettled");
+	}
+
+	/**
+	 * Every event starts with its message id and ends with its time (document 01, section
+	 * 2.5): receivers claim the message id to skip a second delivery (design 2026-12-19).
+	 */
+	@Test
+	void everyEventStartsWithItsMessageId() {
+		List<Class<?>> events = MAIN.stream()
+			.filter(JavaClass::isRecord)
+			.filter(c -> c.getPackageName().endsWith(".api") || c.getPackageName().equals(ROOT + ".shared.events"))
+			.<Class<?>>map(JavaClass::reflect)
+			.filter(c -> Arrays.stream(c.getRecordComponents()).anyMatch(rc -> rc.getName().equals("occurredAt")))
+			.toList();
+
+		assertThat(events).hasSize(19);
+		assertThat(events).allSatisfy(
+				c -> assertThat(c.getRecordComponents()[0].getName()).as(c.getSimpleName()).isEqualTo("messageId"));
 	}
 
 	private static ArchCondition<JavaClass> beInterfaceRecordOrEnum() {

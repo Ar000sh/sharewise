@@ -9,6 +9,7 @@ import de.hsh.favs.sharewise.group.api.GroupMembershipView;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import jakarta.persistence.CascadeType;
@@ -138,8 +139,8 @@ public class Expense {
 		expense.status = ExpenseStatus.ACTIVE;
 		expense.createdAt = now;
 		expense.shares = shares.stream().map(StoredShare::new).toList();
-		return new Recorded(expense,
-				new ExpenseRecorded(expense.expenseId(), view.groupId(), paidBy, recordedBy, totalAmount, shares, now));
+		return new Recorded(expense, new ExpenseRecorded(MessageId.random(), expense.expenseId(), view.groupId(),
+				paidBy, recordedBy, totalAmount, shares, now));
 	}
 
 	/**
@@ -166,8 +167,8 @@ public class Expense {
 
 		ExpenseRevision revision = new ExpenseRevision(revisions.size() + 1, title(), totalAmount(), date, paidBy(),
 				splitStrategy, shares(), actor, now, reason);
-		ExpenseCorrected event = new ExpenseCorrected(expenseId(), groupId(), revision.id(), actor, paidBy(),
-				totalAmount(), shares(), newPaidBy, newTotalAmount, newShares, now);
+		ExpenseCorrected event = new ExpenseCorrected(MessageId.random(), expenseId(), groupId(), revision.id(), actor,
+				paidBy(), totalAmount(), shares(), newPaidBy, newTotalAmount, newShares, now);
 		revisions.add(revision);
 		title = newTitle.value();
 		totalAmount = newTotalAmount.amount();
@@ -191,8 +192,8 @@ public class Expense {
 	public ExpenseRemoved remove(GroupMembershipView view, UserId actor, Instant now) {
 		requireChangeableBy(view, actor);
 		status = ExpenseStatus.REMOVED;
-		return new ExpenseRemoved(expenseId(), groupId(), UUID.randomUUID(), actor, paidBy(), totalAmount(), shares(),
-				now);
+		return new ExpenseRemoved(MessageId.random(), expenseId(), groupId(), UUID.randomUUID(), actor, paidBy(),
+				totalAmount(), shares(), now);
 	}
 
 	/** The checks a correction and a removal share (R5, R6, design 2026-11-28 E3, E4). */

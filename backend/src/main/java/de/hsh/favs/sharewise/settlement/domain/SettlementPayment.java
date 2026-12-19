@@ -8,6 +8,7 @@ import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRejected;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import jakarta.persistence.Column;
@@ -124,8 +125,8 @@ public class SettlementPayment {
 		}
 		SettlementPayment payment = new SettlementPayment(groupId, fromDebtor, toCreditor, amount,
 				PaymentStatus.PENDING, note, now);
-		return new Recorded(payment,
-				new SettlementPaymentRecorded(payment.paymentId(), groupId, fromDebtor, toCreditor, amount, now));
+		return new Recorded(payment, new SettlementPaymentRecorded(MessageId.random(), payment.paymentId(), groupId,
+				fromDebtor, toCreditor, amount, now));
 	}
 
 	/**
@@ -140,7 +141,8 @@ public class SettlementPayment {
 		requireCreditorAndPending(caller);
 		status = PaymentStatus.CONFIRMED;
 		resolvedAt = now;
-		return new SettlementPaymentConfirmed(paymentId(), groupId(), fromDebtor(), toCreditor(), amount(), now);
+		return new SettlementPaymentConfirmed(MessageId.random(), paymentId(), groupId(), fromDebtor(), toCreditor(),
+				amount(), now);
 	}
 
 	/**
@@ -160,7 +162,8 @@ public class SettlementPayment {
 		status = PaymentStatus.REJECTED;
 		this.note = note;
 		resolvedAt = now;
-		return new SettlementPaymentRejected(paymentId(), groupId(), fromDebtor(), toCreditor(), amount(), now);
+		return new SettlementPaymentRejected(MessageId.random(), paymentId(), groupId(), fromDebtor(), toCreditor(),
+				amount(), now);
 	}
 
 	/**
@@ -184,7 +187,8 @@ public class SettlementPayment {
 		SettlementPayment payment = new SettlementPayment(groupId, fromDebtor, creditor, amount, PaymentStatus.WAIVED,
 				note, now);
 		payment.resolvedAt = now;
-		return new Waived(payment, new DebtWaived(payment.paymentId(), groupId, fromDebtor, creditor, amount, now));
+		return new Waived(payment,
+				new DebtWaived(MessageId.random(), payment.paymentId(), groupId, fromDebtor, creditor, amount, now));
 	}
 
 	private static void requireValid(UserId fromDebtor, UserId toCreditor, Money amount, Money openDebt) {

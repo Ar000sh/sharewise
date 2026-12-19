@@ -8,6 +8,7 @@ import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ class GroupLedgerListenerTest {
 	@Test
 	void aConfirmedPaymentIsHandedToTheLedgerService() {
 		// given
-		var event = new SettlementPaymentConfirmed(new SettlementPaymentId(UUID.randomUUID()),
+		var event = new SettlementPaymentConfirmed(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()),
 				ExpenseRecordedFixture.GROUP, AccountFixture.bob().userId(), AccountFixture.alice().userId(),
 				Money.eur("10.00"), MutableClock.START);
 
@@ -42,8 +43,9 @@ class GroupLedgerListenerTest {
 	@Test
 	void aWaivedDebtIsHandedToTheLedgerService() {
 		// given
-		var event = new DebtWaived(new SettlementPaymentId(UUID.randomUUID()), ExpenseRecordedFixture.GROUP,
-				AccountFixture.bob().userId(), AccountFixture.alice().userId(), Money.eur("10.00"), MutableClock.START);
+		var event = new DebtWaived(MessageId.random(), new SettlementPaymentId(UUID.randomUUID()),
+				ExpenseRecordedFixture.GROUP, AccountFixture.bob().userId(), AccountFixture.alice().userId(),
+				Money.eur("10.00"), MutableClock.START);
 
 		// when
 		new GroupLedgerListener(ledgers).on(event);
