@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.hsh.favs.sharewise.shared.ProcessedMessages;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -18,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.springframework.modulith.events.ApplicationModuleListener;
 
 /**
  * The layout and naming rules of docs/conventions/01_ARCHITECTURE_AND_NAMING.md. Module
@@ -179,7 +182,7 @@ class ConventionTests {
 
 	/**
 	 * Every event starts with its message id and ends with its time (document 01, section
-	 * 2.5): receivers claim the message id to skip a second delivery (design 2026-12-19).
+	 * 2.4): receivers claim the message id to skip a second delivery (design 2026-12-19).
 	 */
 	@Test
 	void everyEventStartsWithItsMessageId() {
@@ -193,6 +196,24 @@ class ConventionTests {
 		assertThat(events).hasSize(19);
 		assertThat(events).allSatisfy(
 				c -> assertThat(c.getRecordComponents()[0].getName()).as(c.getSimpleName()).isEqualTo("messageId"));
+	}
+
+	/**
+	 * Every listener method claims the event's message id before its work (document 01,
+	 * section 5): one that forgot would handle a second delivery again, and nothing else
+	 * would notice.
+	 */
+	@Test
+	void everyListenerMethodClaimsTheMessageFirst() {
+		List<JavaMethod> listeners = MAIN.stream()
+			.flatMap(c -> c.getMethods().stream())
+			.filter(m -> m.isAnnotatedWith(ApplicationModuleListener.class))
+			.toList();
+
+		assertThat(listeners).hasSize(19);
+		assertThat(listeners).allSatisfy(m -> assertThat(m.getMethodCallsFromSelf()).as(m.getFullName())
+			.anyMatch(call -> call.getName().equals("claim")
+					&& call.getTargetOwner().isAssignableTo(ProcessedMessages.class)));
 	}
 
 	private static ArchCondition<JavaClass> beInterfaceRecordOrEnum() {
