@@ -175,6 +175,9 @@ function preCommit() {
 	if (staged.some((file) => file.startsWith('messaging/'))) {
 		run('messaging format (spring-javaformat; fix: ./mvnw spring-javaformat:apply)', `${mvnw} -q validate`, 'messaging');
 	}
+	if (staged.some((file) => file.startsWith('service-template/'))) {
+		run('service template format (spring-javaformat; fix: ./mvnw spring-javaformat:apply)', `${mvnw} -q validate`, 'service-template');
+	}
 	if (staged.some((file) => file.startsWith('frontend/'))) {
 		run('frontend lint', 'npm run lint --silent', 'frontend');
 		run('frontend typecheck', 'npm run typecheck --silent', 'frontend');
@@ -248,6 +251,7 @@ const CHECKS = {
 	// snapshot without a release.
 	messaging: [
 		['messaging install (library tests, Docker)', `${mvnw} -q install`, 'messaging'],
+		['service template verify (Docker)', `${mvnw} -q verify -Dsharewise-messaging.version=0.1.0-SNAPSHOT`, 'service-template'],
 	],
 	repo: [
 		['contract lint', `npx --yes @redocly/cli lint ${CONTRACT}`],
