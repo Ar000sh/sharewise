@@ -19,7 +19,7 @@ The whole move of a module (the modulith side, compose, gateway, e2e): `docs/spe
 ## Move a module in
 
 1. Create the service's repository and copy this folder's contents to its root (including `.mvn/` and `.github/`).
-2. Rename: in `pom.xml` the `artifactId` and `name` (`sharewise-expense`); the package `template` to the service (`de.hsh.favs.sharewise.expense`) and `TemplateApplication` to `ExpenseApplication`; in `application.yml` the application name, the database (`expense`) and `sharewise.messaging.service` (`expense`).
+2. Rename: in `pom.xml` the `artifactId` and `name` (`sharewise-expense`); the package `template` to the service (`de.hsh.favs.sharewise.expense`) and `TemplateApplication` to `ExpenseApplication`; in `application.yml` the application name, `server.port` (the service's, `docs/moving/README.md`), the database and user (`sharewise_expense`) and `sharewise.messaging.service` (`expense`); in the `Dockerfile` the repository in the `LABEL` and the `EXPOSE` port. The five service repositories of the team were made this way already (`docs/specs/2026-12-20-service-repositories/design.md`).
 3. Delete the example: `PingService`, `PingHandler`, `PingRoundTripTest`, and `template.pinged` under `consumes`.
 4. Copy the module's packages from the modulith into the layers, and its migrations into `db/migration` after `V1` (keep their numbers).
 5. List the event types the service receives under `sharewise.messaging.consumes`; send through `Outbox`, receive with `MessageHandler` beans (`messaging/README.md`).

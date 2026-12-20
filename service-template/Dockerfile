@@ -15,9 +15,11 @@ COPY src src
 RUN ./mvnw -q -DskipTests package && mv target/*.jar app.jar
 
 FROM eclipse-temurin:21-jre
+# Links the image to its repository on ghcr.io (shown there, same visibility). Rename on copy.
+LABEL org.opencontainers.image.source="https://github.com/Ar000sh/sharewise-template"
 RUN useradd --system --no-create-home sharewise
 WORKDIR /app
 COPY --from=build /build/app.jar app.jar
 USER sharewise
-EXPOSE 8080
+EXPOSE 8089
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
