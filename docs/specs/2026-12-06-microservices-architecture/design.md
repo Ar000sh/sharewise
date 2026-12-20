@@ -1,6 +1,6 @@
 # ShareWise as microservices: the architecture
 
-**Date:** 06.12.26 · **Status:** decided in discussion with the user on 06.12; deployment, hosting and the way there are open (section 12) · **For:** P3 on 15.12.26 (the architecture), built for the final presentation in January 2027 · **Page for the team:** artifact "ShareWise microservices target"
+**Date:** 06.12.26 · **Status:** decided in discussion with the user on 06.12; deployment and hosting are open (section 12); the way there was decided on 20.12 · **For:** P3 on 15.12.26 (the architecture), built for the final presentation in January 2027 · **Page for the team:** artifact "ShareWise microservices target"
 
 **Convention:** "(slides)" marks what comes from the lecture (`07 Microservices`, `08 Microservices patterns`). Everything else is our design. "(new)" marks a name the domain diagram does not have yet; it goes into the diagram before code uses it.
 
@@ -189,11 +189,9 @@ The numbers are first values, to be measured. Approach considered for approvals:
 | Repository | Contents | Pipeline |
 |---|---|---|
 | `sharewise-account`, `-group`, `-expense`, `-settlement`, `-notification` | one service, its `openapi.yaml`, its message contract | test, build, publish its image |
-| `sharewise-messaging` | outbox, relay, inbox, message envelope | test, publish a versioned package |
-| `sharewise-frontend` | Next.js, the gateway | as today, without the backend |
-| `sharewise-infra` | Terraform, compose files, deploy | open (section 12) |
+| `sharewise` (this repository, decided 20.12) | Next.js (the gateway), Terraform, compose files, deploy, the library `messaging/` (outbox, relay, inbox, message envelope), the service template; until the end of the move also the shrinking modulith | as today; the library is released by tag through JitPack; the e2e run covers the modulith plus every service moved out |
 
-Approach considered: one repository with all services (one pull request for sender and receiver). **Chosen: separate repositories**, so each service is built and released on its own. The price is the compatibility rule for contracts. The frontend generates its types from the five `openapi.yaml`. An end-to-end run against the current images of all services replaces today's single-pipeline e2e; where it lives is open (section 12).
+Approach considered: one repository with all services (one pull request for sender and receiver). **Chosen: separate repositories for the services**, so each service is built and released on its own; the price is the compatibility rule for contracts. What stays common to all (frontend, infrastructure, library, template) stays here, where the team already integrates (`docs/specs/2026-12-20-microservices-tooling/design.md`). The frontend generates its types from the five `openapi.yaml`. The e2e run of this repository, against the current images of all services, replaces today's single-pipeline e2e.
 
 Data: one database per service with its own user, no rights on the others (slides: database per service). Little shared code: only `sharewise-messaging`; `Money` and the ids are copied into the services that need them.
 
@@ -222,8 +220,8 @@ Expense status PENDING and REJECTED; the pending change of a correction or remov
 
 ## 12. Open
 - **Deployment and hosting**: how many VMs, where gateway, RabbitMQ and the databases run, memory (five JVMs, Keycloak, RabbitMQ: roughly 2.5 to 3.5 GB, an estimate) and cost.
-- **The way there**: strangler one service at a time or all at once, the order, and the date of the final presentation.
-- **Where the cross-service e2e run lives** (frontend or infra repository).
+- ~~The way there~~ **decided 20.12**: shared tooling first, then everyone moves their module out at the same time while the modulith shrinks (parallel strangler); see `docs/specs/2026-12-20-microservices-tooling/design.md`. Still open: the date of the final presentation.
+- ~~Where the cross-service e2e run lives~~ **decided 20.12**: in this repository's CI.
 - **Review**: `/design-review` (statuses, events, service split) before the plan.
 
 ## 13. Left to the builder
