@@ -1,0 +1,61 @@
+# Moving a module out of the modulith
+
+The guide for each team member who moves one module into its service. Read it once before you start, keep it open while you work. The why behind it: `docs/specs/2026-12-06-microservices-architecture/design.md` (the target), `docs/specs/2026-12-20-microservices-tooling/design.md` (the way there), `docs/specs/2026-12-20-microservices-deployment/design.md` (production).
+
+## Who moves what
+
+| Service | Repository | Port | Module in the modulith |
+|---|---|---|---|
+| account | `Ar000sh/sharewise-account` | 8081 | `backend/.../account` |
+| group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
+| expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
+| settlement | `Ar000sh/sharewise-settlement` | 8084 | `backend/.../settlement` |
+| notification | `Ar000sh/sharewise-notification` | 8085 | `backend/.../notification` |
+
+Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
+
+## Set up once
+
+```sh
+# the two repositories side by side: the service's CLAUDE.md reads the rules from ../sharewise
+git clone https://github.com/Ar000sh/sharewise.git
+git clone https://github.com/Ar000sh/sharewise-<service>.git
+cd sharewise-<service> && git config core.hooksPath .githooks     # the commit and push gates
+cd ../sharewise && docker compose up -d db keycloak rabbitmq       # Postgres (with sharewise_<service>), Keycloak, RabbitMQ
+```
+On a Postgres volume from before 20.12 the service databases are missing: `RUNNING.md`, "Service databases". Docker Desktop must run for every test.
+
+## The move, step by step
+
+1. **Agree on your messages first.** `docs/specs/2026-12-20-microservices-tooling/messages.md` lists every message between the services. Talk to the people whose services send to you or receive from you before you build; the names marked (new) still need everybody's yes. A change there is a pull request here.
+2. **Copy the module in.** Copy the module's packages (`api`, `domain`, `application`, `persistence`, `web`) into your repository under `de.hsh.favs.sharewise.<service>`, its migrations into `src/main/resources/db/migration` after `V1` (keep their numbers), its tests into `src/test`. Copy what you use from `shared` (`Money`, the ids) into your service; there is no shared code but the messaging library.
+3. **Replace what crossed the module border** (architecture design, sections 3 to 5):
+   - a call to another module's `api` port → a command and its reply, a read copy fed by events, or data the page asks the other service for through the gateway;
+   - `ApplicationEventPublisher` for an event other services need → `outbox.event(type, 1, payload)` in the same transaction as the data;
+   - an `@ApplicationModuleListener` for another module's event → a `MessageHandler` in `application` for that type (one per type and version), and the type under `sharewise.messaging.consumes`;
+   - the event record's `messageId` → the header `message-id`; the library claims it for you, do not claim twice.
+4. **Your HTTP interface.** Your service gets its own `openapi.yaml` with the paths it now serves; contract first, in its own commit, as here (`/contract-change`).
+5. **Delete the template's example** (`PingService`, `PingHandler`, `PingRoundTripTest`, `template.pinged`) once your own code sends and receives.
+6. **Green in your repository:** `./mvnw verify`, then a pull request; `main` takes no direct push.
+7. **The modulith side, in `sharewise`, one pull request** (needs the production wiring of the deployment design to be built first; ask before your first one):
+   - where the modulith called your module or listened to its events, it now sends or receives the matching message through the library; where your module listened to the modulith's events, the modulith publishes them through its outbox;
+   - delete the module from `backend/`;
+   - your image tag in `deploy/app/services.env`, your compose entries, your gateway route in the frontend;
+   - the e2e run must stay green: it runs the modulith with every service moved so far.
+8. **After the merge: reset production's app data** (the `production-reset` workflow). Your new database is empty and your read copies know no groups yet; logins stay.
+
+## Rules that are easy to break
+
+- **Send only inside a transaction.** `Outbox.event` refuses to run without one; that is on purpose (data and message are saved together or not at all).
+- **No `consumes` entry without a handler.** A received type nobody handles goes to the dead-letter queue.
+- **Never read another service's database.** Your user cannot even connect to it. What you need from another service comes as a message or through the page.
+- **Messages arrive at least once and maybe late.** Handlers are run once per message id by the library; a read copy keeps the time of the last change and ignores an older one.
+- **Only compatible changes to a message:** add fields, never rename or remove one; a breaking change is version 2 and the old version keeps being sent until every receiver has moved.
+- **Your port is fixed** (table above), everywhere: locally, in CI, in production.
+- **The rules of `sharewise` apply in your repository too:** the conventions (`docs/conventions/`), branches and pull requests with merge commits, never `--no-verify`. Your `CLAUDE.md` points there.
+
+## When something goes wrong
+
+- **A message ends in the dead-letter queue:** open the RabbitMQ management page (locally http://localhost:15672, guest/guest), look at `<service>.events.dlq` and the message's headers; fix the handler, then move the message back to its queue there.
+- **"not a member" after a move:** the read copy is empty; the reset after the move fixes it.
+- **The e2e run here fails after your release pull request:** look at which journey failed and whose service serves it; fix it with that person.

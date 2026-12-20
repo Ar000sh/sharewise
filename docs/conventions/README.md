@@ -9,6 +9,8 @@ These rules exist because the parallel build produced four slightly different co
 | [03_CODE_STYLE.md](03_CODE_STYLE.md) | Formatting, comments and Javadoc, errors, API and database conventions, commits and branches |
 | [04_FRONTEND.md](04_FRONTEND.md) | Next.js and TypeScript rules, file naming, API access, money, errors, tests |
 
+**The service repositories** (`Ar000sh/sharewise-<service>`) follow these conventions too: they have no copy, their `CLAUDE.md` reads them from `../sharewise/docs/conventions/`. A rule changes here, in one place, for all six repositories.
+
 ## Source of truth, in this order
 1. **The domain diagram** (`docs/domain/ShareWise_Domain_Model.drawio`: team version 17.10.26 plus the Account context with an external identity provider) decides the *names* of aggregates, entities, value objects, enumerations, events, operations and fields. Code follows it. Where the code needs something the diagram lacks, the diagram is updated in the same change (see the list "diagram deltas" in `docs/specs/2026-10-27-diagram-alignment/design.md`).
 2. **`docs/api/openapi.yaml`** decides the HTTP interface. It is changed first, in its own commit.

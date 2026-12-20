@@ -1,4 +1,9 @@
-# Rename on copy: the application name, the database and sharewise.messaging.service become the service's.
+# Rename on copy: the application name, the port, the database and sharewise.messaging.service become the service's.
+server:
+  # One fixed port per service everywhere (local, CI, production), so the services run next to each other and the
+  # modulith (8080): account 8081, group 8082, expense 8083, settlement 8084, notification 8085.
+  port: 8089
+
 spring:
   application:
     name: sharewise-template

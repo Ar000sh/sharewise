@@ -236,6 +236,16 @@ sh docs/api/mock.sh                                   # Prism serves the example
 BACKEND_URL=http://localhost:4010 npm run dev         # in frontend/
 ```
 
+## Service databases
+Each service has its own database and user, `sharewise_<service>` with the same word as local password
+(`docker/postgres/create-service-databases.sh`). Postgres makes them on a fresh volume. On a volume from before
+20.12.26 run once:
+```sh
+MSYS_NO_PATHCONV=1 docker compose exec db sh /docker-entrypoint-initdb.d/create-service-databases.sh   # Git Bash
+docker compose exec db sh /docker-entrypoint-initdb.d/create-service-databases.sh                     # elsewhere
+```
+It creates only what is missing. How a module moves into its service: `docs/moving/README.md`.
+
 ## Reset the database
 `docker compose down -v` deletes the volumes of Postgres and Keycloak (all accounts and users). Flyway recreates the
 schema on the next backend start and Keycloak imports the realm file again. Plain `docker compose down` keeps both
@@ -246,6 +256,7 @@ volumes.
 - `docs/specs/2026-10-24-sharewise-modulith-ex4/design.md` design decisions, `plan.md` in the same folder the plan
 - `docs/specs/2026-10-30-keycloak-auth/design.md` sign-in with Keycloak (decisions, failure modes)
 - `docs/notes/2026-11-04-money-flow.md` how expenses, balances, the plan and settlement payments work (with diagrams); `docs/specs/2026-11-02-settlements/design.md` is the first design, `docs/specs/2026-11-02-settlements/inbox-design.md` what changed
+- `docs/moving/README.md` the guide for moving a module into its service repository (`Ar000sh/sharewise-<service>`)
 - `docs/specs/2026-12-06-microservices-architecture/design.md` the services we move to; `docs/specs/2026-12-20-microservices-tooling/design.md` the shared tools and the way there, `messages.md` there the messages between services
 - `docs/diagram-deltas.md` where the code differs from the domain diagram, and why
 - `backend/src/main/java/de/hsh/favs/sharewise/{account,group,expense,settlement,shared}` the modules
