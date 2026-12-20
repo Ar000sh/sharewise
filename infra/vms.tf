@@ -39,6 +39,8 @@ resource "aws_instance" "app" {
     db_password             = random_password.postgres.result
     keycloak_db_password    = random_password.keycloak_db.result
     keycloak_admin_password = random_password.keycloak_admin.result
+    service_db_passwords    = { for service, password in random_password.service_db : service => password.result }
+    rabbitmq_password       = random_password.rabbitmq.result
   })
   # cloud-init runs only at first boot, so a changed one needs a new VM; harmless for the app VM.
   user_data_replace_on_change = true

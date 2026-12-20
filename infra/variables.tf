@@ -11,9 +11,9 @@ variable "public_host" {
 }
 
 variable "app_instance_type" {
-  description = "App VM: Caddy, frontend, backend, Keycloak. t3.small has 2 GB (plus 2 GB swap): enough for a demo at half the price of t3.medium (design P5)."
+  description = "App VM: Caddy, frontend, Keycloak, RabbitMQ, the modulith and the five services. t3.medium has 4 GB (plus 2 GB swap) for about 3.2 GB of containers (design 2026-12-20-microservices-deployment, section 3)."
   type        = string
-  default     = "t3.small"
+  default     = "t3.medium"
 }
 
 variable "data_instance_type" {
