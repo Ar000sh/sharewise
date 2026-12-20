@@ -116,6 +116,7 @@ Use these names verbatim, in code, tests, JSON, SQL and docs. English, `UpperCam
 | Use-case service | `<Aggregate>Service`, one per aggregate | `application` | `ExpenseService` |
 | Command | `<Operation>Command`, a `record` | `application` | `RecordExpenseCommand` |
 | Listener for events | `<Aggregate>Listener`, one per module and aggregate, one `on(<Event>)` method per event | `application` | `GroupLedgerListener`, `NotificationListener` |
+| Message handler (in a service, after a module moved out) | `<Thing>Handler`, implements `MessageHandler` of `messaging/`, one per message type and version | `application` | `PingHandler` (service template) |
 | Port other modules call | a noun or noun phrase, an `interface` | `api` | `GroupMembership`, `Balances`, `UserProfiles`, `CurrentUser` |
 | Port implementation | `<Port>Impl` | `application` | `BalancesImpl` |
 | Read model | the diagram name, a `record` | `api` (if returned across modules) else `domain` | `MemberBalance` |
