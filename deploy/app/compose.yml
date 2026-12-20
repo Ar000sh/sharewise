@@ -84,6 +84,10 @@ services:
   # messaging library when a service starts.
   rabbitmq:
     image: rabbitmq:4.1-management
+    # RabbitMQ keeps its data under the node name rabbit@<hostname>. Without a fixed hostname every recreated container
+    # (a new image, a changed setting) would start with an empty data directory and lose waiting and dead-lettered
+    # messages.
+    hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: sharewise
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
