@@ -11,6 +11,7 @@ The whole move of a module (the modulith side, compose, gateway, e2e): `docs/spe
 | Layers `api`, `domain`, `application`, `persistence`, `web` | `src/main/java/de/hsh/favs/sharewise/template/` |
 | Token check (resource server, caller = token subject) | `SecurityConfig.java` |
 | Library tables (outbox, processed_messages) | `src/main/resources/db/migration/V1__outbox_and_processed_messages.sql` |
+| Proof that JPA data and the outbox row share one transaction (the service saves with JPA, the library writes with JDBC) | `src/test/.../OutboxInTheJpaTransactionTest.java` |
 | Example: send and receive one message | `application/PingService.java`, `application/PingHandler.java`, `PingRoundTripTest.java` |
 | Layer rules (from the modulith's ConventionTests) | `src/test/.../LayerRulesTest.java` |
 | Image and pipeline | `Dockerfile`, `.github/workflows/ci.yml` |

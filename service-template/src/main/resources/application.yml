@@ -17,6 +17,11 @@ spring:
         jwt:
           # The sharewise realm of the local Keycloak. The signing keys are fetched on the first token.
           issuer-uri: http://localhost:8180/realms/sharewise
+  jpa:
+    hibernate:
+      # the schema comes from Flyway only (conventions 01, section 6)
+      ddl-auto: validate
+    open-in-view: false
   flyway:
     # db/migration holds the library's tables (V1) and the module's own migrations after it.
     locations: classpath:db/migration

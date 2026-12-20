@@ -8,7 +8,7 @@ No user-facing feature: the "features" are what a service does with the library.
 
 | What a service does | Start at | Test to read |
 |---|---|---|
-| **Send a message with its data** | `Outbox.event` / `Outbox.command` (needs a running transaction) | `OutboxTest`, `MessagingEndToEndTest` |
+| **Send a message with its data** | `Outbox.event` / `Outbox.command` (needs a running transaction) | `OutboxTest`, `MessagingEndToEndTest`, `OutboxInTheJpaTransactionTest` (template: JPA data and outbox row in one transaction) |
 | **Get it to RabbitMQ** | `OutboxRelay.relayOnce` (scheduled in `MessagingAutoConfiguration.RelaySchedule`) | `OutboxRelayTest` |
 | **Receive it once** | `Receiver.onMessage` → `ProcessedMessages.claim` → `MessageHandler.handle` | `ReceiverTest` |
 | **Retry, then dead letter** | the loop in `Receiver.onMessage`; queues in `Topology.declarables` | `ReceiverTest`, `RejectedWithoutRetryTest`, `TopologyTest` |
