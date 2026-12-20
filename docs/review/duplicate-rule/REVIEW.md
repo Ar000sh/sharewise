@@ -52,7 +52,7 @@ cd backend && ./mvnw -q verify      # Docker must run
 
 ## Open
 
-- The push gate's frontend tests hit Vitest's 5 s timeout when they run in parallel with the backend (all 349 pass alone); needs a gate decision before the push.
 - Three frontend bugs found by `/code-review` came from PR #25, not this branch (`Dialog.tsx` closes on a drag, `SettleUpTab.tsx` misses summed overpayments, `currentUser.tsx` refetches `/me` per page): for a `fix/` branch.
 - `origin/feature/lifecycle` (not merged) has listeners and uses V207: if it is merged, its listeners need the claim (`ConventionTests` will flag them).
-- This branch sits on top of `chore/microservices-considerations` (design docs, no pull request yet).
+- The microservices design this builds on, and its update to say the rule is built, are on `chore/microservices-considerations` (no pull request yet).
+- `frontend/vitest.config.mts`: test timeout 15 s, because the push gate runs frontend and backend tests at the same time (commit "longer test timeout").

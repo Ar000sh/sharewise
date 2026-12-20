@@ -1,6 +1,6 @@
 # One rule for duplicates, before the split
 
-**Date:** 19.12.26 · **Status:** decided in discussion with the user on 19.12, approved 19.12, built on `refactor/uniform-duplicate-rule` 20.12 · **Branch:** `refactor/uniform-duplicate-rule` · **Builds on:** `docs/specs/2026-12-06-microservices-architecture/design.md` section 6 ("Receiving: one rule for duplicates")
+**Date:** 19.12.26 · **Status:** decided in discussion with the user on 19.12, approved 19.12, built on `refactor/uniform-duplicate-rule` 20.12 · **Branch:** `refactor/uniform-duplicate-rule` · **Builds on:** `docs/specs/2026-12-06-microservices-architecture/design.md` section 6 ("Receiving: one rule for duplicates"), which lives on `chore/microservices-considerations` and reaches `main` with that branch
 
 **Convention:** "(slides)" marks what comes from the lecture. Everything else is our design; "(my call)" marks a choice Claude made that the user can overrule.
 
@@ -94,7 +94,7 @@ account and expense receive nothing.
 `event_publication` may hold publications that are not complete when the new version starts, serialized without a `messageId` (failed listeners stay there). Restored as they are, they carry no id, the claim fails and they stay incomplete. **Accepted (decided 19.12):** nothing in production has to be kept, so no migration rewrites old publications. Considered: a Flyway migration that gives each incomplete publication a fresh `messageId` in its JSON; dropped, because it rewrites Spring Modulith's own table for data we do not need, and (found by `/design-review`) a publication whose listener had already committed would come back under a fresh id and be handled twice.
 
 ## 5. Docs that change with it
-- `docs/specs/2026-12-06-microservices-architecture/design.md` section 6: the duplicate rule exists already (this design); settlement's booked-once check and the "is this expense booked" query stay; the cleanup list shrinks to notification (done here), `republish-outstanding-events-on-restart` (with the outbox) and newest-wins (with the saga). Section 13 drops `processed_messages` from the table layouts left to the builder.
+- `docs/specs/2026-12-06-microservices-architecture/design.md` section 6 (changed on `chore/microservices-considerations`, not in this branch): the duplicate rule exists already (this design); settlement's booked-once check and the "is this expense booked" query stay; the cleanup list shrinks to notification (done here), `republish-outstanding-events-on-restart` (with the outbox) and newest-wins (with the saga). Section 13 drops `processed_messages` from the table layouts left to the builder.
 - Domain diagram: a note that every event carries a `messageId` (a technical field, not a domain concept), instead of adding it to all 19 event boxes (my call).
 - Conventions `01`: line 14 (`shared` holds value objects only) gains the claim, as `shared.web` already breaks that line; line 69 ("every event ends with `occurredAt`") gains "and starts with `messageId`"; a rule "every listener claims first; one listener per event type per module" (from failure mode #4).
 - Javadoc of the listeners, `GroupLedgerService` (booked-once as R14), `NotificationService`, `NotificationRepository`.
