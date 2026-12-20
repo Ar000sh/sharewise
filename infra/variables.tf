@@ -11,9 +11,9 @@ variable "public_host" {
 }
 
 variable "app_instance_type" {
-  description = "App VM: Caddy, frontend, Keycloak, RabbitMQ, the modulith and the five services. t3.medium has 4 GB (plus 2 GB swap) for about 3.2 GB of containers (design 2026-12-20-microservices-deployment, section 3)."
+  description = "App VM: Caddy, frontend, Keycloak, RabbitMQ, the modulith and, after their moves, the five services. The account's AWS Free Plan launches only free-tier-eligible types (t3.medium was refused on 20.12.26); t3.small (2 GB plus 2 GB swap) is enough until the first service moves, then a 4 GB eligible type (c7i-flex.large) is the next step (design 2026-12-20-microservices-deployment, section 3)."
   type        = string
-  default     = "t3.medium"
+  default     = "t3.small"
 }
 
 variable "data_instance_type" {
