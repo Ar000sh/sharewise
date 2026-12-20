@@ -29,8 +29,9 @@
 	</repositories>
 	<dependencies>
 		<dependency>
-			<groupId>com.github.Ar000sh.sharewise</groupId>
-			<artifactId>sharewise-messaging</artifactId>
+			<!-- JitPack names the library after the repository (messaging/README.md) -->
+			<groupId>com.github.Ar000sh</groupId>
+			<artifactId>sharewise</artifactId>
 			<version>${sharewise-messaging.version}</version>
 		</dependency>
 		<dependency>

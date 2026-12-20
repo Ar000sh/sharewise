@@ -39,7 +39,7 @@ Before the split, the tools every service needs are built once and proven, so no
 | Maven Central | yes | namespace verification, GPG signing, a slow first release |
 | **JitPack (chosen)** | yes | builds the module from a tag of this public repository on first request; if jitpack.io is down, a build without a cached copy fails (pipelines cache `~/.m2`) |
 
-A service pulls it as `com.github.Ar000sh.sharewise:sharewise-messaging:<tag>`, tags named `messaging-v<version>`. A change that breaks a receiver is a new major version (architecture design, section 6).
+A service pulls it as `com.github.Ar000sh:sharewise:<tag>` (JitPack names it after the repository, checked with the first release on 20.12), tags named `messaging-v<version>`. A change that breaks a receiver is a new major version (architecture design, section 6).
 
 ## 3. The library
 
