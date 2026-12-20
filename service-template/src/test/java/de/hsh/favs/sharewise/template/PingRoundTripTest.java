@@ -26,8 +26,10 @@ class PingRoundTripTest {
 
 	@Test
 	void aPingSentThroughTheOutboxReachesItsHandler() {
+		// when
 		pings.ping();
 
+		// then
 		await().until(() -> handler.count() == 1);
 	}
 

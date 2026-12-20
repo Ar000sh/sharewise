@@ -3,6 +3,7 @@ package de.hsh.favs.sharewise.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
@@ -13,14 +14,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Long retry pauses on purpose: the message reaches the dead-letter queue within 3 s only
- * if it was not retried at all.
+ * Messages that can never be handled go to the dead-letter queue at once. The retry
+ * pauses are long on purpose: a message reaches the dead-letter queue within 3 s only if
+ * it was not retried at all.
  */
 @SpringBootTest(
 		properties = { "sharewise.messaging.receiver-enabled=true", "sharewise.messaging.retry-pauses=10s,10s,10s" })
 @Import({ Containers.class, ReceiverTest.Handlers.class })
 @DirtiesContext
-class UnreadableMessageTest {
+class RejectedWithoutRetryTest {
 
 	@Autowired
 	RabbitTemplate rabbit;
@@ -28,24 +30,31 @@ class UnreadableMessageTest {
 	@Autowired
 	AmqpAdmin admin;
 
+	@BeforeEach
+	void emptyDeadLetterQueue() {
+		admin.purgeQueue("test.events.dlq");
+	}
+
 	@Test
 	void anUnreadableMessageGoesToTheDeadLetterWithoutRetry() {
-		admin.purgeQueue("test.events.dlq");
-
+		// when
 		rabbit.send(Outbox.EVENTS, "test.happened",
 				TestMessages.message(UUID.randomUUID(), "test.happened", "not json"));
 
+		// then
 		assertThat(rabbit.receive("test.events.dlq", 3_000)).isNotNull();
 	}
 
 	@Test
-	void aMessageOfAVersionNoHandlerKnowsGoesToTheDeadLetterWithoutRetry() {
-		admin.purgeQueue("test.events.dlq");
+	void aMessageOfAVersionNoHandlerReadsGoesToTheDeadLetterWithoutRetry() {
+		// given: the handler of test.happened reads version 1
 		Message version2 = TestMessages.message(UUID.randomUUID(), "test.happened", "{}");
 		version2.getMessageProperties().setHeader(MessageHeaders.MESSAGE_VERSION, 2);
 
+		// when
 		rabbit.send(Outbox.EVENTS, "test.happened", version2);
 
+		// then
 		assertThat(rabbit.receive("test.events.dlq", 3_000)).isNotNull();
 	}
 

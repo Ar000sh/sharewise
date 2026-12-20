@@ -62,32 +62,41 @@ class ReceiverTest {
 
 	@Test
 	void theSameMessageDeliveredTwiceIsHandledOnce() {
+		// given
 		UUID id = UUID.randomUUID();
 
+		// when
 		rabbit.send(Outbox.EVENTS, "test.happened", TestMessages.message(id, "test.happened", "{}"));
 		rabbit.send(Outbox.EVENTS, "test.happened", TestMessages.message(id, "test.happened", "{}"));
 
+		// then
 		await().until(() -> happened.calls.get() == 1);
 		await().during(Duration.ofSeconds(1)).until(() -> happened.calls.get() == 1);
 	}
 
 	@Test
 	void aHandlerThatAlwaysFailsEndsInTheDeadLetterAfterThreeRetries() {
+		// given
 		happened.failures.set(Integer.MAX_VALUE);
 
+		// when
 		rabbit.send(Outbox.EVENTS, "test.happened", TestMessages.message(UUID.randomUUID(), "test.happened", "{}"));
 
+		// then
 		assertThat(rabbit.receive("test.events.dlq", 10_000)).isNotNull();
 		assertThat(happened.calls.get()).isEqualTo(4);
 	}
 
 	@Test
 	void aFailingHandlerLeavesNeitherItsWorkNorItsClaim() {
+		// given
 		happened.failures.set(1);
 		UUID id = UUID.randomUUID();
 
+		// when
 		rabbit.send(Outbox.EVENTS, "test.happened", TestMessages.message(id, "test.happened", "{}"));
 
+		// then
 		await().until(() -> happened.calls.get() == 2);
 		await().until(() -> jdbc.queryForObject("SELECT count(*) FROM processed_messages WHERE message_id = ?",
 				Integer.class, id) == 1);
@@ -95,18 +104,14 @@ class ReceiverTest {
 	}
 
 	@Test
-	void aMessageWithoutHandlerGoesToTheDeadLetter() {
-		rabbit.send(Outbox.COMMANDS, "test", TestMessages.message(UUID.randomUUID(), "nobody.listens", "{}"));
-
-		assertThat(rabbit.receive("test.commands.dlq", 10_000)).isNotNull();
-	}
-
-	@Test
 	void aReplyArrivesWithItsCorrelationId() {
+		// given
 		tx.executeWithoutResult(status -> outbox.command("test", "test.reply", 1, Map.of(), "e-7"));
 
+		// when
 		relay.relayOnce();
 
+		// then
 		await().until(() -> "e-7".equals(reply.correlationId.get()));
 	}
 

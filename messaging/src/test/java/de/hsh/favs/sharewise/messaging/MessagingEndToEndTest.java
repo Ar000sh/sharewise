@@ -44,11 +44,13 @@ class MessagingEndToEndTest {
 
 	@Test
 	void aSavedEventReachesItsHandlerOnce() {
+		// when
 		UUID id = tx.execute(status -> {
 			jdbc.update("INSERT INTO test_work (content) VALUES ('the data the event is about')");
 			return outbox.event("test.happened", 1, Map.of("a", 1));
 		});
 
+		// then
 		await().until(() -> handler.calls.get() == 1);
 		assertThat(
 				jdbc.queryForObject("SELECT count(*) FROM processed_messages WHERE message_id = ?", Integer.class, id))
@@ -61,12 +63,14 @@ class MessagingEndToEndTest {
 
 	@Test
 	void nothingIsSentWhenTheTransactionRollsBack() {
+		// when
 		UUID id = tx.execute(status -> {
 			UUID added = outbox.event("test.happened", 1, Map.of("a", 1));
 			status.setRollbackOnly();
 			return added;
 		});
 
+		// then
 		await().during(Duration.ofSeconds(1)).until(() -> handler.calls.get() == 0);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE message_id = ?", Integer.class, id)).isZero();
 	}

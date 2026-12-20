@@ -57,10 +57,13 @@ class OutboxRelayTest {
 
 	@Test
 	void anUnsentRowIsSentWithItsHeadersAndMarked() {
+		// given
 		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
 
+		// when
 		assertThat(relay.relayOnce()).isEqualTo(1);
 
+		// then
 		Message message = rabbit.receive("test.events", 5_000);
 		assertThat(message).isNotNull();
 		Map<String, Object> headers = message.getMessageProperties().getHeaders();
@@ -76,12 +79,15 @@ class OutboxRelayTest {
 
 	@Test
 	void aRowSentButNotMarkedIsSentAgainWithTheSameId() {
+		// given
 		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
 		relay.relayOnce();
 		jdbc.update("UPDATE outbox SET sent_at = NULL WHERE message_id = ?", id);
 
+		// when
 		relay.relayOnce();
 
+		// then
 		Message first = rabbit.receive("test.events", 5_000);
 		Message second = rabbit.receive("test.events", 5_000);
 		assertThat(first.getMessageProperties().getHeaders()).containsEntry(MessageHeaders.MESSAGE_ID, id.toString());
@@ -90,14 +96,17 @@ class OutboxRelayTest {
 
 	@Test
 	void rowsAreSentInTheOrderTheyWereAdded() {
+		// given
 		List<String> added = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
 			int n = i;
 			added.add(tx.execute(status -> outbox.event("test.happened", 1, Map.of("n", n))).toString());
 		}
 
+		// when
 		relay.relayOnce();
 
+		// then
 		List<Object> received = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
 			received.add(rabbit.receive("test.events", 5_000)
@@ -110,6 +119,7 @@ class OutboxRelayTest {
 
 	@Test
 	void rowsWaitWhileRabbitIsDownAndAreSentWhenItIsBack() throws Exception {
+		// given
 		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
 		int closedPort;
 		try (ServerSocket socket = new ServerSocket(0)) {
@@ -118,10 +128,12 @@ class OutboxRelayTest {
 		CachingConnectionFactory down = new CachingConnectionFactory("localhost", closedPort);
 		OutboxRelay relayWhileDown = new OutboxRelay(jdbc, tx, new RabbitTemplate(down));
 
+		// when / then: while RabbitMQ is unreachable the row waits
 		assertThat(relayWhileDown.relayOnce()).isZero();
 		assertThat(jdbc.queryForObject("SELECT sent_at IS NULL FROM outbox WHERE message_id = ?", Boolean.class, id))
 			.isTrue();
 
+		// when / then: once it is reachable the row is sent
 		assertThat(relay.relayOnce()).isEqualTo(1);
 		assertThat(rabbit.receive("test.events", 5_000)).isNotNull();
 		down.destroy();
@@ -129,13 +141,16 @@ class OutboxRelayTest {
 
 	@Test
 	void aRowTheBrokerDidNotConfirmStaysUnsent() {
+		// given
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO outbox (message_id, exchange, routing_key, type, version, payload, occurred_at)
 				VALUES (?, 'missing', 'x', 'test.happened', 1, '{}'::jsonb, now())""", id);
 
+		// when
 		assertThat(relay.relayOnce()).isZero();
 
+		// then
 		assertThat(jdbc.queryForObject("SELECT sent_at IS NULL FROM outbox WHERE message_id = ?", Boolean.class, id))
 			.isTrue();
 	}

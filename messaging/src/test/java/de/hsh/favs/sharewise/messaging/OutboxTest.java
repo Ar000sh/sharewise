@@ -41,8 +41,10 @@ class OutboxTest {
 
 	@Test
 	void anAddedEventWaitsUnsentWithItsRouting() {
+		// when
 		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
 
+		// then
 		Map<String, Object> row = jdbc.queryForMap(
 				"SELECT exchange, routing_key, type, version, payload->>'a' AS a, sent_at FROM outbox WHERE message_id = ?",
 				id);
@@ -56,8 +58,10 @@ class OutboxTest {
 
 	@Test
 	void aCommandIsRoutedToItsService() {
+		// when
 		UUID id = tx.execute(status -> outbox.command("group", "expense.check", 1, Map.of(), "e-1"));
 
+		// then
 		Map<String, Object> row = jdbc
 			.queryForMap("SELECT exchange, routing_key, correlation_id FROM outbox WHERE message_id = ?", id);
 		assertThat(row).containsEntry("exchange", "sharewise.commands")

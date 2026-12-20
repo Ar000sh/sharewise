@@ -21,25 +21,31 @@ class ProcessedMessagesTest {
 
 	@Test
 	void aMessageIdIsClaimedOnceAndThenRefused() {
+		// given
 		UUID id = UUID.randomUUID();
 
+		// when
 		Boolean first = tx.execute(status -> messages.claim(id));
 		Boolean second = tx.execute(status -> messages.claim(id));
 
+		// then
 		assertThat(first).isTrue();
 		assertThat(second).isFalse();
 	}
 
 	@Test
 	void aClaimRolledBackWithItsWorkCanBeClaimedAgain() {
+		// given
 		UUID id = UUID.randomUUID();
 
+		// when
 		tx.executeWithoutResult(status -> {
 			messages.claim(id);
 			status.setRollbackOnly();
 		});
 		Boolean again = tx.execute(status -> messages.claim(id));
 
+		// then
 		assertThat(again).isTrue();
 	}
 
