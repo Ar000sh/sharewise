@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { proxyToBackend } from "@/lib/backend";
+import { backendBase, proxyToBackend, type ServiceRoute } from "@/lib/backend";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -125,5 +125,26 @@ describe("proxyToBackend session", () => {
     expect(res.status).toBe(201);
     const headers = fetchMock.mock.calls[0][1]?.headers as Headers;
     expect(headers.get("authorization")).toBe("Bearer abc123");
+  });
+});
+
+describe("backendBase", () => {
+  const expense: ServiceRoute = { pattern: /^\/groups\/[^/]+\/expenses/, envVar: "EXPENSE_URL" };
+
+  it("withNoRoutesEveryPathGoesToTheModulith", () => {
+    expect(backendBase("/groups/g1/expenses", [], { BACKEND_URL: "http://backend:8080" })).toBe("http://backend:8080");
+  });
+
+  it("aMatchingRouteWithItsUrlSetGoesToTheService", () => {
+    const env = { BACKEND_URL: "http://backend:8080", EXPENSE_URL: "http://expense:8083" };
+
+    expect(backendBase("/groups/g1/expenses", [expense], env)).toBe("http://expense:8083");
+    expect(backendBase("/groups/g1", [expense], env)).toBe("http://backend:8080");
+  });
+
+  it("aRouteWhoseUrlIsNotSetStillGoesToTheModulith", () => {
+    expect(backendBase("/groups/g1/expenses", [expense], { BACKEND_URL: "http://backend:8080" })).toBe(
+      "http://backend:8080",
+    );
   });
 });

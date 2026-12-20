@@ -15,3 +15,17 @@ resource "random_password" "keycloak_admin" {
   length  = 32
   special = false
 }
+
+# One database user per service (database per service). The list is fixed and made at once, so moving a module out
+# never touches infra/ (design docs/specs/2026-12-20-microservices-deployment, section 4).
+resource "random_password" "service_db" {
+  for_each = toset(["account", "group", "expense", "settlement", "notification"])
+  length   = 32
+  special  = false
+}
+
+# The RabbitMQ user of all services and the modulith (same design, section 5).
+resource "random_password" "rabbitmq" {
+  length  = 32
+  special = false
+}

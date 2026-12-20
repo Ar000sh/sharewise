@@ -1,5 +1,9 @@
 # The built images next to the local database and Keycloak, for the end-to-end test in CI:
-#   BACKEND_IMAGE=... FRONTEND_IMAGE=... docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d
+#   BACKEND_IMAGE=... FRONTEND_IMAGE=... docker compose --env-file deploy/app/services.env \
+#     -f docker-compose.yml -f docker-compose.ci.yml up -d
+# A moved service gets its entry here with its move (docs/moving/README.md, step 7): image
+# ghcr.io/ar000sh/sharewise-<service>:${<SERVICE>_TAG} from services.env, network_mode host, its fixed port (8081 to
+# 8085), its local database sharewise_<service>; the frontend gets <SERVICE>_URL=http://localhost:<port>.
 # Host networking on purpose: the Keycloak issuer URL (http://localhost:8180/realms/sharewise) must mean the same
 # to the browser, the frontend server and the backend, and in a container "localhost" otherwise means the container.
 # This works on a Linux host (the CI runner). Docker Desktop needs host networking switched on; the cloud will need

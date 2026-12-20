@@ -178,8 +178,9 @@ jobs:
         run: |
           gunzip -c backend.tar.gz | docker load
           gunzip -c frontend.tar.gz | docker load
-      - name: Start the database, Keycloak and both images
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d
+      # services.env names the image of every moved service, the same tags the deploy starts in production.
+      - name: Start the database, Keycloak, RabbitMQ, both images and the moved services
+        run: docker compose --env-file deploy/app/services.env -f docker-compose.yml -f docker-compose.ci.yml up -d
       - name: Wait until Keycloak, the backend and the frontend answer
         run: |
           for url in http://localhost:8180/realms/sharewise http://localhost:8080/actuator/health http://localhost:3100/login; do

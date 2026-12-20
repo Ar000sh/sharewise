@@ -1,0 +1,68 @@
+# Empties production's app data after a module moved out of the modulith (design
+# docs/specs/2026-12-20-microservices-deployment/design.md, section 4): the moved service starts with an empty database
+# and its read copies know no groups yet, so everybody starts over. Logins (keycloak) and the certificate stay.
+# Started by hand: Actions -> production-reset -> Run workflow, on main, with confirm = reset. RUNNING.md, Production.
+name: production-reset
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Deletes all groups, expenses, payments and inbox entries in production. Type reset to confirm."
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  reset:
+    # Only main may assume the AWS role, and a reset must never race a deploy.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      SCRIPT: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/reset.sh
+    steps:
+      # The input reaches the shell only as a variable, never as script text: written into the script it could run any
+      # command, in a job that may assume the production AWS role.
+      - name: Stop unless confirmed
+        if: inputs.confirm != 'reset'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          echo "::error::confirm was '$CONFIRM'; type reset to empty production's app data"
+          exit 1
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Reset the data VM, then the app VM
+        run: |
+          for role in data app; do
+            id=$(aws ec2 describe-instances \
+              --filters "Name=tag:Name,Values=sharewise-$role" "Name=instance-state-name,Values=running" \
+              --query "Reservations[0].Instances[0].InstanceId" --output text)
+            if [ "$id" = None ] || [ -z "$id" ]; then echo "::error::sharewise-$role is not running"; exit 1; fi
+            # Download first, then run: piped into bash, a failed download would run an empty script and report success.
+            params=$(jq -n --arg c "curl -fsSL -o /tmp/reset.sh $SCRIPT && bash /tmp/reset.sh $role" '{commands: [$c]}')
+            cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
+              --timeout-seconds 600 --parameters "$params" --query Command.CommandId --output text)
+            for _ in $(seq 1 60); do
+              status=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query Status --output text 2> /dev/null || echo Pending)
+              case "$status" in Pending | InProgress | Delayed) sleep 10 ;; *) break ;; esac
+            done
+            aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" \
+              --query "[StandardOutputContent, StandardErrorContent]" --output text
+            [ "$status" = Success ] || { echo "::error::reset of the $role VM ended with $status"; exit 1; }
+          done
+      - name: Wait until the app answers
+        run: |
+          url="https://${{ vars.PUBLIC_HOST }}/login"
+          for _ in $(seq 1 36); do
+            if curl -fs -o /dev/null "$url"; then echo "up: $url"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$url did not answer within 3 minutes"; exit 1
