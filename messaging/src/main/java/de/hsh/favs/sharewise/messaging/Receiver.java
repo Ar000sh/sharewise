@@ -35,10 +35,6 @@ class Receiver implements MessageListener {
 
 	private final Map<String, MessageHandler> handlers = new HashMap<>();
 
-	private static String key(String type, int version) {
-		return type + "@v" + version;
-	}
-
 	private final ProcessedMessages processed;
 
 	private final TransactionTemplate tx;
@@ -58,6 +54,10 @@ class Receiver implements MessageListener {
 		this.processed = processed;
 		this.tx = tx;
 		this.retryPauses = List.copyOf(retryPauses);
+	}
+
+	private static String key(String type, int version) {
+		return type + "@v" + version;
 	}
 
 	@Override

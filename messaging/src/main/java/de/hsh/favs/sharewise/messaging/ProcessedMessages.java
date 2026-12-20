@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * The claim of an idempotent receiver: RabbitMQ delivers at least once, so the receiver
  * claims each message id in {@code processed_messages} before the handler runs, and skips
  * a message claimed before. The same rule as {@code ProcessedMessages} in the modulith
- * (design 2026-12-19).
+ * ({@code docs/specs/2026-12-19-uniform-duplicate-rule/design.md}).
  * <p>
  * Deliberately not transactional: the claim joins the receiver's transaction, so it
  * commits with the handler's work or rolls back with it.

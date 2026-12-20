@@ -24,6 +24,9 @@ public record MessagingProperties(String service, @DefaultValue List<String> con
 		@DefaultValue("true") boolean receiverEnabled, @DefaultValue( {
 				"1s", "5s", "30s" }) List<Duration> retryPauses){
 
+	/**
+	 * Fails the start of the service when {@code sharewise.messaging.service} is missing.
+	 */
 	public MessagingProperties {
 		if (service == null || service.isBlank()) {
 			throw new IllegalStateException("sharewise.messaging.service must name the service");
