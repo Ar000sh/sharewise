@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +34,17 @@ class UnreadableMessageTest {
 
 		rabbit.send(Outbox.EVENTS, "test.happened",
 				TestMessages.message(UUID.randomUUID(), "test.happened", "not json"));
+
+		assertThat(rabbit.receive("test.events.dlq", 3_000)).isNotNull();
+	}
+
+	@Test
+	void aMessageOfAVersionNoHandlerKnowsGoesToTheDeadLetterWithoutRetry() {
+		admin.purgeQueue("test.events.dlq");
+		Message version2 = TestMessages.message(UUID.randomUUID(), "test.happened", "{}");
+		version2.getMessageProperties().setHeader(MessageHeaders.MESSAGE_VERSION, 2);
+
+		rabbit.send(Outbox.EVENTS, "test.happened", version2);
 
 		assertThat(rabbit.receive("test.events.dlq", 3_000)).isNotNull();
 	}

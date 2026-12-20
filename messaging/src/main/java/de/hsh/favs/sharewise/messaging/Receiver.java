@@ -25,14 +25,19 @@ import tools.jackson.databind.json.JsonMapper;
  * A handler that throws is run again after each of the {@code retry-pauses}; after the
  * last one the message is rejected and RabbitMQ moves it to the queue's dead-letter
  * queue. A message that can never be handled (a header missing, a body that is not JSON,
- * no handler for its type) is rejected at once, without retry. The retry is written out
- * here on purpose instead of a retry library, so the whole rule fits on one screen.
+ * no handler for its type and version) is rejected at once, without retry. The retry is
+ * written out here on purpose instead of a retry library, so the whole rule fits on one
+ * screen.
  */
 class Receiver implements MessageListener {
 
 	private static final Logger log = LoggerFactory.getLogger(Receiver.class);
 
 	private final Map<String, MessageHandler> handlers = new HashMap<>();
+
+	private static String key(String type, int version) {
+		return type + "@v" + version;
+	}
 
 	private final ProcessedMessages processed;
 
@@ -43,10 +48,11 @@ class Receiver implements MessageListener {
 	Receiver(List<MessageHandler> handlers, ProcessedMessages processed, TransactionTemplate tx,
 			List<Duration> retryPauses) {
 		for (MessageHandler handler : handlers) {
-			MessageHandler before = this.handlers.putIfAbsent(handler.type(), handler);
+			MessageHandler before = this.handlers.putIfAbsent(key(handler.type(), handler.version()), handler);
 			if (before != null) {
-				throw new IllegalStateException("two handlers for message type " + handler.type() + ": "
-						+ before.getClass().getName() + " and " + handler.getClass().getName());
+				throw new IllegalStateException(
+						"two handlers for message type " + key(handler.type(), handler.version()) + ": "
+								+ before.getClass().getName() + " and " + handler.getClass().getName());
 			}
 		}
 		this.processed = processed;
@@ -57,9 +63,9 @@ class Receiver implements MessageListener {
 	@Override
 	public void onMessage(Message amqp) {
 		IncomingMessage message = read(amqp);
-		MessageHandler handler = handlers.get(message.type());
+		MessageHandler handler = handlers.get(key(message.type(), message.version()));
 		if (handler == null) {
-			throw reject(amqp, "no handler for type " + message.type());
+			throw reject(amqp, "no handler for type " + key(message.type(), message.version()));
 		}
 		for (int attempt = 0;; attempt++) {
 			try {
