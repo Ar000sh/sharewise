@@ -1,0 +1,12 @@
+sharewise:
+  messaging:
+    service: test
+    consumes:
+      - test.happened
+    # The tests call relayOnce() themselves; MessagingEndToEndTest switches the scheduler on.
+    relay-enabled: false
+    retry-pauses: 10ms, 10ms, 10ms
+
+spring:
+  flyway:
+    locations: classpath:db/messaging, classpath:db/test
