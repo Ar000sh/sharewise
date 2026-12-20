@@ -39,9 +39,9 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: Reset the data VM, then the app VM
+      - name: Reset the data VM, the services VM, then the app VM
         run: |
-          for role in data app; do
+          for role in data services app; do
             id=$(aws ec2 describe-instances \
               --filters "Name=tag:Name,Values=sharewise-$role" "Name=instance-state-name,Values=running" \
               --query "Reservations[0].Instances[0].InstanceId" --output text)

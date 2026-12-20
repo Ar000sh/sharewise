@@ -1,0 +1,24 @@
+#cloud-config
+# First boot of the services VM: swap (2 GB next to the 2 GB of RAM for the five services), Docker and the settings
+# deploy/deploy.sh starts db-init and the services with. Filled in by Terraform (templatefile in vms.tf).
+# Design: docs/specs/2026-12-20-microservices-deployment/design.md, sections 3 to 5.
+write_files:
+  - path: /opt/sharewise/.env
+    permissions: "0600"
+    content: |
+      PUBLIC_HOST=${public_host}
+      APP_HOST=${app_host}
+      DB_HOST=${db_host}
+      DB_PASSWORD=${db_password}
+      RABBITMQ_PASSWORD=${rabbitmq_password}
+%{ for service, password in service_db_passwords ~}
+      SHAREWISE_${upper(service)}_DB_PASSWORD=${password}
+%{ endfor ~}
+
+swap:
+  filename: /swapfile
+  size: 2147483648
+
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker

@@ -180,7 +180,7 @@ jobs:
           gunzip -c frontend.tar.gz | docker load
       # services.env names the image of every moved service, the same tags the deploy starts in production.
       - name: Start the database, Keycloak, RabbitMQ, both images and the moved services
-        run: docker compose --env-file deploy/app/services.env -f docker-compose.yml -f docker-compose.ci.yml up -d
+        run: docker compose --env-file deploy/services/services.env -f docker-compose.yml -f docker-compose.ci.yml up -d
       - name: Wait until Keycloak, the backend and the frontend answer
         run: |
           for url in http://localhost:8180/realms/sharewise http://localhost:8080/actuator/health http://localhost:3100/login; do
@@ -207,7 +207,8 @@ jobs:
         if: failure()
         run: |
           mkdir -p frontend/test-results
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs --no-color > frontend/test-results/containers.log || true
+          docker compose --env-file deploy/services/services.env -f docker-compose.yml -f docker-compose.ci.yml logs --no-color \
+            > frontend/test-results/containers.log || true
       - name: Upload them
         if: failure()
         uses: actions/upload-artifact@v4
@@ -288,8 +289,8 @@ jobs:
       - if: steps.newest.outputs.newest == 'yes'
         run: terraform apply -auto-approve -input=false -lock-timeout=10m
 
-  # Starts the images of this commit on both VMs through SSM Run Command (no SSH, P4): the data VM first, so the
-  # backend finds Postgres.
+  # Starts the images of this commit on the three VMs through SSM Run Command (no SSH, P4): the data VM first, so the
+  # backend finds Postgres, then the app VM (RabbitMQ), then the services VM.
   deploy:
     needs: infra
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -314,10 +315,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: Deploy the data VM, then the app VM
+      - name: Deploy the data VM, the app VM, then the services VM
         if: steps.newest.outputs.newest == 'yes'
         run: |
-          for role in data app; do
+          for role in data app services; do
             id=$(aws ec2 describe-instances \
               --filters "Name=tag:Name,Values=sharewise-$role" "Name=instance-state-name,Values=running" \
               --query "Reservations[0].Instances[0].InstanceId" --output text)

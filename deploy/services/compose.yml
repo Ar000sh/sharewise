@@ -1,0 +1,60 @@
+# The services VM: the services moved out of the modulith, and db-init. Started by deploy.sh with
+# /opt/sharewise/.env from cloud-init (PUBLIC_HOST, APP_HOST, DB_HOST, passwords) and services.env (the image tag of
+# every moved service). Keeps no data: the databases are on the data VM, RabbitMQ is on the app VM.
+# Each service publishes its fixed port; the security group lets only the gateway on the app VM reach it.
+# Design: docs/specs/2026-12-20-microservices-deployment/design.md, sections 3 to 6.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # One-shot on every deploy: creates the database and user of every service on the data VM where missing and sets
+  # their passwords from .env (docker/postgres/create-service-databases.sh), then exits. It logs in as sharewise, the
+  # data VM's Postgres administrator. Every service waits for it.
+  db-init:
+    image: postgres:17
+    command: sh /scripts/create-service-databases.sh
+    environment:
+      PGHOST: ${DB_HOST:?missing in .env}
+      PGUSER: sharewise
+      PGPASSWORD: ${DB_PASSWORD:?missing in .env}
+      PGDATABASE: sharewise
+      SHAREWISE_ACCOUNT_DB_PASSWORD: ${SHAREWISE_ACCOUNT_DB_PASSWORD:?missing in .env}
+      SHAREWISE_GROUP_DB_PASSWORD: ${SHAREWISE_GROUP_DB_PASSWORD:?missing in .env}
+      SHAREWISE_EXPENSE_DB_PASSWORD: ${SHAREWISE_EXPENSE_DB_PASSWORD:?missing in .env}
+      SHAREWISE_SETTLEMENT_DB_PASSWORD: ${SHAREWISE_SETTLEMENT_DB_PASSWORD:?missing in .env}
+      SHAREWISE_NOTIFICATION_DB_PASSWORD: ${SHAREWISE_NOTIFICATION_DB_PASSWORD:?missing in .env}
+    volumes:
+      - ./create-service-databases.sh:/scripts/create-service-databases.sh:ro
+    restart: "no"
+    logging: *logging
+
+  # A moved service, added by its move (docs/moving/README.md, step 7). Copy this block, replace expense, EXPENSE and
+  # 8083 with the service's name and port, add its tag to services.env, and EXPENSE_URL: http://10.20.1.6:8083 to the
+  # frontend in deploy/app/compose.yml.
+  #
+  # expense:
+  #   image: ghcr.io/ar000sh/sharewise-expense:${EXPENSE_TAG:?set in services.env}
+  #   ports:
+  #     - "8083:8083"
+  #   environment:
+  #     SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST}:5432/sharewise_expense
+  #     SPRING_DATASOURCE_USERNAME: sharewise_expense
+  #     SPRING_DATASOURCE_PASSWORD: ${SHAREWISE_EXPENSE_DB_PASSWORD}
+  #     SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
+  #     SPRING_RABBITMQ_HOST: ${APP_HOST}
+  #     SPRING_RABBITMQ_USERNAME: sharewise
+  #     SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  #     SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
+  #     JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+  #   mem_limit: 384m
+  #   # The public name points at Caddy on the app VM through the private network, so token checks stay inside.
+  #   extra_hosts:
+  #     - "${PUBLIC_HOST}:${APP_HOST}"
+  #   depends_on:
+  #     db-init:
+  #       condition: service_completed_successfully
+  #   restart: unless-stopped
+  #   logging: *logging
