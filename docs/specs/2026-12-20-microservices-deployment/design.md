@@ -62,7 +62,7 @@ internet ──443──► app VM (t3.medium, 4 GB + 2 GB swap)
 - **All five are created at once, not one per move** (design review): the list of services is fixed, an empty database costs nothing, and so no move has to add a line anywhere for its database.
 - **Passwords: made once, delivered to the app VM only** (decided 20.12). Terraform makes one `random_password` per service and one for RabbitMQ (`for_each` over the fixed list) and writes them into the app VM's `.env` through its cloud-init, as today's passwords are. Approaches considered: SSM Parameter Store (no VM replacement, but IAM changes, the AWS CLI on the VMs and two writers of `.env`), and rebuilding the data VM with a new cloud-init (simplest, but loses Keycloak's accounts and removes `prevent_destroy` for a moment).
 - **`db-init`, a one-shot container on the app VM** (`postgres:17`, runs `psql` and exits), runs before the services on every deploy: it creates each missing user and database and sets each user's password from `.env` (`ALTER ROLE ... PASSWORD`), so a changed password is repaired by the next deploy. It logs in as the Postgres admin, so the app VM's `.env` also gets the admin password, which today only the data VM has (accepted: same private network, demo setup). The services wait for it (`depends_on: condition: service_completed_successfully`).
-- **One script for production and CI.** The `db-init` script lives in `deploy/app/` and the CI e2e run uses it too, so CI has the same databases and users as production.
+- **One script for production, CI and local development:** `docker/postgres/create-service-databases.sh`. Postgres runs it on a fresh volume (locally and in CI), `db-init` runs it against the data VM on every deploy (`deploy.sh` fetches it), so CI has the same databases and users as production.
 - **Data at a move: reset** (decided 20.12). When a module moves out, its data is still in the modulith's `sharewise` database, and a new read copy (expense, settlement) has no rows for the groups that exist, because the joins were announced before the service existed. Carrying data over would need a one-off copy and a first fill per move; instead, after a move is deployed, the app data is reset: a manual workflow `production-reset` drops and recreates the `sharewise*` databases on the data VM and restarts the app's containers. **`keycloak` is not touched**, so everybody keeps their login; the app VM's volumes are not touched, so the HTTPS certificate stays (Let's Encrypt issues only five a week). Demo data is entered after the last move.
 
 ## 5. RabbitMQ
@@ -104,7 +104,7 @@ internet ──443──► app VM (t3.medium, 4 GB + 2 GB swap)
 Already handled by the existing pipeline: two merges in a row (concurrency group and `newest-on-main.sh`), an incompatible message (version check and dead letter, tooling design), a broken gateway route (the e2e run).
 
 ## 9. Left to the builder
-The exact container memory limits after measuring; the compose healthchecks and start order; the Caddy and Next.js routing details; the `production-reset` workflow's exact steps; whether t3 instances run with `cpu_credits = "standard"` (check `CPUCreditBalance` after the first move).
+The exact container memory limits after measuring; the compose healthchecks and start order; the Caddy and Next.js routing details; whether t3 instances run with `cpu_credits = "standard"` (check `CPUCreditBalance` after the first move).
 
 ## 10. Decisions after the reviews (20.12)
 

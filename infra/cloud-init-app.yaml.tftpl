@@ -1,6 +1,6 @@
 #cloud-config
-# First boot of the app VM: swap (2 GB next to the 4 GB of RAM for Keycloak, the services, RabbitMQ and Next.js), Docker and the settings
-# deploy/deploy.sh starts the containers with. Filled in by Terraform (templatefile in vms.tf).
+# First boot of the app VM: swap (2 GB next to the 4 GB of RAM for Keycloak, the services, RabbitMQ and Next.js),
+# Docker and the settings deploy/deploy.sh starts the containers with. Filled in by Terraform (templatefile in vms.tf).
 write_files:
   - path: /opt/sharewise/.env
     permissions: "0600"
