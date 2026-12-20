@@ -2,6 +2,8 @@
 
 "Shared expenses made simple": a group expense app (like Splitwise) built for the FAVS module (Hochschule Hannover, WS 26/27). Spring Boot modulith in `backend/`, Next.js in `frontend/`. The path of the semester: modular monolith → containers → CI/CD → cloud → microservices with messaging. Study notes live in the separate FAVS folder; this repo holds code and its docs only.
 
+**Services phase (since 20.12.26).** Each module moves into its own repository `Ar000sh/sharewise-<service>` (account, group, expense, settlement, notification), cloned next to this one. This repository stays the hub: the frontend (the gateway), the infrastructure, the messaging library `messaging/`, the service template, the conventions and the domain diagram, which the service repositories' `CLAUDE.md` read from `../sharewise/`. While modules are still in it, the modulith runs next to the moved services, and every merge, here or in a service repository, must keep the whole app working (the e2e run here). The guide: `docs/moving/README.md`.
+
 `backend/CLAUDE.md` and `frontend/CLAUDE.md` hold the rules for each side; `.claude/rules/` adds rules for specific file types (domain, tests, migrations, contract). How the whole setup is organised: `docs/devsetup/README.md`.
 
 ## Sources of truth, in this order
@@ -30,6 +32,7 @@
 | HTTP interface changes | `/contract-change` |
 | New aggregate operation | `/backend:domain-operation` |
 | Before merging a branch | `/review-branch` (conventions, duplication, diagram names, fresh reviewer), then `/review-doc` (the short jump-start guide `docs/review/<feature>/REVIEW.md` for the user's own review), then the pull request |
+| Moving a module into its service | `docs/moving/README.md`: messages agreed in `messages.md` first, the module's code in its repository, then one pull request here for the modulith side, compose, gateway and `deploy/app/services.env`; reset production's app data after the merge |
 | A module or exercise is done | `/edge-case-probe` attack mode, then `/hand-in exN` |
 | End of an exercise, or something went badly | `/retro` (manual) |
 
