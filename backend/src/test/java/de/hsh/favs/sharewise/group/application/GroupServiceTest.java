@@ -3,6 +3,7 @@ package de.hsh.favs.sharewise.group.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.refEq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -31,6 +32,7 @@ import de.hsh.favs.sharewise.group.persistence.PendingInvitationRow;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Clock;
 import java.time.Duration;
@@ -88,8 +90,12 @@ class GroupServiceTest {
 		var order = inOrder(groups, events);
 		order.verify(groups).save(saved.capture());
 		GroupId id = saved.getValue().groupId();
-		order.verify(events).publishEvent(new GroupCreated(id, alice, MutableClock.START));
-		order.verify(events).publishEvent(new MemberJoined(id, alice, GroupRole.ADMIN, null, MutableClock.START));
+		order.verify(events)
+			.publishEvent(refEq(new GroupCreated(MessageId.random(), id, alice, MutableClock.START), "messageId"));
+		order.verify(events)
+			.publishEvent(
+					refEq(new MemberJoined(MessageId.random(), id, alice, GroupRole.ADMIN, null, MutableClock.START),
+							"messageId"));
 		assertThat(view.status()).isEqualTo(GroupStatus.OPEN);
 		assertThat(view.memberCount()).isEqualTo(1);
 	}
@@ -227,7 +233,8 @@ class GroupServiceTest {
 
 		// then
 		assertThat(promoted.role()).isEqualTo(GroupRole.ADMIN);
-		verify(events).publishEvent(new MemberPromoted(trip.groupId(), bob, alice, MutableClock.START));
+		verify(events).publishEvent(refEq(
+				new MemberPromoted(MessageId.random(), trip.groupId(), bob, alice, MutableClock.START), "messageId"));
 	}
 
 	@Test
@@ -255,7 +262,9 @@ class GroupServiceTest {
 
 		// then
 		verify(groups).saveAndFlush(trip);
-		verify(events).publishEvent(new MemberJoined(trip.groupId(), bob, GroupRole.MEMBER, alice, MutableClock.START));
+		verify(events).publishEvent(refEq(
+				new MemberJoined(MessageId.random(), trip.groupId(), bob, GroupRole.MEMBER, alice, MutableClock.START),
+				"messageId"));
 		assertThat(view.memberCount()).isEqualTo(2);
 	}
 
@@ -301,8 +310,8 @@ class GroupServiceTest {
 
 		// then
 		verify(groups).saveAndFlush(trip);
-		verify(events)
-			.publishEvent(new InvitationDeclined(trip.groupId(), invitation.id(), bob, alice, MutableClock.START));
+		verify(events).publishEvent(refEq(new InvitationDeclined(MessageId.random(), trip.groupId(), invitation.id(),
+				bob, alice, MutableClock.START), "messageId"));
 	}
 
 	@Test

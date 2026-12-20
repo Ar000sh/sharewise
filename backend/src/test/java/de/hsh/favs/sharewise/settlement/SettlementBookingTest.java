@@ -21,6 +21,7 @@ import de.hsh.favs.sharewise.settlement.persistence.SettlementPaymentRepository;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -149,8 +150,8 @@ class SettlementBookingTest {
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(entriesReferencing(payment)).hasSize(2));
 
 		// when the same event is delivered again, twice
-		var again = new SettlementPaymentConfirmed(payment.paymentId(), trip, bob.userId(), alice.userId(),
-				Money.eur("40.00"), payment.resolvedAt());
+		var again = new SettlementPaymentConfirmed(MessageId.random(), payment.paymentId(), trip, bob.userId(),
+				alice.userId(), Money.eur("40.00"), payment.resolvedAt());
 		ledgerService.bookSettlementPayment(again);
 		ledgerService.bookSettlementPayment(again);
 

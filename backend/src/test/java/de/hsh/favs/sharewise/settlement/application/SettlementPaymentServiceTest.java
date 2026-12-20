@@ -23,6 +23,7 @@ import de.hsh.favs.sharewise.settlement.persistence.SettlementPaymentRepository;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Clock;
@@ -111,8 +112,10 @@ class SettlementPaymentServiceTest {
 		assertThat(result.note()).isEqualTo("Bank transfer");
 		var published = ArgumentCaptor.forClass(SettlementPaymentRecorded.class);
 		verify(events).publishEvent(published.capture());
-		assertThat(published.getValue()).isEqualTo(new SettlementPaymentRecorded(result.paymentId(), GROUP, BOB, ALICE,
-				Money.eur("270.00"), MutableClock.START));
+		assertThat(published.getValue()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new SettlementPaymentRecorded(MessageId.random(), result.paymentId(), GROUP, BOB, ALICE,
+					Money.eur("270.00"), MutableClock.START));
 	}
 
 	@Test

@@ -11,7 +11,7 @@ One module per bounded context, plus `shared`. Root package `de.hsh.favs.sharewi
 | `expense` | Expense | core | `Expense` |
 | `settlement` | Settlement | core | `GroupLedger` (with entity `LedgerEntry`), `SettlementPayment` |
 | `notification` | Notification | generic | `Notification` (the inbox: things that happened to a person, fed by events of group and settlement; a leaf, nothing depends on it, so it has no `api` package) |
-| `shared` | none | none | value objects used by several contexts only (see 2.4); the package `shared.events` holds the two upstream balance events and nothing else (see 5.1) |
+| `shared` | none | none | value objects used by several contexts (see 2.4), plus `ProcessedMessages`, the claim every listener uses (see 5); the package `shared.events` holds the two upstream balance events and nothing else (see 5.1) |
 
 A module's allowed dependencies are declared once, in its `package-info.java` (`@ApplicationModule(allowedDependencies = ...)`), and checked by `ModularityTests`. Current rules: `account → shared`; `group → account::api, shared`; `expense → account::api, group::api, shared`; `settlement → account::api, group::api, expense::api, shared`; `notification → account::api, expense::api, group::api, settlement::api, shared` (it consumes events of group, expense and settlement; `expense::api` was added for `ExpenseRecorded`, no cycle because `expense` does not depend on `notification`), and **nothing depends on `notification`** (checked by `ConventionTests.nothingDependsOnTheNotificationModule`). Why a module of its own: payment entries come from `settlement`, which already depends on `group`; entries stored inside `group` would force `group → settlement`, a cycle. Adding a dependency is a design decision: change the line, say why in the commit.
 
@@ -56,7 +56,7 @@ Value objects wrap every id and every concept the diagram draws as a value objec
 
 | Lives in | Types |
 |---|---|
-| `shared` (used by 2+ modules) | `UserId`, `GroupId`, `Money`, `Email` (`Currency` is `java.util.Currency`) |
+| `shared` (used by 2+ modules) | `UserId`, `GroupId`, `Money`, `Email`, `MessageId` (`Currency` is `java.util.Currency`) |
 | `<module>.api` (appears in an event or a port) | `InvitationId`, `ExpenseId`, `ExpenseShare`, `SettlementPaymentId` |
 | `<module>.domain` (stays inside) | `GroupName`, `ExpenseTitle`, `EntryId`, `DirectedDebt`, `DisplayName` |
 
@@ -66,7 +66,7 @@ Value objects wrap every id and every concept the diagram draws as a value objec
 - **There is exactly one identity type for a person: `UserId`.** There is no `MemberId`. A person's role in a group is the `Membership` entity, which holds a `UserId`.
 - `Money` is `record Money(BigDecimal amount, Currency currency)`. The amount always has the currency's number of fraction digits (EUR: 2) and is never rounded implicitly; where a rule says so it is rounded down to cents and the leftover cents are distributed by largest dropped fraction, ties by the order given (R4; the equal split is the case where all fractions are equal, so the first participants get them and shares always add up exactly). The type offers `plus`, `minus`, `isPositive`, `isZero`, `negate`. Never `double`/`float`, never `new BigDecimal(double)`.
 - Value objects validate in their constructor and throw `DomainException` with a stable `ErrorCode`.
-- **Every event ends with `Instant occurredAt`** and carries ids and value objects only, never entities or names.
+- **Every event starts with `MessageId messageId` and ends with `Instant occurredAt`**, and carries ids and value objects only, never entities or names. The message id is made with `MessageId.random()` where the event is made (checked by `ConventionTests.everyEventStartsWithItsMessageId`).
 - An `api` read model exposes shared value objects and plain text; a module's own domain value objects never leave it (`UserProfile.displayName` is a `String`, the account's `DisplayName` stays inside).
 
 ## 3. The vocabulary: names come from the diagram
@@ -130,7 +130,7 @@ Method names on services are the operation names (`recordExpense`, `acceptInvita
 ## 5. Communication between modules
 
 - **Synchronous question** ("is this user in the group?"): call an `api` port. Ports are read-only, answer with plain values (never entities), and work without an open transaction.
-- **Event** ("an expense was recorded"): the publishing module's `application` service publishes the event with `ApplicationEventPublisher` inside its transaction; the consuming module reacts in a `<Aggregate>Listener` with one `@ApplicationModuleListener` method per event (asynchronous, after commit, each method with its own entry in the event publication registry). Consumers are idempotent (a repeated event changes nothing).
+- **Event** ("an expense was recorded"): the publishing module's `application` service publishes the event with `ApplicationEventPublisher` inside its transaction; the consuming module reacts in a `<Aggregate>Listener` with one `@ApplicationModuleListener` method per event (asynchronous, after commit, each method with its own entry in the event publication registry). Consumers are idempotent (a repeated event changes nothing): delivery is at least once, so **every listener method first claims the event's `messageId`** in its module's `ProcessedMessages` (`<Module>ProcessedMessages` in `persistence`, table `<module>_processed_messages`) and does its work only when the claim is new; the claim joins the listener's transaction, so it commits or rolls back with the work (checked by `ConventionTests.everyListenerMethodClaimsTheMessageFirst`). **One listener per event type per module**: a second one in the same module would find the message claimed and skip (checked by review; nothing produces that case today). A guard keyed by a business id stays where a duplicate fact would be harmful: the ledger books a fact once (R14). Design: `docs/specs/2026-12-19-uniform-duplicate-rule/design.md`.
 - Events carry **ids and value objects, never names or entities**. Display names are looked up at read time through the `UserProfiles` port.
 - Balances are therefore eventually consistent with expenses; the frontend and tests are written for that (document 02 and 04).
 - How events are delivered today, why a scheduled redelivery was skipped on purpose, and what to keep in mind for the move to a message broker: `docs/notes/2026-10-27-event-delivery-and-messaging.md`.

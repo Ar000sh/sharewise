@@ -1,6 +1,7 @@
 package de.hsh.favs.sharewise.group.api;
 
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
@@ -9,6 +10,7 @@ import java.time.Instant;
  * invitation (MEMBER). {@code invitedBy} is the member who sent the invitation, and
  * {@code null} for the creator, because nobody invited them.
  */
-public record MemberJoined(GroupId groupId, UserId userId, GroupRole role, UserId invitedBy, Instant occurredAt) {
+public record MemberJoined(MessageId messageId, GroupId groupId, UserId userId, GroupRole role, UserId invitedBy,
+		Instant occurredAt) {
 
 }

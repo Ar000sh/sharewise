@@ -12,6 +12,7 @@ import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.shared.DomainException;
 import de.hsh.favs.sharewise.shared.ErrorCode;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.LocalDate;
@@ -40,8 +41,10 @@ class ExpenseTest {
 		assertThat(expense.status()).isEqualTo(ExpenseStatus.ACTIVE);
 		assertThat(expense.splitStrategy()).isEqualTo(SplitStrategy.EQUAL);
 		assertThat(expense.shares()).hasSize(4).extracting(ExpenseShare::owedShare).containsOnly(Money.eur("225.00"));
-		assertThat(recorded.event()).isEqualTo(new ExpenseRecorded(expense.expenseId(), ExpenseFixture.GROUP, ALICE,
-				ALICE, Money.eur("900.00"), expense.shares(), MutableClock.START));
+		assertThat(recorded.event()).usingRecursiveComparison()
+			.ignoringFields("messageId")
+			.isEqualTo(new ExpenseRecorded(MessageId.random(), expense.expenseId(), ExpenseFixture.GROUP, ALICE, ALICE,
+					Money.eur("900.00"), expense.shares(), MutableClock.START));
 	}
 
 	@Test

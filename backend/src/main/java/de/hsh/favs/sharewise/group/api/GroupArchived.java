@@ -1,6 +1,7 @@
 package de.hsh.favs.sharewise.group.api;
 
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
@@ -9,6 +10,6 @@ import java.time.Instant;
  * who archived it, or null when it happened automatically because the last balance
  * reached 0 (L5).
  */
-public record GroupArchived(GroupId groupId, UserId archivedBy, Instant occurredAt) {
+public record GroupArchived(MessageId messageId, GroupId groupId, UserId archivedBy, Instant occurredAt) {
 
 }

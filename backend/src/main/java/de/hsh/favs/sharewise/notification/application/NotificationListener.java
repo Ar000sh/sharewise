@@ -10,6 +10,7 @@ import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberJoined;
 import de.hsh.favs.sharewise.group.api.MemberPromoted;
 import de.hsh.favs.sharewise.group.api.MemberRemoved;
+import de.hsh.favs.sharewise.notification.persistence.NotificationProcessedMessages;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.api.SettlementPaymentRejected;
@@ -20,80 +21,110 @@ import org.springframework.stereotype.Component;
  * The events of the group, expense and settlement contexts that create an inbox entry
  * (I2), each handed to the notification service. Every method is asynchronous, runs after
  * the commit in its own transaction, has its own entry in the event publication registry,
- * takes everything from the event and uses no request state.
+ * takes everything from the event and uses no request state. It first claims the message
+ * in that transaction and skips one processed before (design 2026-12-19).
  */
 @Component
 class NotificationListener {
 
 	private final NotificationService notifications;
 
-	NotificationListener(NotificationService notifications) {
+	private final NotificationProcessedMessages messages;
+
+	NotificationListener(NotificationService notifications, NotificationProcessedMessages messages) {
 		this.notifications = notifications;
+		this.messages = messages;
 	}
 
 	@ApplicationModuleListener
 	void on(MemberJoined event) {
-		notifications.recordMemberJoined(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordMemberJoined(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(ExpenseRecorded event) {
-		notifications.recordExpenseRecorded(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordExpenseRecorded(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(ExpenseCorrected event) {
-		notifications.recordExpenseCorrected(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordExpenseCorrected(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(ExpenseRemoved event) {
-		notifications.recordExpenseRemoved(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordExpenseRemoved(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(InvitationDeclined event) {
-		notifications.recordInvitationDeclined(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordInvitationDeclined(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(MemberPromoted event) {
-		notifications.recordMemberPromoted(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordMemberPromoted(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(MemberRemoved event) {
-		notifications.recordMemberRemoved(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordMemberRemoved(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(GroupClosedForSettlement event) {
-		notifications.recordGroupClosed(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordGroupClosed(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(GroupReopened event) {
-		notifications.recordGroupReopened(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordGroupReopened(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(GroupArchived event) {
-		notifications.recordGroupArchived(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordGroupArchived(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(SettlementPaymentConfirmed event) {
-		notifications.recordPaymentConfirmed(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordPaymentConfirmed(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(SettlementPaymentRejected event) {
-		notifications.recordPaymentRejected(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordPaymentRejected(event);
+		}
 	}
 
 	@ApplicationModuleListener
 	void on(DebtWaived event) {
-		notifications.recordDebtWaived(event);
+		if (messages.claim(event.messageId())) {
+			notifications.recordDebtWaived(event);
+		}
 	}
 
 }

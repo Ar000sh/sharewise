@@ -8,6 +8,7 @@ import de.hsh.favs.sharewise.settlement.api.SettlementPaymentConfirmed;
 import de.hsh.favs.sharewise.settlement.domain.GroupLedger;
 import de.hsh.favs.sharewise.settlement.persistence.GroupLedgerRepository;
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import de.hsh.favs.sharewise.shared.events.AllBalancesSettled;
 import de.hsh.favs.sharewise.shared.events.MemberBalanceStatusChanged;
@@ -45,9 +46,9 @@ public class GroupLedgerService {
 	}
 
 	/**
-	 * Books an expense in its group's ledger, creating the ledger on the first event.
-	 * Applying the same event twice books it once: the event may be delivered more than
-	 * once.
+	 * Books an expense in its group's ledger, creating the ledger on the first event. A
+	 * fact is booked once (R14): the entries reference the expense id, so the same
+	 * expense arriving again, even as a new message, books nothing.
 	 */
 	@Transactional
 	public void bookExpense(ExpenseRecorded expense) {
@@ -55,7 +56,7 @@ public class GroupLedgerService {
 	}
 
 	/**
-	 * Books a correction as the difference between the versions (R7, R14); idempotent,
+	 * Books a correction as the difference between the versions (R7, R14); booked once,
 	 * because the entries reference the correction's own id.
 	 */
 	@Transactional
@@ -65,7 +66,7 @@ public class GroupLedgerService {
 	}
 
 	/**
-	 * Takes a removed expense back (R8, R14); idempotent, because the entries reference
+	 * Takes a removed expense back (R8, R14); booked once, because the entries reference
 	 * the removal's own id.
 	 */
 	@Transactional
@@ -75,8 +76,8 @@ public class GroupLedgerService {
 
 	/**
 	 * Books a confirmed settlement payment in its group's ledger (R14, R16, design D8),
-	 * creating the ledger if needed. Idempotent: the entries reference the payment id, so
-	 * a second delivery finds them and books nothing.
+	 * creating the ledger if needed. Booked once (R14): the entries reference the payment
+	 * id, so the same payment arriving again finds them and books nothing.
 	 */
 	@Transactional
 	public void bookSettlementPayment(SettlementPaymentConfirmed payment) {
@@ -95,8 +96,9 @@ public class GroupLedgerService {
 
 	/**
 	 * Lock, check, append, save; then compare every person's net balance before and after
-	 * and publish the zero-state flips. A redelivery books nothing and so publishes
-	 * nothing.
+	 * and publish the zero-state flips. A fact booked before books nothing and so
+	 * publishes nothing. Duplicate deliveries of one message are already skipped by the
+	 * listener's claim (design 2026-12-19); this check is the fact-level rule (R14).
 	 */
 	private void book(GroupId groupId, UUID referenceId, BiConsumer<GroupLedger, Instant> append) {
 		var group = groupId.value();
@@ -128,13 +130,14 @@ public class GroupLedgerService {
 			boolean wasZero = isZero(balancesBefore.get(person));
 			boolean isZeroNow = isZero(balancesAfter.get(person));
 			if (wasZero != isZeroNow) {
-				events.publishEvent(new MemberBalanceStatusChanged(groupId, new UserId(person), isZeroNow, now));
+				events.publishEvent(new MemberBalanceStatusChanged(MessageId.random(), groupId, new UserId(person),
+						isZeroNow, now));
 			}
 		}
 		boolean everybodyZeroNow = balancesAfter.values().stream().allMatch(GroupLedgerService::isZero);
 		boolean somebodyWasNot = !balancesBefore.values().stream().allMatch(GroupLedgerService::isZero);
 		if (everybodyZeroNow && somebodyWasNot) {
-			events.publishEvent(new AllBalancesSettled(groupId, now));
+			events.publishEvent(new AllBalancesSettled(MessageId.random(), groupId, now));
 		}
 	}
 

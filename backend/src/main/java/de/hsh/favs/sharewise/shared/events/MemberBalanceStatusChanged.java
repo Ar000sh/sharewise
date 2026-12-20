@@ -1,6 +1,7 @@
 package de.hsh.favs.sharewise.shared.events;
 
 import de.hsh.favs.sharewise.shared.GroupId;
+import de.hsh.favs.sharewise.shared.MessageId;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;
 
@@ -11,6 +12,7 @@ import java.time.Instant;
  * {@code shared.events} instead of {@code settlement.api} so that group does not depend
  * on settlement (D12).
  */
-public record MemberBalanceStatusChanged(GroupId groupId, UserId userId, boolean hasZeroBalance, Instant occurredAt) {
+public record MemberBalanceStatusChanged(MessageId messageId, GroupId groupId, UserId userId, boolean hasZeroBalance,
+		Instant occurredAt) {
 
 }
