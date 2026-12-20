@@ -189,8 +189,17 @@ overwrite the entry with a home IP). `nslookup sharewisefavs.duckdns.org` must a
 
 | VM | Runs | Reachable from the internet |
 |---|---|---|
-| `sharewise-app` (t3.small) | Caddy (HTTPS), frontend, backend, Keycloak | ports 80 and 443 only; `/realms/master` and `/admin` answer 404 |
-| `sharewise-data` (t3.micro) | Postgres with the databases `sharewise` and `keycloak` | nothing |
+| `sharewise-app` (t3.medium) | Caddy (HTTPS), frontend (the gateway), backend (the modulith), Keycloak, RabbitMQ, every moved service, the one-shot `db-init` | ports 80 and 443 only; `/realms/master` and `/admin` answer 404 |
+| `sharewise-data` (t3.micro) | Postgres with `sharewise`, `keycloak` and one database per service (`sharewise_<service>`) | nothing |
+
+**Services** (design `docs/specs/2026-12-20-microservices-deployment/design.md`). `deploy/app/services.env` names the
+image tag of every service moved out of the modulith; a release is a pull request that changes its line, and its e2e
+run starts exactly those images. `db-init` creates each service's database and user on the data VM on every deploy and
+sets their passwords from `/opt/sharewise/.env` (Terraform made them). How a module moves: `docs/moving/README.md`.
+
+**After a module moved: `production-reset`.** Actions → production-reset → Run workflow on `main`, confirm with
+`reset`. It empties the modulith's and every service's database (all groups, expenses, payments, inbox entries),
+restarts the app containers so the tables are made again, and keeps `keycloak` (every login) and the certificate.
 
 **How a change gets there.** Every merge into `main`: the pipeline publishes the images, `infra` runs
 `terraform apply` (`infra/`; usually "no changes"), `deploy` sends `deploy/deploy.sh <role> <sha>` to the data VM,
@@ -198,10 +207,11 @@ then the app VM, through SSM Run Command (no SSH, no port 22) and waits until `/
 requests never deploy, and the AWS role accepts only `main` of this repository. One rollout runs at a time; the newest
 commit wins. `ci-passed` does not wait for the deploy: look at the `deploy` job of the `main` run.
 
-**Money.** The account runs on the AWS Free Plan credit ($100, about $37 a month for both VMs). Check what is left:
+**Money.** The account runs on the AWS Free Plan credit ($157 on 20.12.26, about $55 a month for both VMs, so until
+about mid-March 2027). Production stays up during the move (design 2026-12-20). Check what is left:
 `aws freetier get-account-plan-state --region us-east-1`. When the credit or the plan ends (29.05.2027 at the
-latest), AWS closes the account and the app is gone (design F11). `aws ec2 stop-instances` on both VMs stops the VM
-cost; the next deploy needs them started again.
+latest), AWS closes the account and the app is gone (design F11). A budget alert at $20 and $40 a month is set by hand
+in the AWS console (it needs the owner's e-mail address).
 
 **Working with it** (after `aws login`, region `eu-north-1`):
 ```sh
@@ -211,6 +221,11 @@ id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=sharewise-app Nam
 cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
   --parameters '{"commands":["docker logs --tail 50 sharewise-backend-1 2>&1"]}' --query Command.CommandId --output text)
 aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query StandardOutputContent --output text
+
+# RabbitMQ's management page (queues, dead letters, requeue): forward it to http://localhost:15672, user sharewise,
+# password RABBITMQ_PASSWORD from /opt/sharewise/.env on the app VM (the forward reaches the container's IP)
+#   aws ssm start-session --target "$id" --document-name AWS-StartPortForwardingSessionToRemoteHost \
+#     --parameters '{"host":["<rabbitmq container IP>"],"portNumber":["15672"],"localPortNumber":["15672"]}'
 
 # Deploy by hand: compose files of one commit, images of another (optional third argument, e.g. a rollback)
 #   commands: curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/Ar000sh/sharewise/<sha>/deploy/deploy.sh && bash /tmp/deploy.sh app <sha> [image-sha]

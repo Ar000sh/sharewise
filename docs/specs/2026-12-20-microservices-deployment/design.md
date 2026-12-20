@@ -1,6 +1,6 @@
 # Microservices in production: one bigger app VM, one data VM
 
-**Date:** 20.12.26 · **Status:** approved by the user on 20.12 · **Builds on:** `docs/specs/2026-11-29-production-deploy/design.md` (today's two VMs), `docs/specs/2026-12-06-microservices-architecture/design.md` (the services, section 12 "Deployment and hosting"), `docs/specs/2026-12-20-microservices-tooling/design.md` (the way there, section 6) · **Reviewed:** builder check, `/edge-case-probe` plan mode (section 8), `/design-review` (section 10)
+**Date:** 20.12.26 · **Status:** approved by the user on 20.12, built on `feature/production-services` (`plan.md`) · **Builds on:** `docs/specs/2026-11-29-production-deploy/design.md` (today's two VMs), `docs/specs/2026-12-06-microservices-architecture/design.md` (the services, section 12 "Deployment and hosting"), `docs/specs/2026-12-20-microservices-tooling/design.md` (the way there, section 6) · **Reviewed:** builder check, `/edge-case-probe` plan mode (section 8), `/design-review` (section 10)
 
 ## 1. Intent
 
