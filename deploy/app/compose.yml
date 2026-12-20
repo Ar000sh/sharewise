@@ -1,6 +1,6 @@
 # The app VM: everything that keeps no data worth keeping, so the VM can be rebuilt at any time. Started by deploy.sh
-# with IMAGE_TAG=<sha>, /opt/sharewise/.env from cloud-init (PUBLIC_HOST, DB_HOST, passwords) and services.env (the
-# image tag of every service moved out of the modulith).
+# with IMAGE_TAG=<sha> and /opt/sharewise/.env from cloud-init (PUBLIC_HOST, DB_HOST, passwords). The moved services
+# run on the services VM (deploy/services/compose.yml).
 # Only Caddy publishes ports; everything else is reachable inside this Docker network only.
 # Designs: docs/specs/2026-11-29-production-deploy/design.md, docs/specs/2026-12-20-microservices-deployment/design.md
 x-logging: &logging
@@ -59,7 +59,7 @@ services:
       # (tooling design, section 6).
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: sharewise
-      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?missing in .env}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
     # The public name points at this VM's own Caddy, so calls to the issuer stay on the VM instead of leaving through
     # the public IP and coming back in.
     extra_hosts:
@@ -72,6 +72,8 @@ services:
     environment:
       APP_URL: https://${PUBLIC_HOST}
       BACKEND_URL: http://backend:8080
+      # A moved service: its address on the services VM, added by its move (docs/moving/README.md, step 7), e.g.
+      # EXPENSE_URL: http://10.20.1.6:8083
       KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/realms/sharewise
       KEYCLOAK_CLIENT_ID: sharewise-web
     extra_hosts:
@@ -79,70 +81,24 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # The broker of the services and the modulith. No host port: only the containers on this VM reach it. Its management
-  # page is reached through an SSM port forward (RUNNING.md, Production). Exchanges and queues are declared by the
-  # messaging library when a service starts.
+  # The broker of the services and the modulith. 5672 is published for the services VM; the security group lets only
+  # that VM reach it, never the internet. The management page is not published; it is reached through an SSM port
+  # forward (RUNNING.md, Production). Exchanges and queues are declared by the messaging library when a service starts.
   rabbitmq:
     image: rabbitmq:4.1-management
     # RabbitMQ keeps its data under the node name rabbit@<hostname>. Without a fixed hostname every recreated container
     # (a new image, a changed setting) would start with an empty data directory and lose waiting and dead-lettered
     # messages.
     hostname: rabbitmq
+    ports:
+      - "5672:5672"
     environment:
       RABBITMQ_DEFAULT_USER: sharewise
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?missing in .env}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     restart: unless-stopped
     logging: *logging
-
-  # One-shot on every deploy: creates the database and user of every service on the data VM where missing and sets
-  # their passwords from .env (docker/postgres/create-service-databases.sh), then exits. It logs in as sharewise, the
-  # data VM's Postgres administrator. The modulith does not wait for it; each service does.
-  db-init:
-    image: postgres:17
-    command: sh /scripts/create-service-databases.sh
-    environment:
-      PGHOST: ${DB_HOST}
-      PGUSER: sharewise
-      PGPASSWORD: ${DB_PASSWORD}
-      PGDATABASE: sharewise
-      SHAREWISE_ACCOUNT_DB_PASSWORD: ${SHAREWISE_ACCOUNT_DB_PASSWORD:?missing in .env}
-      SHAREWISE_GROUP_DB_PASSWORD: ${SHAREWISE_GROUP_DB_PASSWORD:?missing in .env}
-      SHAREWISE_EXPENSE_DB_PASSWORD: ${SHAREWISE_EXPENSE_DB_PASSWORD:?missing in .env}
-      SHAREWISE_SETTLEMENT_DB_PASSWORD: ${SHAREWISE_SETTLEMENT_DB_PASSWORD:?missing in .env}
-      SHAREWISE_NOTIFICATION_DB_PASSWORD: ${SHAREWISE_NOTIFICATION_DB_PASSWORD:?missing in .env}
-    volumes:
-      - ./create-service-databases.sh:/scripts/create-service-databases.sh:ro
-    restart: "no"
-    logging: *logging
-
-  # A moved service, added by its move (docs/moving/README.md, step 7). Copy this block, replace expense, EXPENSE and
-  # 8083 with the service's name and port, add its tag to services.env and EXPENSE_URL=http://expense:8083 to the
-  # frontend's environment.
-  #
-  # expense:
-  #   image: ghcr.io/ar000sh/sharewise-expense:${EXPENSE_TAG:?set in services.env}
-  #   environment:
-  #     SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST}:5432/sharewise_expense
-  #     SPRING_DATASOURCE_USERNAME: sharewise_expense
-  #     SPRING_DATASOURCE_PASSWORD: ${SHAREWISE_EXPENSE_DB_PASSWORD}
-  #     SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
-  #     SPRING_RABBITMQ_HOST: rabbitmq
-  #     SPRING_RABBITMQ_USERNAME: sharewise
-  #     SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-  #     SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
-  #     JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
-  #   mem_limit: 384m
-  #   extra_hosts:
-  #     - "${PUBLIC_HOST}:host-gateway"
-  #   depends_on:
-  #     db-init:
-  #       condition: service_completed_successfully
-  #     rabbitmq:
-  #       condition: service_started
-  #   restart: unless-stopped
-  #   logging: *logging
 
 volumes:
   caddy-data:
