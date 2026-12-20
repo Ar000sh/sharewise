@@ -21,3 +21,9 @@ variable "data_instance_type" {
   type        = string
   default     = "t3.micro"
 }
+
+variable "services_instance_type" {
+  description = "Services VM: the five services moved out of the modulith and db-init. t3.small (2 GB plus 2 GB swap) is free-tier eligible, which the account's AWS Free Plan requires (design 2026-12-20-microservices-deployment, section 2)."
+  type        = string
+  default     = "t3.small"
+}

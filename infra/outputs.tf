@@ -10,3 +10,7 @@ output "app_instance_id" {
 output "data_instance_id" {
   value = aws_instance.data.id
 }
+
+output "services_instance_id" {
+  value = aws_instance.services.id
+}

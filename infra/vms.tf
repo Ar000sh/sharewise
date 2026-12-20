@@ -21,15 +21,17 @@ data "aws_eip" "app" {
 }
 
 locals {
-  public_host     = var.public_host
-  data_private_ip = "10.20.1.5"
+  public_host         = var.public_host
+  app_private_ip      = "10.20.1.4"
+  data_private_ip     = "10.20.1.5"
+  services_private_ip = "10.20.1.6"
 }
 
 resource "aws_instance" "app" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.app_instance_type
   subnet_id              = aws_subnet.main.id
-  private_ip             = "10.20.1.4"
+  private_ip             = local.app_private_ip
   vpc_security_group_ids = [aws_security_group.app.id]
   iam_instance_profile   = "sharewise-vm"
 
@@ -101,5 +103,43 @@ resource "aws_instance" "data" {
     prevent_destroy = true
     # Neither a changed cloud-init (it ran at first boot) nor a newer Ubuntu image may touch the running VM.
     ignore_changes = [user_data, ami]
+  }
+}
+
+# The five services and db-init (design 2026-12-20-microservices-deployment, section 3). Keeps no data, so like the app
+# VM it may be replaced by any apply; its cloud-init holds the service passwords, which only it uses.
+resource "aws_instance" "services" {
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.services_instance_type
+  subnet_id              = aws_subnet.main.id
+  private_ip             = local.services_private_ip
+  vpc_security_group_ids = [aws_security_group.services.id]
+  iam_instance_profile   = "sharewise-vm"
+
+  user_data = templatefile("${path.module}/cloud-init-services.yaml.tftpl", {
+    public_host          = local.public_host
+    app_host             = local.app_private_ip
+    db_host              = local.data_private_ip
+    db_password          = random_password.postgres.result
+    rabbitmq_password    = random_password.rabbitmq.result
+    service_db_passwords = { for service, password in random_password.service_db : service => password.result }
+  })
+  user_data_replace_on_change = true
+
+  root_block_device {
+    volume_size = 20
+    volume_type = "gp3"
+  }
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  tags = {
+    Name = "sharewise-services"
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 }
