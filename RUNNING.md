@@ -115,12 +115,23 @@ cookie is per browser.
 cd backend  && ./mvnw verify                                             # needs Docker (Postgres and Keycloak containers)
 cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 npx @redocly/cli lint docs/api/openapi.yaml                              # the API contract
+cd messaging        && ./mvnw install                                   # the messaging library, needs Docker
+cd service-template && ./mvnw verify -Dsharewise-messaging.version=0.1.0-SNAPSHOT   # after the line above
 ```
 
 `ModularityTests` fails the build if a module reaches into another module's internals.
 `MallorcaSliceTest` runs the whole slice (all four modules, real Postgres, real Keycloak) as one scenario: the expenses,
 then a confirmed payment, a rejected one and a waiver. The Keycloak test container takes about 75 s to start, once per
 test run.
+
+### Messaging (the library and the service template)
+`messaging/` is the library every service uses to send and receive over RabbitMQ (outbox, relay, receiver with claim,
+dead letter); `service-template/` is the empty service a module is copied into. Both test against their own Postgres
+and RabbitMQ containers; the push gate and CI run them as the group `messaging`. How a service uses the library:
+`messaging/README.md`; how a module moves in: `service-template/README.md`.
+
+To look at the broker locally: `docker compose up -d rabbitmq`, then the management page http://localhost:15672
+(guest/guest, local only). Queues, their dead-letter queues (`<queue>.dlq`) and requeueing by hand are there.
 
 ### End-to-end test in a real browser (Playwright)
 Three people register on Keycloak's registration page in three browsers, share a group, check the balances and settle
@@ -144,7 +155,7 @@ backend, frontend, repo (checks) -> image-backend + image-frontend (parallel) ->
                                                                                                     publish -> infra -> deploy (main only, see Production)
 ```
 
-No image is built before the checks are green; the two images are then built at the same time, one job per image. The three check jobs run `node .githooks/gate.mjs ci <backend|frontend|repo>`, the same checks as the push gate, so
+No image is built before the checks are green; the two images are then built at the same time, one job per image. The check jobs run `node .githooks/gate.mjs ci <backend|frontend|messaging|repo>`, the same checks as the push gate (messaging feeds only `ci-passed`, no image uses it yet), so
 the list exists once. `ci-passed` is the check that the repository ruleset `main` (Settings → Rules → Rulesets) requires before a pull request may merge. A `main` build pushes
 `ghcr.io/ar000sh/sharewise-backend` and `ghcr.io/ar000sh/sharewise-frontend` with the commit SHA and `latest` as tags;
 the images are the ones the e2e job tested, not a rebuild. A failed e2e run keeps its traces, screenshots and container
@@ -235,5 +246,6 @@ volumes.
 - `docs/specs/2026-10-24-sharewise-modulith-ex4/design.md` design decisions, `plan.md` in the same folder the plan
 - `docs/specs/2026-10-30-keycloak-auth/design.md` sign-in with Keycloak (decisions, failure modes)
 - `docs/notes/2026-11-04-money-flow.md` how expenses, balances, the plan and settlement payments work (with diagrams); `docs/specs/2026-11-02-settlements/design.md` is the first design, `docs/specs/2026-11-02-settlements/inbox-design.md` what changed
+- `docs/specs/2026-12-06-microservices-architecture/design.md` the services we move to; `docs/specs/2026-12-20-microservices-tooling/design.md` the shared tools and the way there, `messages.md` there the messages between services
 - `docs/diagram-deltas.md` where the code differs from the domain diagram, and why
 - `backend/src/main/java/de/hsh/favs/sharewise/{account,group,expense,settlement,shared}` the modules

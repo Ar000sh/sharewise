@@ -7,13 +7,13 @@
 //   3. package-lock.json did not lose other platforms' entries (npm on Windows drops them, docs/conventions/04 section 7)
 //   4. no existing file flips its line endings (CRLF <-> LF): the whole file would show as changed and hide the real
 //      change. An intended normalisation is committed alone with SHAREWISE_ALLOW_EOL_FLIP=1 (see line-endings.mjs)
-//   5. checks for the staged parts: backend format, frontend lint + typecheck, contract lint, guard hook tests
+//   5. checks for the staged parts: backend and messaging format, frontend lint + typecheck, contract lint, guard hook tests
 //   Docs-only commits (.md) skip step 5.
 // pre-push (what `main` must always be): the groups backend (verify, needs Docker), frontend (lint, typecheck, tests,
-//   build) and repo (contract lint, hook tests) run at the same time, and a group this push cannot affect is skipped
+//   build), messaging (library and service template, needs Docker) and repo (contract lint, hook tests) run at the same time, and a group this push cannot affect is skipped
 //   (gate-groups.mjs: a frontend-only push skips the backend tests). Skipped entirely when every pushed file is .md.
 //   CI runs every group on every pull request, so a skipped group is still checked before it reaches main.
-// ci <backend|frontend|repo> (GitHub Actions, one job per group): one group of the checks, never skipped.
+// ci <backend|frontend|messaging|repo> (GitHub Actions, one job per group): one group of the checks, never skipped.
 //
 // If a gate is wrong or too slow, change this file in its own commit. Never bypass it with --no-verify.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -172,6 +172,12 @@ function preCommit() {
 	if (staged.some((file) => file.startsWith('backend/'))) {
 		run('backend format (spring-javaformat; fix: ./mvnw spring-javaformat:apply)', `${mvnw} -q validate`, 'backend');
 	}
+	if (staged.some((file) => file.startsWith('messaging/'))) {
+		run('messaging format (spring-javaformat; fix: ./mvnw spring-javaformat:apply)', `${mvnw} -q validate`, 'messaging');
+	}
+	if (staged.some((file) => file.startsWith('service-template/'))) {
+		run('service template format (spring-javaformat; fix: ./mvnw spring-javaformat:apply)', `${mvnw} -q validate`, 'service-template');
+	}
 	if (staged.some((file) => file.startsWith('frontend/'))) {
 		run('frontend lint', 'npm run lint --silent', 'frontend');
 		run('frontend typecheck', 'npm run typecheck --silent', 'frontend');
@@ -221,8 +227,9 @@ async function prePush() {
 	const groups = groupsToRun(files);
 	const skipped = Object.keys(CHECKS).filter((group) => !groups.includes(group));
 	console.log(`gate: running ${groups.join(', ')} at the same time${skipped.length > 0 ? `; skipped (not touched by this push, CI runs them): ${skipped.join(', ')}` : ''}`);
-	if (groups.includes('backend') && spawnSync('docker info', { shell: true, stdio: 'ignore' }).status !== 0) {
-		fail('Docker is not running. The backend tests need it: start Docker Desktop and push again.');
+	const needDocker = groups.includes('backend') || groups.includes('messaging');
+	if (needDocker && spawnSync('docker info', { shell: true, stdio: 'ignore' }).status !== 0) {
+		fail('Docker is not running. The backend and messaging tests need it: start Docker Desktop and push again.');
 	}
 	await Promise.all(groups.map(runGroup));
 }
@@ -239,6 +246,12 @@ const CHECKS = {
 		['frontend typecheck', 'npm run typecheck --silent', 'frontend'],
 		['frontend tests', 'npm test --silent', 'frontend'],
 		['frontend build', 'npm run build --silent', 'frontend'],
+	],
+	// The library is installed into the local Maven repository, so the service template (built after it) finds the
+	// snapshot without a release.
+	messaging: [
+		['messaging install (library tests, Docker)', `${mvnw} -q install`, 'messaging'],
+		['service template verify (Docker)', `${mvnw} -q verify -Dsharewise-messaging.version=0.1.0-SNAPSHOT`, 'service-template'],
 	],
 	repo: [
 		['contract lint', `npx --yes @redocly/cli lint ${CONTRACT}`],

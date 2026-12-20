@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { groupsToRun } from './gate-groups.mjs';
 
 test('aPushWithoutKnownFilesRunsEveryGroup', () => {
-	assert.deepEqual(groupsToRun(null), ['backend', 'frontend', 'repo']);
+	assert.deepEqual(groupsToRun(null), ['backend', 'frontend', 'messaging', 'repo']);
 });
 
 test('aFrontendOnlyPushSkipsTheBackendTests', () => {
@@ -35,4 +35,12 @@ test('theRepoChecksAlwaysRunBecauseTheyAreCheap', () => {
 
 test('markdownFilesDoNotMakeTheBackendRun', () => {
 	assert.deepEqual(groupsToRun(['frontend/src/a.ts', 'RUNNING.md']), ['frontend', 'repo']);
+});
+
+test('aMessagingOnlyPushRunsTheMessagingGroupAndNotTheApps', () => {
+	assert.deepEqual(groupsToRun(['messaging/pom.xml']), ['messaging', 'repo']);
+});
+
+test('aTemplateOnlyPushRunsTheMessagingGroupBecauseTheTemplateBuildsOnTheLibrary', () => {
+	assert.deepEqual(groupsToRun(['service-template/pom.xml']), ['messaging', 'repo']);
 });

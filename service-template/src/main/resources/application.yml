@@ -1,0 +1,39 @@
+# Rename on copy: the application name, the database and sharewise.messaging.service become the service's.
+spring:
+  application:
+    name: sharewise-template
+  datasource:
+    # The service's own database; never another service's (database per service). Tests use a container.
+    url: jdbc:postgresql://localhost:5432/template
+    username: template
+    password: template
+  rabbitmq:
+    # The local broker from docker-compose.yml of the sharewise repository. Tests use a container.
+    host: localhost
+    port: 5672
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The sharewise realm of the local Keycloak. The signing keys are fetched on the first token.
+          issuer-uri: http://localhost:8180/realms/sharewise
+  jpa:
+    hibernate:
+      # the schema comes from Flyway only (conventions 01, section 6)
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    # db/migration holds the library's tables (V1) and the module's own migrations after it.
+    locations: classpath:db/migration
+
+sharewise:
+  messaging:
+    service: template
+    consumes:
+      - template.pinged
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

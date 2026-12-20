@@ -14,6 +14,8 @@ Rule of thumb: **few tests that each protect a rule or a risk.** Do not test get
 | **Slice** | one `@SpringBootTest`, all real beans | the Mallorca scenario across modules, including the event-driven balances | `MallorcaSliceTest` |
 | **End to end** | Playwright, real browser, real backend | sign up, join through an invite, record expenses, see balances | `frontend/e2e/` |
 
+The stand-alone projects follow the same rules with their own set-up: the library `messaging/` and the service template test against real PostgreSQL and RabbitMQ containers (`Containers` in their test package, Awaitility for what arrives asynchronously, no mocks of the broker); a test whose context runs the receiver closes it afterwards (`@DirtiesContext`), so two cached contexts never take each other's messages. The template's `LayerRulesTest` is its architecture test, the counterpart of `ConventionTests`.
+
 A mocked repository only confirms what the test taught it. If the risk is in the database interaction, use the real database.
 
 Where a rule lives decides where it is tested: a rule in an aggregate is tested in the aggregate's unit test, once. The controller test checks that the rule's failure turns into the right status and `code`, not the rule again.

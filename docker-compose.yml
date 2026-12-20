@@ -1,4 +1,5 @@
-# Local development database and identity provider. Start with: docker compose up -d db keycloak
+# Local development database, identity provider and message broker. Start with: docker compose up -d db keycloak
+# (add rabbitmq when working on messaging/, service-template/ or a service)
 services:
   # Identity provider. Start with: docker compose up -d keycloak
   # Admin console http://localhost:8180 (admin/admin is for local development ONLY).
@@ -31,6 +32,18 @@ services:
     volumes:
       - sharewise-db:/var/lib/postgresql/data
 
+  # Message broker of the services (docs/specs/2026-12-20-microservices-tooling/design.md). Start with:
+  # docker compose up -d rabbitmq. Management page http://localhost:15672 (guest/guest is for local development ONLY);
+  # dead-lettered messages are looked at and requeued there.
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - sharewise-rabbitmq:/var/lib/rabbitmq
+
 volumes:
   sharewise-db:
   sharewise-keycloak:
+  sharewise-rabbitmq:

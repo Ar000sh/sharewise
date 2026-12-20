@@ -8,6 +8,8 @@
 # Fail fast: no image is built before every check is green, so a red commit costs no image minutes. The two images are
 # built at the same time, each in its own job.
 #
+#   messaging (the library and the service template) runs next to them and only feeds ci-passed: no image uses it yet.
+#
 # The checks themselves live in .githooks/gate.mjs (`ci <group>`), so the local push gate and this pipeline run the
 # same list. The images that the e2e job tests are the images the publish job pushes (no rebuild in between).
 # `ci-passed` is the one status check that the repository ruleset `main` requires before a pull request may merge.
@@ -52,6 +54,29 @@ jobs:
         with:
           name: backend-test-reports
           path: backend/target/*-reports
+          if-no-files-found: ignore
+
+  messaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node .githooks/gate.mjs ci messaging
+      - name: Keep the test reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: messaging-test-reports
+          path: |
+            messaging/target/*-reports
+            service-template/target/*-reports
           if-no-files-found: ignore
 
   frontend:
@@ -334,7 +359,7 @@ jobs:
   # requires it decides whether a pull request may merge, and a push to main has already merged, so there it would
   # only repeat the results of the jobs above. For the same reason it does not wait for publish, infra or deploy (P13).
   ci-passed:
-    needs: [backend, frontend, repo, image-backend, image-frontend, e2e]
+    needs: [backend, frontend, messaging, repo, image-backend, image-frontend, e2e]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
