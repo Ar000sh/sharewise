@@ -26,10 +26,14 @@ jobs:
     env:
       SCRIPT: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/reset.sh
     steps:
+      # The input reaches the shell only as a variable, never as script text: written into the script it could run any
+      # command, in a job that may assume the production AWS role.
       - name: Stop unless confirmed
         if: inputs.confirm != 'reset'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          echo "::error::confirm was '${{ inputs.confirm }}'; type reset to empty production's app data"
+          echo "::error::confirm was '$CONFIRM'; type reset to empty production's app data"
           exit 1
       - uses: aws-actions/configure-aws-credentials@v4
         with:
