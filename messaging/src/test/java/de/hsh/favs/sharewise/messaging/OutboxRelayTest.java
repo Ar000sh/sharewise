@@ -2,6 +2,7 @@ package de.hsh.favs.sharewise.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -104,6 +106,25 @@ class OutboxRelayTest {
 				.get(MessageHeaders.MESSAGE_ID));
 		}
 		assertThat(received).containsExactlyElementsOf(added);
+	}
+
+	@Test
+	void rowsWaitWhileRabbitIsDownAndAreSentWhenItIsBack() throws Exception {
+		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
+		int closedPort;
+		try (ServerSocket socket = new ServerSocket(0)) {
+			closedPort = socket.getLocalPort();
+		}
+		CachingConnectionFactory down = new CachingConnectionFactory("localhost", closedPort);
+		OutboxRelay relayWhileDown = new OutboxRelay(jdbc, tx, new RabbitTemplate(down));
+
+		assertThat(relayWhileDown.relayOnce()).isZero();
+		assertThat(jdbc.queryForObject("SELECT sent_at IS NULL FROM outbox WHERE message_id = ?", Boolean.class, id))
+			.isTrue();
+
+		assertThat(relay.relayOnce()).isEqualTo(1);
+		assertThat(rabbit.receive("test.events", 5_000)).isNotNull();
+		down.destroy();
 	}
 
 	@Test
