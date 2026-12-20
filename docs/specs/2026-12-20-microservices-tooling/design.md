@@ -30,7 +30,7 @@ Before the split, the tools every service needs are built once and proven, so no
 | 2 | **Proof** | tests in `messaging/` | Testcontainers RabbitMQ and Postgres (section 5) |
 | 3 | **Service template** | `service-template/` in this repository | an empty service a module is copied into (section 4) |
 | 4 | **Message contracts** | `messages.md` next to this design | every message between services with its fields (section 7) |
-| 5 | **RabbitMQ in the stack** | `docker-compose.yml`, `docker-compose.ci.yml` | RabbitMQ with its management page, locally and in the CI e2e run |
+| 5 | **RabbitMQ in the stack** | `docker-compose.yml` (the CI e2e run starts it from there too) | RabbitMQ with its management page, locally and in the CI e2e run; a health check in `docker-compose.ci.yml` comes with the first service that waits for it |
 
 ### Distribution: public, no login (decided: public; JitPack is my call)
 | Approach | Pull without login | Cost |
