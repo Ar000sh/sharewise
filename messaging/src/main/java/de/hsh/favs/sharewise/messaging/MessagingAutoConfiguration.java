@@ -1,7 +1,10 @@
 package de.hsh.favs.sharewise.messaging;
 
 import org.springframework.amqp.core.Declarables;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -45,6 +48,24 @@ public class MessagingAutoConfiguration {
 	@Bean
 	OutboxRelay outboxRelay(JdbcTemplate jdbc, TransactionTemplate tx, RabbitTemplate rabbit) {
 		return new OutboxRelay(jdbc, tx, rabbit);
+	}
+
+	/**
+	 * Listens on {@code <service>.events} and {@code <service>.commands} with the
+	 * {@link Receiver}, unless {@code receiver-enabled} is false. A rejected message is
+	 * not requeued, so RabbitMQ moves it to the queue's dead-letter queue.
+	 */
+	@Bean
+	@ConditionalOnProperty(name = "sharewise.messaging.receiver-enabled", matchIfMissing = true)
+	SimpleMessageListenerContainer sharewiseReceiver(ConnectionFactory connectionFactory,
+			MessagingProperties properties, ObjectProvider<MessageHandler> handlers, ProcessedMessages processed,
+			TransactionTemplate tx) {
+		SimpleMessageListenerContainer container = new SimpleMessageListenerContainer(connectionFactory);
+		container.setQueueNames(Topology.eventQueue(properties.service()), Topology.commandQueue(properties.service()));
+		container.setMessageListener(
+				new Receiver(handlers.orderedStream().toList(), processed, tx, properties.retryPauses()));
+		container.setDefaultRequeueRejected(false);
+		return container;
 	}
 
 	/**

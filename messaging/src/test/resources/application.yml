@@ -5,6 +5,9 @@ sharewise:
       - test.happened
     # The tests call relayOnce() themselves; MessagingEndToEndTest switches the scheduler on.
     relay-enabled: false
+    # Off by default: a cached test context with a running receiver would take the messages another test reads.
+    # The receiver tests switch it on and close their context afterwards (@DirtiesContext).
+    receiver-enabled: false
     retry-pauses: 10ms, 10ms, 10ms
 
 spring:

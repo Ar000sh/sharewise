@@ -19,10 +19,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The relay against a real broker. No receiver runs here (no handler is registered), so
- * the tests read the queue themselves.
+ * The relay against a real broker. No receiver runs here (the test settings switch it
+ * off), so the tests read the queue themselves.
  */
-@SpringBootTest(properties = "sharewise.messaging.receiver-enabled=false")
+@SpringBootTest
 @Import(Containers.class)
 class OutboxRelayTest {
 
