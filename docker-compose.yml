@@ -31,6 +31,9 @@ services:
       - "5432:5432"
     volumes:
       - sharewise-db:/var/lib/postgresql/data
+      # One database and user per service (sharewise_<service>), made on a fresh volume; on an existing one see
+      # RUNNING.md, "Service databases".
+      - ./docker/postgres/create-service-databases.sh:/docker-entrypoint-initdb.d/create-service-databases.sh:ro
 
   # Message broker of the services (docs/specs/2026-12-20-microservices-tooling/design.md). Start with:
   # docker compose up -d rabbitmq. Management page http://localhost:15672 (guest/guest is for local development ONLY);
