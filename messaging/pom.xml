@@ -8,9 +8,12 @@
 		<version>4.1.2</version>
 		<relativePath/>
 	</parent>
-	<!-- The groupId JitPack gives a module of github.com/Ar000sh/sharewise (design: docs/specs/2026-12-20-microservices-tooling). -->
-	<groupId>com.github.Ar000sh.sharewise</groupId>
-	<artifactId>sharewise-messaging</artifactId>
+	<!-- The coordinates JitPack publishes this library under: it builds only messaging/ (jitpack.yml) and names the
+	     artifact after the repository, com.github.Ar000sh:sharewise:<tag>. The same here, so the template's local
+	     build against the installed snapshot uses the coordinates a service uses (design:
+	     docs/specs/2026-12-20-microservices-tooling). -->
+	<groupId>com.github.Ar000sh</groupId>
+	<artifactId>sharewise</artifactId>
 	<version>0.1.0-SNAPSHOT</version>
 	<name>sharewise-messaging</name>
 	<description>Outbox, relay, receiver with claim and dead letter on RabbitMQ: the one way every ShareWise service sends and receives messages</description>

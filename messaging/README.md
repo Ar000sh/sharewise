@@ -25,8 +25,8 @@ The service template (`service-template/`) has all of this done already. By hand
    </repositories>
 
    <dependency>
-     <groupId>com.github.Ar000sh.sharewise</groupId>
-     <artifactId>sharewise-messaging</artifactId>
+     <groupId>com.github.Ar000sh</groupId>
+     <artifactId>sharewise</artifactId>
      <version>messaging-v0.1.0</version>
    </dependency>
    ```
