@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { backendBase } from "@/lib/backend";
 import { FETCH_TIMEOUT_MS, TokenRejectedError, appUrl, endSessionUrl, exchangeCode } from "@/lib/oidc";
 import { clearedLoginFlowCookie, readLoginFlow, sessionCookie } from "@/lib/session";
 import { signInRefused, signInUnavailable } from "@/lib/unavailable";
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
   // 401 means ShareWise refuses this account (R15): no session, an explanation instead. Any other outcome, also a
   // timeout or an error, is not fatal; the backend creates the account on the next authenticated request as well.
   try {
-    const me = await fetch(`${process.env.BACKEND_URL ?? "http://localhost:8080"}/me`, {
+    const me = await fetch(`${backendBase("/me")}/me`, {
       headers: { authorization: `Bearer ${tokens.accessToken}` },
       cache: "no-store",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

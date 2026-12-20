@@ -15,6 +15,29 @@ function refreshOnce(refreshToken: string): Promise<Tokens> {
   return started;
 }
 
+/** A path that belongs to a service moved out of the modulith, and the variable that holds the service's address. */
+export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string };
+
+/**
+ * The gateway's routing table (design 2026-12-20-microservices-deployment, section 6). Empty until the first module
+ * moves out: a move adds the paths of its service with their variable (e.g. EXPENSE_URL) and a test. A path whose
+ * service variable is not set still goes to the modulith, so the table works with any number of services moved.
+ */
+export const SERVICE_ROUTES: readonly ServiceRoute[] = [];
+
+/** The base URL a backend path is sent to: its service if one has taken it over, else the modulith at BACKEND_URL. */
+export function backendBase(
+  path: string,
+  routes: readonly ServiceRoute[] = SERVICE_ROUTES,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  for (const route of routes) {
+    const url = env[route.envVar];
+    if (url && route.pattern.test(path)) return url;
+  }
+  return env.BACKEND_URL ?? "http://localhost:8080";
+}
+
 export function problem(status: number, title: string, code: string, detail: string, setCookie?: string): Response {
   const headers = new Headers({ "content-type": "application/problem+json" });
   if (setCookie) headers.append("set-cookie", setCookie);
@@ -22,7 +45,7 @@ export function problem(status: number, title: string, code: string, detail: str
 }
 
 /**
- * Forwards a request from a Next.js route handler to the Spring Boot backend at BACKEND_URL
+ * Forwards a request from a Next.js route handler to the backend that serves the path (backendBase)
  * and passes status and body back unchanged. The browser never calls the backend directly.
  *
  * The cookie is sent by the browser on its own, so a request that changes something must come from our own page:
@@ -46,7 +69,7 @@ export async function proxyToBackend(req: Request, backendPath: string): Promise
     }
   }
 
-  const base = process.env.BACKEND_URL ?? "http://localhost:8080";
+  const base = backendBase(backendPath);
   const url = new URL(req.url);
   const target = `${base}${backendPath}${url.search}`;
 
