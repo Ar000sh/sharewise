@@ -3,7 +3,8 @@
 #
 # Runs as root on the VM, sent by the pipeline through SSM Run Command (no SSH, design P4). It fetches this role's
 # compose files from the public repository at <sha>, so they are versioned with the code (P11), and starts the images
-# tagged <sha>, the ones CI tested and published. /opt/sharewise/.env (passwords, addresses) was written by cloud-init.
+# tagged <sha>, the ones CI tested and published. /opt/sharewise/.env (passwords, addresses) was written by cloud-init;
+# on the app VM, services.env names the image tag of every service moved out of the modulith.
 # [image-tag] is for a deploy by hand only: compose files of one commit with the images of another (the very first
 # deploy, before deploy/ was on main, or a rollback to older images).
 set -euo pipefail
@@ -32,9 +33,15 @@ else
 	mkdir -p "$dir/keycloak"
 	fetch deploy/app/compose.yml compose.yml
 	fetch deploy/app/Caddyfile Caddyfile
+	fetch deploy/app/services.env services.env
+	fetch docker/postgres/create-service-databases.sh create-service-databases.sh
 	fetch docker/keycloak/sharewise-realm.json keycloak/sharewise-realm.json
 fi
 
-IMAGE_TAG="$image_tag" docker compose --project-name sharewise --env-file /opt/sharewise/.env -f "$dir/compose.yml" \
+# services.env (app VM only): the image tag of every moved service; the data VM has none.
+env_files=(--env-file /opt/sharewise/.env)
+[ -f "$dir/services.env" ] && env_files+=(--env-file "$dir/services.env")
+
+IMAGE_TAG="$image_tag" docker compose --project-name sharewise "${env_files[@]}" -f "$dir/compose.yml" \
 	up -d --pull always --remove-orphans
 echo "deployed $role at $sha (images $image_tag)"
