@@ -3,8 +3,8 @@
 # docs/specs/2026-12-20-microservices-deployment/design.md, section 4). The same script runs in three places:
 #   - locally and in CI: Postgres runs it on a fresh volume (docker-entrypoint-initdb.d), as POSTGRES_USER;
 #     on an existing local volume run it once by hand (RUNNING.md, "Service databases");
-#   - in production: the one-shot container db-init on the app VM runs it on every deploy against the data VM,
-#     with PGHOST, PGUSER, PGPASSWORD and PGDATABASE set (deploy/app/compose.yml).
+#   - in production: the one-shot container db-init on the services VM runs it on every deploy against the data VM,
+#     with PGHOST, PGUSER, PGPASSWORD and PGDATABASE set (deploy/services/compose.yml).
 # Each user's password is SHAREWISE_<SERVICE>_DB_PASSWORD, or sharewise_<service> where none is set (local only).
 # Every run creates what is missing and sets every password again, so a changed password is repaired by the next
 # deploy; running it twice changes nothing else.

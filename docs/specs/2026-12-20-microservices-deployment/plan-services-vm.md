@@ -26,7 +26,7 @@
 ---
 
 ### Task 1: Terraform: the services VM and its rules
-- [ ] `infra/network.tf`: group `services` (ingress 8081-8085 tcp from `10.20.1.4/32`, egress all); app group gets inline ingress 5672 and 443 from `10.20.1.6/32`; data group gets inline ingress 5432 from `aws_security_group.services.id`. Descriptions unchanged.
+- [ ] `infra/network.tf`: group `services` (ingress 8081-8085 tcp from `10.20.1.4/32`, egress all); app group gets inline ingress 5672 from `10.20.1.6/32` (443 is already open to everyone for Caddy); data group gets inline ingress 5432 from `aws_security_group.services.id`. Descriptions unchanged.
 - [ ] `infra/cloud-init-services.yaml.tftpl` (new): swap, Docker, `/opt/sharewise/.env` with `PUBLIC_HOST`, `APP_HOST=10.20.1.4`, `DB_HOST`, `DB_PASSWORD` (the Postgres administrator, for `db-init`), `RABBITMQ_PASSWORD`, the five `SHAREWISE_<SERVICE>_DB_PASSWORD`.
 - [ ] `infra/vms.tf`: `aws_instance.services` (as the app VM: `user_data_replace_on_change`, `ignore_changes = [ami]`, no data on it); `infra/variables.tf`: `services_instance_type` default `t3.small`; `infra/outputs.tf`: `services_instance_id`.
 - [ ] Verify: `terraform fmt -check -recursive infra && terraform validate`; render the new template with `terraform console` and sample values. Commit `feat(infra): a services VM next to the app VM`.

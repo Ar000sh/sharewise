@@ -1,7 +1,8 @@
 # The app VM: everything that keeps no data worth keeping, so the VM can be rebuilt at any time. Started by deploy.sh
 # with IMAGE_TAG=<sha> and /opt/sharewise/.env from cloud-init (PUBLIC_HOST, DB_HOST, passwords). The moved services
 # run on the services VM (deploy/services/compose.yml).
-# Only Caddy publishes ports; everything else is reachable inside this Docker network only.
+# Caddy publishes 80 and 443 for the internet, RabbitMQ 5672 for the services VM only (security group); everything
+# else is reachable inside this Docker network only.
 # Designs: docs/specs/2026-11-29-production-deploy/design.md, docs/specs/2026-12-20-microservices-deployment/design.md
 x-logging: &logging
   driver: json-file

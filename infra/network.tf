@@ -1,6 +1,7 @@
-# One network with one public subnet. Both VMs have a public address, but only the app VM accepts connections from
-# the internet, and only on 80 and 443. The data VM's address is for outbound traffic only (Docker, the Postgres
-# image, SSM): its security group lets nothing in from outside the app VM (design P14). No port 22 anywhere (P4).
+# One network with one public subnet. All three VMs have a public address, but only the app VM accepts connections
+# from the internet, and only on 80 and 443. The data and services VMs' addresses are for outbound traffic only
+# (Docker, images, SSM): their security groups let in only the other VMs, each on its own ports (design P14,
+# design 2026-12-20-microservices-deployment, section 3). No port 22 anywhere (P4).
 
 resource "aws_vpc" "main" {
   cidr_block           = "10.20.0.0/16"

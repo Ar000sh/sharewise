@@ -1,6 +1,7 @@
-# The two VMs. The app VM keeps no data and may be replaced by any apply; the data VM holds the database and
-# protects itself, because the pipeline applies without a human reading the plan (design P9, F5).
-# Both get the instance profile sharewise-vm (from bootstrap.sh), which lets SSM Run Command reach them.
+# The three VMs. The app and services VMs keep no data and may be replaced by any apply; the data VM holds the
+# database and protects itself, because the pipeline applies without a human reading the plan (design P9, F5).
+# All get the instance profile sharewise-vm (from bootstrap.sh), which lets SSM Run Command reach them.
+# The account's AWS Free Plan launches only free-tier-eligible instance types: check before changing one (20.12.26).
 
 data "aws_ami" "ubuntu" {
   most_recent = true

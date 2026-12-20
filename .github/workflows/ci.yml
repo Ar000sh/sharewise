@@ -289,8 +289,8 @@ jobs:
       - if: steps.newest.outputs.newest == 'yes'
         run: terraform apply -auto-approve -input=false -lock-timeout=10m
 
-  # Starts the images of this commit on both VMs through SSM Run Command (no SSH, P4): the data VM first, so the
-  # backend finds Postgres.
+  # Starts the images of this commit on the three VMs through SSM Run Command (no SSH, P4): the data VM first, so the
+  # backend finds Postgres, then the app VM (RabbitMQ), then the services VM.
   deploy:
     needs: infra
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
