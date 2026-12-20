@@ -53,7 +53,7 @@ A service pulls it as `com.github.Ar000sh.sharewise:sharewise-messaging:<tag>`, 
 | Topology | Declared by the library from the service's configuration (its name, the event types it consumes). Topic exchange `sharewise.events`; queue `<service>.events` bound to the consumed types; direct exchange `sharewise.commands` with queue `<service>.commands`, which also receives the replies to that service's commands; a dead-letter queue for each queue. |
 | Migrations | The library ships the SQL for `outbox` and `processed_messages`; a service copies it into its Flyway folder. |
 
-The modulith uses the same library as one more service named `modulith`, with its own `outbox` table and its existing `<module>_processed_messages` tables (section 6).
+The modulith uses the same library as one more service named `modulith`, with its own `outbox` and `processed_messages` tables (section 6). One message can be meant for several modules still in the modulith (`expense.recorded` for settlement and notification), so the modulith's handler does not do the work itself: in the same transaction it publishes the message as the module event it was (the event record with the message's id), and the modules' listeners take it from there with their existing claims in `<module>_processed_messages`. Spring Modulith's registry saves that event in the same transaction, so nothing is lost between the two.
 
 ## 4. The service template
 
@@ -73,7 +73,7 @@ Tests in `messaging/`, against real RabbitMQ and Postgres containers:
 1. Save with outbox, relay sends, receiver runs the handler and claims the id.
 2. The same message delivered twice: the handler runs once.
 3. A row sent but not marked (relay crash) is sent again and skipped by the claim.
-4. A handler that always fails ends in the dead-letter queue after 3 tries; nothing of its work is committed.
+4. A handler that always fails ends in the dead-letter queue after its first try and 3 retries; nothing of its work is committed.
 5. `Outbox.add` without a transaction fails.
 6. RabbitMQ down: rows stay unsent; when it is back they are sent.
 
@@ -106,7 +106,7 @@ One file, `messages.md` in this folder, lists every message between services: ty
 |---|---|
 | Relay crashes after sending, before marking | sent again, same id, skipped by the claim |
 | RabbitMQ down | outbox rows wait; nothing lost |
-| Handler fails every time | 3 tries, dead-letter queue, work rolled back |
+| Handler fails every time | first try and 3 retries, dead-letter queue, work rolled back |
 | Unreadable message | dead-letter queue at once |
 | Two relay instances | `SKIP LOCKED`: each row taken by one |
 | jitpack.io down | builds with a cached library work; a fresh build waits |
