@@ -182,17 +182,20 @@ Pull requests: `gh pr create`, wait for the checks (`gh pr checks`), merge with 
 
 ## Production
 
-ShareWise runs at **https://sharewisefavs.duckdns.org** on two AWS VMs in Stockholm (`eu-north-1`), for demos only
+ShareWise runs at **https://sharewisefavs.duckdns.org** on three AWS VMs in Stockholm (`eu-north-1`), for demos only
 (design: `docs/specs/2026-11-29-production-deploy/design.md`). The name is a free DuckDNS entry, set by hand at
 duckdns.org to the Elastic IP `56.228.147.69`; that IP never changes, so no DuckDNS updater may run anywhere (it would
 overwrite the entry with a home IP). `nslookup sharewisefavs.duckdns.org` must answer `56.228.147.69`.
 
 | VM | Runs | Reachable from the internet |
 |---|---|---|
-| `sharewise-app` (t3.medium) | Caddy (HTTPS), frontend (the gateway), backend (the modulith), Keycloak, RabbitMQ, every moved service, the one-shot `db-init` | ports 80 and 443 only; `/realms/master` and `/admin` answer 404 |
+| `sharewise-app` (t3.small, 10.20.1.4) | Caddy (HTTPS), frontend (the gateway), backend (the modulith), Keycloak, RabbitMQ | ports 80 and 443 only; `/realms/master` and `/admin` answer 404; RabbitMQ (5672) only from the services VM |
+| `sharewise-services` (t3.small, 10.20.1.6) | every service moved out of the modulith, the one-shot `db-init` | nothing; the services' ports (8081 to 8085) only from the app VM |
 | `sharewise-data` (t3.micro) | Postgres with `sharewise`, `keycloak` and one database per service (`sharewise_<service>`) | nothing |
 
-**Services** (design `docs/specs/2026-12-20-microservices-deployment/design.md`). `deploy/app/services.env` names the
+**Services** (design `docs/specs/2026-12-20-microservices-deployment/design.md`). The AWS Free Plan launches only
+free-tier-eligible instance types (t3.micro, t3.small, c7i-flex.large, m7i-flex.large, and the t4g ones): check before
+changing a VM type. `deploy/services/services.env` names the
 image tag of every service moved out of the modulith; a release is a pull request that changes its line, and its e2e
 run starts exactly those images. `db-init` creates each service's database and user on the data VM on every deploy and
 sets their passwords from `/opt/sharewise/.env` (Terraform made them). How a module moves: `docs/moving/README.md`.
@@ -207,7 +210,7 @@ then the app VM, through SSM Run Command (no SSH, no port 22) and waits until `/
 requests never deploy, and the AWS role accepts only `main` of this repository. One rollout runs at a time; the newest
 commit wins. `ci-passed` does not wait for the deploy: look at the `deploy` job of the `main` run.
 
-**Money.** The account runs on the AWS Free Plan credit ($157 on 20.12.26, about $55 a month for both VMs, so until
+**Money.** The account runs on the AWS Free Plan credit ($157 on 20.12.26, about $56 a month for the three VMs, so until
 about mid-March 2027). Production stays up during the move (design 2026-12-20). Check what is left:
 `aws freetier get-account-plan-state --region us-east-1`. When the credit or the plan ends (29.05.2027 at the
 latest), AWS closes the account and the app is gone (design F11). A budget alert at $20 and $40 a month is set by hand

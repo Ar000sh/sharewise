@@ -40,7 +40,7 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 7. **The modulith side, in `sharewise`, one pull request:**
    - where the modulith called your module or listened to its events, it now sends or receives the matching message through the library; where your module listened to the modulith's events, the modulith publishes them through its outbox;
    - delete the module from `backend/`;
-   - your image tag in `deploy/app/services.env`; your compose entry in `deploy/app/compose.yml` (copy the commented `expense` block there) and in `docker-compose.ci.yml` (its header says what it needs); `<SERVICE>_URL` for the frontend in both; your paths in `SERVICE_ROUTES` (`frontend/src/lib/backend.ts`) with a test;
+   - your image tag in `deploy/services/services.env`; your compose entry in `deploy/services/compose.yml` (copy the commented `expense` block there; your service runs on the services VM) and in `docker-compose.ci.yml` (its header says what it needs); `<SERVICE>_URL` for the frontend in `deploy/app/compose.yml` (`http://10.20.1.6:<port>`) and in `docker-compose.ci.yml`; your paths in `SERVICE_ROUTES` (`frontend/src/lib/backend.ts`) with a test;
    - the e2e run must stay green: it runs the modulith with every service moved so far.
 8. **After the merge and its deploy: reset production's app data.** Actions → `production-reset` → Run workflow on `main`, type `reset`. Your new database is empty and your read copies know no groups yet; everyone starts over, logins stay (RUNNING.md, Production).
 

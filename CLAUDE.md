@@ -32,7 +32,7 @@
 | HTTP interface changes | `/contract-change` |
 | New aggregate operation | `/backend:domain-operation` |
 | Before merging a branch | `/review-branch` (conventions, duplication, diagram names, fresh reviewer), then `/review-doc` (the short jump-start guide `docs/review/<feature>/REVIEW.md` for the user's own review), then the pull request |
-| Moving a module into its service | `docs/moving/README.md`: messages agreed in `messages.md` first, the module's code in its repository, then one pull request here for the modulith side, compose, gateway and `deploy/app/services.env`; reset production's app data after the merge |
+| Moving a module into its service | `docs/moving/README.md`: messages agreed in `messages.md` first, the module's code in its repository, then one pull request here for the modulith side, compose, gateway and `deploy/services/services.env`; reset production's app data after the merge |
 | A module or exercise is done | `/edge-case-probe` attack mode, then `/hand-in exN` |
 | End of an exercise, or something went badly | `/retro` (manual) |
 
