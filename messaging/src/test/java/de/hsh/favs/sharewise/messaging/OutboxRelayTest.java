@@ -1,0 +1,122 @@
+package de.hsh.favs.sharewise.messaging;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The relay against a real broker. No receiver runs here (no handler is registered), so
+ * the tests read the queue themselves.
+ */
+@SpringBootTest(properties = "sharewise.messaging.receiver-enabled=false")
+@Import(Containers.class)
+class OutboxRelayTest {
+
+	@Autowired
+	Outbox outbox;
+
+	@Autowired
+	OutboxRelay relay;
+
+	@Autowired
+	RabbitTemplate rabbit;
+
+	@Autowired
+	AmqpAdmin admin;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@Autowired
+	TransactionTemplate tx;
+
+	@Autowired
+	JsonMapper json;
+
+	@BeforeEach
+	void emptyOutboxAndQueue() {
+		jdbc.update("DELETE FROM outbox");
+		admin.purgeQueue("test.events");
+	}
+
+	@Test
+	void anUnsentRowIsSentWithItsHeadersAndMarked() {
+		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
+
+		assertThat(relay.relayOnce()).isEqualTo(1);
+
+		Message message = rabbit.receive("test.events", 5_000);
+		assertThat(message).isNotNull();
+		Map<String, Object> headers = message.getMessageProperties().getHeaders();
+		assertThat(headers).containsEntry(MessageHeaders.MESSAGE_ID, id.toString())
+			.containsEntry(MessageHeaders.MESSAGE_TYPE, "test.happened")
+			.containsEntry(MessageHeaders.MESSAGE_VERSION, 1)
+			.containsKey(MessageHeaders.OCCURRED_AT);
+		assertThat(json.readTree(message.getBody())).isEqualTo(json.readTree("{\"a\":1}"));
+		assertThat(
+				jdbc.queryForObject("SELECT sent_at IS NOT NULL FROM outbox WHERE message_id = ?", Boolean.class, id))
+			.isTrue();
+	}
+
+	@Test
+	void aRowSentButNotMarkedIsSentAgainWithTheSameId() {
+		UUID id = tx.execute(status -> outbox.event("test.happened", 1, Map.of("a", 1)));
+		relay.relayOnce();
+		jdbc.update("UPDATE outbox SET sent_at = NULL WHERE message_id = ?", id);
+
+		relay.relayOnce();
+
+		Message first = rabbit.receive("test.events", 5_000);
+		Message second = rabbit.receive("test.events", 5_000);
+		assertThat(first.getMessageProperties().getHeaders()).containsEntry(MessageHeaders.MESSAGE_ID, id.toString());
+		assertThat(second.getMessageProperties().getHeaders()).containsEntry(MessageHeaders.MESSAGE_ID, id.toString());
+	}
+
+	@Test
+	void rowsAreSentInTheOrderTheyWereAdded() {
+		List<String> added = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			int n = i;
+			added.add(tx.execute(status -> outbox.event("test.happened", 1, Map.of("n", n))).toString());
+		}
+
+		relay.relayOnce();
+
+		List<Object> received = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			received.add(rabbit.receive("test.events", 5_000)
+				.getMessageProperties()
+				.getHeaders()
+				.get(MessageHeaders.MESSAGE_ID));
+		}
+		assertThat(received).containsExactlyElementsOf(added);
+	}
+
+	@Test
+	void aRowTheBrokerDidNotConfirmStaysUnsent() {
+		UUID id = UUID.randomUUID();
+		jdbc.update("""
+				INSERT INTO outbox (message_id, exchange, routing_key, type, version, payload, occurred_at)
+				VALUES (?, 'missing', 'x', 'test.happened', 1, '{}'::jsonb, now())""", id);
+
+		assertThat(relay.relayOnce()).isZero();
+
+		assertThat(jdbc.queryForObject("SELECT sent_at IS NULL FROM outbox WHERE message_id = ?", Boolean.class, id))
+			.isTrue();
+	}
+
+}
