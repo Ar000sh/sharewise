@@ -14,7 +14,7 @@
 
 | PR | Repository, branch | Tasks | Merge when |
 |---|---|---|---|
-| #36 | `sharewise`, `chore/expense-rejected-title` | done | expense's and group's owners said yes |
+| #36 | `sharewise`, `chore/expense-rejected-title` | done | merged 22.12 |
 | A | `sharewise`, `feature/notification-contract` (cut from `feature/move-notification`, so design and plan reach `main` with it) | 1, 2 | green, user's yes |
 | B | `sharewise-notification`, `feature/move-notification` | 3 to 7 | green, #36 and A merged, user's yes |
 | C | `sharewise`, `feature/move-notification` (rebased on `main` after A) | 8 to 13 | e2e green, user's yes |

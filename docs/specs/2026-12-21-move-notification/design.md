@@ -146,7 +146,7 @@ Renaming `actor` breaks the contract. It is safe because the only client is our 
 
 ## 9. Order of the work
 
-1. Pull request in `sharewise`: `title` in `expense.rejected` and the exact meaning of `activeMembers` (`messages.md`, #36). Waits for the yes of expense's and group's owners.
+1. Pull request in `sharewise`: `title` in `expense.rejected` and the exact meaning of `activeMembers` (`messages.md`, #36). Merged 22.12.
 2. Pull request in `sharewise`: step 1 of the contract (section 6), the domain diagram, this design and the plan. Nothing a user sees changes.
 3. Pull request in `sharewise-notification`: the service. After the merge its image exists, but nothing uses it yet.
 4. Pull request in `sharewise`, **the switch**: step 2 of the contract as the first commit, then the names endpoint, the outbox listeners, the frontend, deleting the module, the compose entries, `NOTIFICATION_URL`, `NOTIFICATION_TAG`, `RUNNING.md` and the conventions. The e2e run must be green.
