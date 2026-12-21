@@ -14,9 +14,11 @@ import org.springframework.context.ApplicationEventPublisher;
  * {@code ProcessedMessages} as today. So one message can reach several modules
  * ({@code expense.recorded} for settlement and notification) and each does its work once.
  * <p>
- * A move adds one subclass per message type the modulith receives, in the module that
- * listens to it, and the type under {@code sharewise.messaging.consumes}
- * (docs/moving/README.md, step 7).
+ * A move adds one subclass per message type the modulith receives, in the moved module's
+ * shell (its {@code api} with the event records, and {@code application} with these
+ * handlers; conventions 01, section 5), and the type under
+ * {@code sharewise.messaging.consumes} (docs/moving/README.md, step 7). One handler per
+ * type, also when several modules listen to it.
  *
  * @param <P> the record the body of the message is read into
  */
