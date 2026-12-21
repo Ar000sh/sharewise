@@ -16,8 +16,8 @@ httpOnly cookie.
 ## Start everything
 
 ```sh
-# 1. Database (Postgres 17 on :5432) and Keycloak (on :8180)
-docker compose up -d db keycloak
+# 1. Database (Postgres 17 on :5432), Keycloak (on :8180) and RabbitMQ (on :5672, page on :15672)
+docker compose up -d db keycloak rabbitmq
 #    Keycloak needs a moment. Wait until this URL answers with JSON:
 #    http://localhost:8180/realms/sharewise/.well-known/openid-configuration
 
@@ -138,7 +138,7 @@ Three people register on Keycloak's registration page in three browsers, share a
 up (Carol reports a payment, Alice confirms it in her inbox, the plan shrinks to Bob's debt); a second test covers a
 wrong password, sign-out and the redirect to sign-in.
 ```sh
-docker compose up -d db keycloak                # the realm allows http://localhost:3100, the port of the e2e frontend
+docker compose up -d db keycloak rabbitmq       # the realm allows http://localhost:3100, the port of the e2e frontend
 (cd backend && ./mvnw spring-boot:run)          # leave running
 cd frontend
 npx playwright install chromium                 # once
@@ -165,7 +165,7 @@ Build and run the images yourself (the settings come from environment variables,
 ```sh
 docker build -t sharewise-backend backend
 docker build -t sharewise-frontend frontend
-docker compose up -d db keycloak
+docker compose up -d db keycloak rabbitmq
 docker run --rm -d --network host sharewise-backend              # :8080, defaults of application.yml
 docker run --rm -d --network host -e PORT=3100 -e APP_URL=http://localhost:3100 -e BACKEND_URL=http://localhost:8080 \
   -e KEYCLOAK_ISSUER=http://localhost:8180/realms/sharewise -e KEYCLOAK_CLIENT_ID=sharewise-web sharewise-frontend
