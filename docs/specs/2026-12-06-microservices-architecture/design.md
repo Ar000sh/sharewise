@@ -1,10 +1,25 @@
 # ShareWise as microservices: the architecture
 
-**Date:** 06.12.26 · **Status:** decided in discussion with the user on 06.12; deployment and hosting are open (section 12); the way there was decided on 20.12 · **For:** P3 on 15.12.26 (the architecture), built for the final presentation in January 2027 · **Page for the team:** artifact "ShareWise microservices target"
+**Date:** 06.12.26 · **Status:** decided in discussion with the user on 06.12; the way there, the messages, the HTTP contract and the hosting were decided on 20. and 21.12 (section 0) · **For:** P3 on 15.12.26 (the architecture), built for the final presentation in January 2027 · **Page for the team:** artifact "ShareWise microservices target"
 
 **Convention:** "(slides)" marks what comes from the lecture (`07 Microservices`, `08 Microservices patterns`). Everything else is our design. "(new)" marks a name the domain diagram does not have yet; it goes into the diagram before code uses it.
 
 Supersedes the proposals in `docs/notes/2026-12-05-microservices-considerations.md` where they differ (a membership copy for writes, Spring Modulith externalization, gateway adding names). A membership copy for reads only came back on 07.12 (section 3).
+
+## 0. Where things stand (21.12.26): the base for the team
+
+This design is the main reference for everybody who moves a module. It is completed by:
+
+| What | Where | Status |
+|---|---|---|
+| Every message between the services, with fields and routing keys | `docs/specs/2026-12-20-microservices-tooling/messages.md` | **agreed 21.12** (taken as drafted); changed only by pull request in `sharewise` |
+| The HTTP interface | `docs/api/openapi.yaml` in `sharewise`: **the gateway's contract for all services** (decided 21.12) | a service's paths change there, contract first, as today |
+| How a move works, the rules, the traps | `docs/moving/README.md` | for everybody who moves a module |
+| The shared tools (messaging library, service template, the way there) | `docs/specs/2026-12-20-microservices-tooling/design.md` | built |
+| Production: the app VM, the services VM, the data VM, ports, releases, the reset after a move | `docs/specs/2026-12-20-microservices-deployment/design.md` | built |
+| The names | `docs/domain/ShareWise_Domain_Model.drawio` (note "Messages between services") | decided 21.12 |
+
+Where this document and those disagree, the later decision wins. Changed on 21.12 in this document too: section 6 (one `messages.md` instead of a message contract per repository), section 9 (one gateway `openapi.yaml` instead of one per service), section 12 (hosting).
 
 ## 1. Intent
 
@@ -157,7 +172,7 @@ RabbitMQ delivers at least once. Every service has a `processed_messages` table 
 **Built already in the modulith** (`docs/specs/2026-12-19-uniform-duplicate-rule/design.md`): every event carries a `messageId`, and every listener claims it in its module's `<module>_processed_messages` table through `ProcessedMessages` in `shared`; notification's content key is gone. At extraction the id moves from the event record into the message header, and the receiver reads it from there; the claim stays as it is. settlement keeps its booked-once check and `settlement_ledger_entry_once` as the rule that a fact is booked once (R14), which also catches a fact re-sent under a new id (a message requeued from a dead-letter queue, a saga retry); the query "is this expense booked" serves the saga too. Cleanup still to come: `republish-outstanding-events-on-restart` goes with our own outbox, newest-wins on the balance flag with the saga. The status rule "only PENDING can be confirmed or rejected" stays; it is a rule, not duplicate protection.
 
 ### Format and contract
-JSON. Type, version and message id in the headers, never a Java class name. Each sender keeps the contract of its messages in its repository next to its `openapi.yaml`. **Only compatible changes:** add fields, never remove or rename them; a breaking change is a new version, and the old one keeps being sent until every receiver has moved (slides: asynchrony does not remove schema coupling).
+JSON. Type, version and message id in the headers, never a Java class name. The contract of every message is `docs/specs/2026-12-20-microservices-tooling/messages.md` in `sharewise`, one file for all senders and receivers (decided 21.12). **Only compatible changes:** add fields, never remove or rename them; a breaking change is a new version, and the old one keeps being sent until every receiver has moved (slides: asynchrony does not remove schema coupling).
 
 ### Inside settlement
 Today a confirmed payment and a waiver are booked by settlement listening to its own events, in a second transaction. Without Spring Modulith this must still never lose a booking: either book in the same transaction or route the event through settlement's own outbox. Left to the builder.
@@ -188,10 +203,10 @@ The numbers are first values, to be measured. Approach considered for approvals:
 
 | Repository | Contents | Pipeline |
 |---|---|---|
-| `sharewise-account`, `-group`, `-expense`, `-settlement`, `-notification` | one service, its `openapi.yaml`, its message contract | test, build, publish its image |
+| `sharewise-account`, `-group`, `-expense`, `-settlement`, `-notification` | one service; its HTTP paths and messages are specified in `sharewise` (`docs/api/openapi.yaml`, `messages.md`) | test, build, publish its image |
 | `sharewise` (this repository, decided 20.12) | Next.js (the gateway), Terraform, compose files, deploy, the library `messaging/` (outbox, relay, inbox, message envelope), the service template; until the end of the move also the shrinking modulith | as today; the library is released by tag through JitPack; the e2e run covers the modulith plus every service moved out |
 
-Approach considered: one repository with all services (one pull request for sender and receiver). **Chosen: separate repositories for the services**, so each service is built and released on its own; the price is the compatibility rule for contracts. What stays common to all (frontend, infrastructure, library, template) stays here, where the team already integrates (`docs/specs/2026-12-20-microservices-tooling/design.md`). The frontend generates its types from the five `openapi.yaml`. The e2e run of this repository, against the current images of all services, replaces today's single-pipeline e2e.
+Approach considered: one repository with all services (one pull request for sender and receiver). **Chosen: separate repositories for the services**, so each service is built and released on its own; the price is the compatibility rule for contracts. What stays common to all (frontend, infrastructure, library, template) stays here, where the team already integrates (`docs/specs/2026-12-20-microservices-tooling/design.md`). The frontend generates its types from the one `docs/api/openapi.yaml`, the gateway's contract for all services (decided 21.12: approach considered, one `openapi.yaml` per service repository, which needs tooling to merge five files and lets them drift apart). The e2e run of this repository, against the current images of all services, replaces today's single-pipeline e2e.
 
 Data: one database per service with its own user, no rights on the others (slides: database per service). Little shared code: only `sharewise-messaging`; `Money` and the ids are copied into the services that need them.
 
@@ -216,10 +231,10 @@ Data: one database per service with its own user, no rights on the others (slide
 | notification down | entries wait in its queue |
 
 ## 11. New names for the domain diagram (before code)
-Expense status PENDING and REJECTED; the pending change of a correction or removal; the payment's state while waiting for the check; membership status LEAVING; commands CheckExpense, CheckPayment, ConfirmZeroBalance; replies GroupFacts, ZeroBalanceConfirmed, BalanceNotZero, NotYet; events ExpenseRejected and the payment rejection; the approval list; the read copy of the memberships in expense and settlement; notification types for "not recorded" and for the saga results (left, removed, archived, not possible); the error code for "a change is being checked" (409). All names here are proposals until they are in the diagram.
+Expense status PENDING and REJECTED; the pending change of a correction or removal; the payment's state while waiting for the check; membership status LEAVING; commands CheckExpense, CheckPayment, ConfirmZeroBalance; replies GroupFacts, ZeroBalanceConfirmed, BalanceNotZero, NotYet; events ExpenseRejected and the payment rejection; the approval list; the read copy of the memberships in expense and settlement; notification types for "not recorded" and for the saga results (left, removed, archived, not possible); the error code for "a change is being checked" (409). The message names are decided (21.12, `messages.md`, the diagram's note); the statuses (PENDING, REJECTED, LEAVING) and the error code go into the diagram with the move that builds them.
 
 ## 12. Open
-- **Deployment and hosting**: how many VMs, where gateway, RabbitMQ and the databases run, memory (five JVMs, Keycloak, RabbitMQ: roughly 2.5 to 3.5 GB, an estimate) and cost.
+- ~~Deployment and hosting~~ **decided 20. and 21.12**: an app VM (gateway, Keycloak, RabbitMQ, the modulith), a services VM (the five services) and the data VM (one Postgres, one database per service); see `docs/specs/2026-12-20-microservices-deployment/design.md`.
 - ~~The way there~~ **decided 20.12**: shared tooling first, then everyone moves their module out at the same time while the modulith shrinks (parallel strangler); see `docs/specs/2026-12-20-microservices-tooling/design.md`. Still open: the date of the final presentation.
 - ~~Where the cross-service e2e run lives~~ **decided 20.12**: in this repository's CI.
 - **Review**: `/design-review` (statuses, events, service split) before the plan.

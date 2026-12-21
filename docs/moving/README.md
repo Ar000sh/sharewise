@@ -27,14 +27,14 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 
 ## The move, step by step
 
-1. **Agree on your messages first.** `docs/specs/2026-12-20-microservices-tooling/messages.md` lists every message between the services. Talk to the people whose services send to you or receive from you before you build; the names marked (new) still need everybody's yes. A change there is a pull request here.
+1. **Build against the agreed messages.** `docs/specs/2026-12-20-microservices-tooling/messages.md` is the contract of every message between the services (agreed 21.12). Need a change? Open a pull request here and get a yes from the people on the other side first.
 2. **Copy the module in.** Copy the module's packages (`api`, `domain`, `application`, `persistence`, `web`) into your repository under `de.hsh.favs.sharewise.<service>`, its migrations into `src/main/resources/db/migration` after `V1` (keep their numbers), its tests into `src/test`. Copy what you use from `shared` (`Money`, the ids) into your service; there is no shared code but the messaging library.
 3. **Replace what crossed the module border** (architecture design, sections 3 to 5):
    - a call to another module's `api` port → a command and its reply, a read copy fed by events, or data the page asks the other service for through the gateway;
    - `ApplicationEventPublisher` for an event other services need → `outbox.event(type, 1, payload)` in the same transaction as the data;
    - an `@ApplicationModuleListener` for another module's event → a `MessageHandler` in `application` for that type (one per type and version), and the type under `sharewise.messaging.consumes`;
    - the event record's `messageId` → the header `message-id`; the library claims it for you, do not claim twice.
-4. **Your HTTP interface.** Your service gets its own `openapi.yaml` with the paths it now serves; contract first, in its own commit, as here (`/contract-change`).
+4. **Your HTTP interface.** It stays in `docs/api/openapi.yaml` in `sharewise`, the gateway's contract for all services (decided 21.12): a change to your paths (e.g. 202 instead of 201) is a pull request there, contract first, in its own commit (`/contract-change`), before your service implements it.
 5. **Delete the template's example** (`PingService`, `PingHandler`, `PingRoundTripTest`, `template.pinged`) once your own code sends and receives.
 6. **Green in your repository:** `./mvnw verify`, then a pull request; `main` takes no direct push.
 7. **The modulith side, in `sharewise`, one pull request:**
