@@ -45,6 +45,8 @@ services:
       - "15672:15672"
     volumes:
       - sharewise-rabbitmq:/var/lib/rabbitmq
+      # guest may log in from the host, where the modulith and the services run (local and CI only).
+      - ./docker/rabbitmq/local.conf:/etc/rabbitmq/conf.d/20-local.conf:ro
 
 volumes:
   sharewise-db:
