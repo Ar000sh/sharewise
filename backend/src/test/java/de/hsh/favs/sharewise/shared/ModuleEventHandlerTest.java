@@ -50,13 +50,14 @@ class ModuleEventHandlerTest {
 	void aReceivedMessageReachesTheModuleListenerAsItsEvent() {
 		// given
 		UUID id = UUID.randomUUID();
+		Instant occurredAt = Instant.parse("2026-12-21T10:15:30Z");
 
 		// when
-		rabbit.send("sharewise.events", "modulith.test-happened", message(id, "{\"text\":\"hello\"}"));
+		rabbit.send("sharewise.events", "modulith.test-happened", message(id, occurredAt, "{\"text\":\"hello\"}"));
 
 		// then
 		await().until(() -> listener.received().size() == 1);
-		assertThat(listener.received().get(0)).isEqualTo(new TestHappened(new MessageId(id), "hello"));
+		assertThat(listener.received().get(0)).isEqualTo(new TestHappened(new MessageId(id), "hello", occurredAt));
 	}
 
 	@Test
@@ -65,26 +66,26 @@ class ModuleEventHandlerTest {
 		UUID id = UUID.randomUUID();
 
 		// when
-		rabbit.send("sharewise.events", "modulith.test-happened", message(id, "{\"text\":\"once\"}"));
-		rabbit.send("sharewise.events", "modulith.test-happened", message(id, "{\"text\":\"once\"}"));
+		rabbit.send("sharewise.events", "modulith.test-happened", message(id, Instant.now(), "{\"text\":\"once\"}"));
+		rabbit.send("sharewise.events", "modulith.test-happened", message(id, Instant.now(), "{\"text\":\"once\"}"));
 
 		// then
 		await().until(() -> listener.received().size() == 1);
 		await().during(Duration.ofSeconds(1)).until(() -> listener.received().size() == 1);
 	}
 
-	private static Message message(UUID id, String body) {
+	private static Message message(UUID id, Instant occurredAt, String body) {
 		return MessageBuilder.withBody(body.getBytes(StandardCharsets.UTF_8))
 			.setContentType(MessageProperties.CONTENT_TYPE_JSON)
 			.setHeader("message-id", id.toString())
 			.setHeader("message-type", "modulith.test-happened")
 			.setHeader("message-version", 1)
-			.setHeader("occurred-at", Instant.now().toString())
+			.setHeader("occurred-at", occurredAt.toString())
 			.build();
 	}
 
-	/** The event a module would know, as a record with its message id first. */
-	record TestHappened(MessageId messageId, String text) {
+	/** The event a module would know: its message id first, the time it happened last. */
+	record TestHappened(MessageId messageId, String text, Instant occurredAt) {
 	}
 
 	/** The body as the sending service writes it. */
@@ -99,8 +100,8 @@ class ModuleEventHandlerTest {
 		}
 
 		@Override
-		protected Object toEvent(HappenedPayload payload, MessageId messageId) {
-			return new TestHappened(messageId, payload.text());
+		protected Object toEvent(HappenedPayload payload, MessageId messageId, Instant occurredAt) {
+			return new TestHappened(messageId, payload.text(), occurredAt);
 		}
 
 	}

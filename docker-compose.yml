@@ -1,5 +1,5 @@
-# Local development database, identity provider and message broker. Start with: docker compose up -d db keycloak
-# (add rabbitmq when working on messaging/, service-template/ or a service)
+# Local development database, identity provider and message broker. Start with: docker compose up -d db keycloak rabbitmq
+# (the backend connects to RabbitMQ since 21.12.26; without it, it logs a warning every few seconds and its health is DOWN)
 services:
   # Identity provider. Start with: docker compose up -d keycloak
   # Admin console http://localhost:8180 (admin/admin is for local development ONLY).

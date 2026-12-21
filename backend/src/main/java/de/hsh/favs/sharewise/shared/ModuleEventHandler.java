@@ -2,6 +2,7 @@ package de.hsh.favs.sharewise.shared;
 
 import de.hsh.favs.sharewise.messaging.IncomingMessage;
 import de.hsh.favs.sharewise.messaging.MessageHandler;
+import java.time.Instant;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -40,13 +41,16 @@ public abstract class ModuleEventHandler<P> implements MessageHandler {
 
 	@Override
 	public void handle(IncomingMessage message) {
-		events.publishEvent(toEvent(message.payload(payloadType), new MessageId(message.messageId())));
+		events.publishEvent(
+				toEvent(message.payload(payloadType), new MessageId(message.messageId()), message.occurredAt()));
 	}
 
 	/**
 	 * The module event the message stands for, with the message's id as its
-	 * {@link MessageId}, so the module listeners' claims see the same id the sender made.
+	 * {@link MessageId}, so the module listeners' claims see the same id the sender made,
+	 * and the time from its header {@code occurred-at} as the event's {@code occurredAt}
+	 * (messages carry both as headers, not in the body: messages.md).
 	 */
-	protected abstract Object toEvent(P payload, MessageId messageId);
+	protected abstract Object toEvent(P payload, MessageId messageId, Instant occurredAt);
 
 }
