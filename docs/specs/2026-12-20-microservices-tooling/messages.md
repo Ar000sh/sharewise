@@ -35,7 +35,7 @@ groupName travels in the events because notification no longer asks group for na
 | `expense.recorded` | ExpenseRecorded | expenseId, groupId, groupName (added), paidBy, recordedBy, totalAmount, shares | settlement (book), notification |
 | `expense.corrected` | ExpenseCorrected | expenseId, groupId, groupName (added), revisionId, correctedBy, previousPaidBy, previousTotalAmount, previousShares, paidBy, totalAmount, shares | settlement, notification |
 | `expense.removed` | ExpenseRemoved | expenseId, groupId, groupName (added), removalId, removedBy, paidBy, totalAmount, shares | settlement, notification |
-| `expense.rejected` (new) | — | expenseId, groupId, groupName, bookingReference, change (`RECORD`, `CORRECT`, `REMOVE`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | group (clean the approval list), notification ("Dinner was not recorded: <reason>") |
+| `expense.rejected` (new) | — | expenseId, groupId, groupName, title (as the actor entered it; for `REMOVE` the expense's title), bookingReference, change (`RECORD`, `CORRECT`, `REMOVE`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | group (clean the approval list), notification ("Dinner was not recorded: <reason>") |
 
 Only confirmed changes are published as recorded, corrected or removed (architecture design, section 4).
 
