@@ -115,7 +115,7 @@ resource "aws_security_group" "data" {
 # services on their fixed ports, nothing else and nobody else.
 resource "aws_security_group" "services" {
   name        = "sharewise-services"
-  description = "The services' ports from the app VM only"
+  description = "The ports of the services from the app VM only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
