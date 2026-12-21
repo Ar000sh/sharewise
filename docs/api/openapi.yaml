@@ -57,6 +57,40 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
+  /users:
+    get:
+      tags: [account]
+      operationId: listUsers
+      summary: >
+        The names of people by their ids. For services that store only ids (the notification service): the page asks
+        here for the names it shows.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items: { type: string, format: uuid }
+          description: Comma-separated user ids.
+          example: ["aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-000000000002"]
+      responses:
+        "200":
+          description: One entry per known person, in no fixed order. An id nobody has is left out.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UserSummary" }
+              example:
+                - { userId: "aaaaaaaa-0000-0000-0000-000000000001", displayName: Alice, username: alice }
+                - { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, username: bob }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
   /groups:
     get:
       tags: [group]
@@ -1334,7 +1368,7 @@ components:
 
     NotificationType:
       type: string
-      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, MEMBER_REMOVED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED, EXPENSE_CORRECTED, EXPENSE_REMOVED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED]
+      enum: [MEMBER_JOINED, INVITATION_DECLINED, MEMBER_PROMOTED, MEMBER_REMOVED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, DEBT_WAIVED, EXPENSE_RECORDED, EXPENSE_CORRECTED, EXPENSE_REMOVED, GROUP_CLOSED, GROUP_REOPENED, GROUP_ARCHIVED, MEMBER_LEFT, EXPENSE_REJECTED, PAYMENT_NOT_RECORDED, MEMBERSHIP_CHANGE_REFUSED]
       description: >
         PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the
         debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the
@@ -1347,7 +1381,13 @@ components:
         settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until
         02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved
         in the expense (payer and participants of the old and the new version) except the person who changed it; the
-        actor is that person and the reference is the expense. A payment waiting for an answer is not an entry (see
+        actor is that person and the reference is the expense. The last four are sent by the notification service only
+        and tell people about their own action, so they have no actor. MEMBER_LEFT confirms that the person left the
+        group; the reference is that person. EXPENSE_REJECTED: recording, correcting or removing an expense (change)
+        did not go through; the reference is the expense. PAYMENT_NOT_RECORDED: a payment or waiver (change) was not
+        recorded, which is not PAYMENT_REJECTED, where the creditor said no; the reference is the settlement payment.
+        MEMBERSHIP_CHANGE_REFUSED: leaving, removing a member or archiving (change) was refused; the reference is the
+        group. A payment waiting for an answer is not an entry (see
         GET /me/settlement-payments).
 
     Notification:
@@ -1358,7 +1398,14 @@ components:
         type: { $ref: "#/components/schemas/NotificationType" }
         occurredAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }
+        actorId:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            Who did it, null when nobody else did. Sent by the notification service; the name comes from GET /users.
+            Replaces actor.
         actor:
+          deprecated: true
           description: >
             Who did it (the person who joined or declined); null when the account cannot be resolved, or when nobody did
             it (a group archived automatically).
@@ -1373,7 +1420,23 @@ components:
         reference:
           type: string
           format: uuid
-          description: What the entry points at (the person who joined or was made admin, or the declined invitation).
+          description: >
+            What the entry points at (the person who joined or was made admin, or the declined
+            invitation; NotificationType says it for every type).
+        expenseTitle:
+          type: [string, "null"]
+          description: Sent by the notification service. The expense's title as it was typed; only for EXPENSE_REJECTED.
+        change:
+          type: [string, "null"]
+          description: >
+            Sent by the notification service. What was tried and did not happen: RECORD, CORRECT or REMOVE
+            (EXPENSE_REJECTED), PAYMENT or WAIVER (PAYMENT_NOT_RECORDED), LEAVE, REMOVE or ARCHIVE
+            (MEMBERSHIP_CHANGE_REFUSED); null for every other type.
+        reason:
+          type: [string, "null"]
+          description: >
+            Sent by the notification service. Why it did not happen: an error code of this contract, CHECK_TIMED_OUT or
+            TRY_AGAIN. A client must accept values it does not know. Null when nothing was refused.
 
     NotificationList:
       type: object
