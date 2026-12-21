@@ -1,8 +1,8 @@
 # Messages between the services (version 1)
 
-**Date:** 20.12.26 · **Status:** draft, to be agreed by the team before the split · **Design:** `design.md` section 7; the flows: `docs/specs/2026-12-06-microservices-architecture/design.md` sections 3 to 5
+**Date:** 20.12.26 · **Status:** agreed on 21.12 (taken as drafted); a change is a pull request in `sharewise` that both sides read · **Design:** `design.md` section 7; the flows: `docs/specs/2026-12-06-microservices-architecture/design.md` sections 3 to 5
 
-The shared list while the pairs of services still have to agree. At its move each sender copies its part into an `asyncapi.yaml` in its repository, and that file is the contract from then on. Names marked (new) are proposals until they are in the domain diagram (note "Messages between services" in `docs/domain/ShareWise_Domain_Model.drawio`).
+The one contract of every message between the services, for senders and receivers alike; it stays here, in `sharewise`, also after the moves. Names marked (new) did not exist in the modulith; they are in the domain diagram's note "Messages between services".
 
 ## Rules for every message
 - **Headers** (`messaging/README.md`): `message-id`, `message-type` (the type in the tables below), `message-version` (1), `occurred-at`, and `correlation-id` for commands and replies. The modulith's `messageId` field becomes the header; `occurredAt` becomes `occurred-at`. Neither is repeated in the body.
@@ -64,6 +64,6 @@ Not sent: `SettlementPaymentRecorded` and `AllBalancesSettled` (no receiver), `M
 
 group reports facts and does not decide; expense and settlement apply their rules to the facts as today (architecture design, section 4). A reply that arrives after its deadline is ignored by the asker.
 
-## Open for the team
-- The names marked (new), especially `settlement.payment-not-recorded` and `group.membership-change-refused`.
-- Whether `group.member-invited` is sent at all while nobody receives it (cheap to add later, a compatible change).
+## Decided on 21.12
+- The names marked (new) as written here.
+- `group.member-invited` is not sent while nobody receives it; adding it later is a compatible change.

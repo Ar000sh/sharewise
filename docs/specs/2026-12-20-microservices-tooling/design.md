@@ -98,7 +98,7 @@ Everyone moves their module out at the same time. After every merged pull reques
 
 ## 7. Message contracts before the split
 
-One file, `messages.md` in this folder, lists every message between services: type, version, sender, receivers, fields with their types, and for commands the reply. It covers the commands and replies of the architecture design (CheckExpense, GroupFacts, CheckPayment, ConfirmZeroBalance, ZeroBalanceConfirmed, BalanceNotZero, NotYet), the new events (ExpenseRejected, the payment rejection) and the existing events with what they must carry (member lists and group name for notification). The new names go into the domain diagram first. At its move each sender copies its part into an `asyncapi.yaml` in its repository, next to its `openapi.yaml`, and that file is the contract from then on. (my call)
+One file, `messages.md` in this folder, lists every message between services: type, version, sender, receivers, fields with their types, and for commands the reply. It covers the commands and replies of the architecture design (CheckExpense, GroupFacts, CheckPayment, ConfirmZeroBalance, ZeroBalanceConfirmed, BalanceNotZero, NotYet), the new events (ExpenseRejected, the payment rejection) and the existing events with what they must carry (member lists and group name for notification). The new names go into the domain diagram first. It stays the one contract of every message, also after the moves (decided 21.12, like the one gateway `openapi.yaml`): one place to read, one pull request to change, no copies that drift apart.
 
 ## 8. Failure modes of the tooling
 
