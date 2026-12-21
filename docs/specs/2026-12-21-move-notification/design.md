@@ -1,6 +1,6 @@
 # Moving notification into its service
 
-**Date:** 21.12.26 · **Status:** draft for the user's approval, revised after three independent reviews (section 13) · **Service:** `Ar000sh/sharewise-notification`, port 8085, database `sharewise_notification` · **Builds on:** the architecture (`docs/specs/2026-12-06-microservices-architecture/design.md`), the message contract (`docs/specs/2026-12-20-microservices-tooling/messages.md`), the move guide (`docs/moving/README.md`)
+**Date:** 21.12.26 · **Status:** approved 21.12, after three independent reviews (section 13) · **Service:** `Ar000sh/sharewise-notification`, port 8085, database `sharewise_notification` · **Builds on:** the architecture (`docs/specs/2026-12-06-microservices-architecture/design.md`), the message contract (`docs/specs/2026-12-20-microservices-tooling/messages.md`), the move guide (`docs/moving/README.md`)
 
 **Convention:** "(slides)" comes from the lecture; "(decided)" is the user's decision; "(my call)" is a choice Claude made that the user can overrule.
 
@@ -85,7 +85,7 @@ All of it lies below `de.hsh.favs.sharewise.notification`; outside that package 
 ### Sending
 Three listeners, each in the module that publishes the event, so each is deleted with its module: `GroupOutboxListener` (8 types), `ExpenseOutboxListener` (3), `SettlementOutboxListener` (3). They send only what notification receives today plus `group.member-left`; the read copies' `group.created` comes with expense or settlement.
 
-**They are plain `@EventListener` methods** (my call, please confirm). They run inside the transaction that publishes the event, so the data, the outbox row and `activeMembers` belong to the same moment (slides: transactional outbox).
+**They are plain `@EventListener` methods** (decided). They run inside the transaction that publishes the event, so the data, the outbox row and `activeMembers` belong to the same moment (slides: transactional outbox).
 
 | Approach | Why (not) |
 |---|---|
@@ -114,7 +114,9 @@ Paths and status codes of `/notifications` stay. Changes:
 
 Renaming `actor` breaks the contract. It is safe because the only client is our frontend, which is released in the same pull request.
 
-**Order (my call, please confirm):** the service's rules want the contract merged before the service implements it. Here it is written first but merged with the switch, because until then the modulith answers `/notifications` in the old form and `main` would describe something that does not run.
+**Contract first, in two steps (decided: more in the contract breaks nothing, only removing does).**
+1. Merged before the service is built: everything new, only added. The new fields are optional and say that the notification service sends them; `actor` stays and is marked as deprecated. The regenerated types and the four new sentences come along, otherwise the next person who regenerates the types gets a type error in the inbox.
+2. With the switch: `actor` goes, the new fields become required, `group` is never null.
 
 ## 7. Frontend
 
@@ -140,21 +142,22 @@ Renaming `actor` breaks the contract. It is safe because the only client is our 
 3. **A test for the claim trap:** confirming a payment both books it in the ledger and writes the outbox row.
 4. **The e2e run** covers "Bob joined" and "Alice confirmed your payment" with names, through both processes. Its wait step also waits for `http://localhost:8085/actuator/health`.
 
-**Tokens in the service's tests (my call, please confirm).** The modulith's tests sign up real people in a Keycloak container (conventions 02, section 3). The service's repository has neither the realm file nor a sign-up. Its tests sign tokens with a key of their own, which the service accepts only in tests. The whole security chain still runs, including 401 for a wrong or missing token. Alternatives: a Keycloak container per service (slow, and a copy of the realm file to keep in step), or Spring's `jwt()` helper (shorter, but it skips the check of the token). Conventions 02 gets the rule for all services. The e2e run still uses real Keycloak tokens.
+**Tokens in the service's tests (decided).** The modulith's tests sign up real people in a Keycloak container (conventions 02, section 3). The service's repository has neither the realm file nor a sign-up. Its tests sign tokens with a key of their own, which the service accepts only in tests. The whole security chain still runs, including 401 for a wrong or missing token. Alternatives: a Keycloak container per service (slow, and a copy of the realm file to keep in step), or Spring's `jwt()` helper (shorter, but it skips the check of the token). Conventions 02 gets the rule for all services. The e2e run still uses real Keycloak tokens.
 
 ## 9. Order of the work
 
 1. Pull request in `sharewise`: `title` in `expense.rejected` and the exact meaning of `activeMembers` (`messages.md`, #36). Waits for the yes of expense's and group's owners.
-2. Pull request in `sharewise-notification`: the service. After the merge its image exists, but nothing uses it yet.
-3. Pull request in `sharewise`: the contract commit first, then the names endpoint, the outbox listeners, the frontend, deleting the module, the compose entries, `NOTIFICATION_URL`, `NOTIFICATION_TAG`, `RUNNING.md`, the conventions and the diagram. The e2e run must be green.
-4. **Check production before the reset.** The deploy only looks at `/login`, so it stays green when the service cannot start. Check: the service's health is UP, the queue `notification.events` has its 17 bindings and a consumer, the inbox opens without "Entries could not be loaded".
-5. The `production-reset` workflow. Then one real event: invite somebody, accept, and see the entry.
+2. Pull request in `sharewise`: step 1 of the contract (section 6), the domain diagram, this design and the plan. Nothing a user sees changes.
+3. Pull request in `sharewise-notification`: the service. After the merge its image exists, but nothing uses it yet.
+4. Pull request in `sharewise`, **the switch**: step 2 of the contract as the first commit, then the names endpoint, the outbox listeners, the frontend, deleting the module, the compose entries, `NOTIFICATION_URL`, `NOTIFICATION_TAG`, `RUNNING.md` and the conventions. The e2e run must be green.
+5. **Check production before the reset.** The deploy only looks at `/login`, so it stays green when the service cannot start. Check: the service's health is UP, the queue `notification.events` has its 17 bindings and a consumer, the inbox opens without "Entries could not be loaded".
+6. The `production-reset` workflow. Then one real event: invite somebody, accept, and see the entry.
 
-Every merge waits for the user. The contract commit is written before the service is built, on the branch of step 3.
+Every merge waits for the user.
 
 **Commits that belong together:** the regenerated `schema.d.ts` with the inbox change (the type check fails otherwise); deleting the module with `ConventionTests`, `ModularityTests`, `ProcessedMessagesTest` and `application.yml`.
 
-**Going back** is a revert of step 3: the modulith has its inbox again, before or after the reset. Afterwards the queue `notification.events` must be deleted by hand, because it stays bound and would fill up. **This works only until the next module moves:** once settlement is out, for example, the modulith no longer publishes its payments, and a restored inbox would miss them.
+**Going back** is a revert of step 4: the modulith has its inbox again, before or after the reset. Afterwards the queue `notification.events` must be deleted by hand, because it stays bound and would fill up. **This works only until the next module moves:** once settlement is out, for example, the modulith no longer publishes its payments, and a restored inbox would miss them.
 
 ## 10. Failure modes
 
@@ -195,4 +198,4 @@ Three independent read-only reviews (architecture, existing behaviour, rollout) 
 Left out on purpose: retries and a circuit breaker in the gateway, cleaning up the outbox table. Considered and kept: receiving the three types nobody sends yet, because the contract is agreed and the service then does not change with every other move.
 
 ## 14. Left to the builder
-Names of the handler and body records, the column lengths.
+Nothing that changes behaviour; names and signatures are in `plan.md`.
