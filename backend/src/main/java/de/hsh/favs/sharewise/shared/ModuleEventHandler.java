@@ -1,0 +1,52 @@
+package de.hsh.favs.sharewise.shared;
+
+import de.hsh.favs.sharewise.messaging.IncomingMessage;
+import de.hsh.favs.sharewise.messaging.MessageHandler;
+import org.springframework.context.ApplicationEventPublisher;
+
+/**
+ * Hands a message from a service moved out of the modulith to the modules still in it, as
+ * the Spring event it was (tooling design, section 3). The messaging library claims the
+ * message id once for the whole modulith and runs {@link #handle} in that claim's
+ * transaction; the event published there is saved by Spring Modulith's registry in the
+ * same transaction, and every module's listener then claims it in its own
+ * {@code ProcessedMessages} as today. So one message can reach several modules
+ * ({@code expense.recorded} for settlement and notification) and each does its work once.
+ * <p>
+ * A move adds one subclass per message type the modulith receives, in the module that
+ * listens to it, and the type under {@code sharewise.messaging.consumes}
+ * (docs/moving/README.md, step 7).
+ *
+ * @param <P> the record the body of the message is read into
+ */
+public abstract class ModuleEventHandler<P> implements MessageHandler {
+
+	private final String type;
+
+	private final Class<P> payloadType;
+
+	private final ApplicationEventPublisher events;
+
+	protected ModuleEventHandler(String type, Class<P> payloadType, ApplicationEventPublisher events) {
+		this.type = type;
+		this.payloadType = payloadType;
+		this.events = events;
+	}
+
+	@Override
+	public String type() {
+		return type;
+	}
+
+	@Override
+	public void handle(IncomingMessage message) {
+		events.publishEvent(toEvent(message.payload(payloadType), new MessageId(message.messageId())));
+	}
+
+	/**
+	 * The module event the message stands for, with the message's id as its
+	 * {@link MessageId}, so the module listeners' claims see the same id the sender made.
+	 */
+	protected abstract Object toEvent(P payload, MessageId messageId);
+
+}
