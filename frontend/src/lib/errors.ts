@@ -35,9 +35,16 @@ const MESSAGES: Record<string, string> = {
   SETTLEMENT_PAYMENT_NOT_FOUND: "This settlement payment does not exist.",
   PAYMENT_NOT_PENDING: "This settlement payment was already answered.",
   NOT_THE_CREDITOR: "Only the person who is owed can do this.",
+  CHECK_TIMED_OUT: "It could not be checked in time. Please try again.",
+  TRY_AGAIN: "Something else in the group is still being checked. Please try again later.",
   BACKEND_UNREACHABLE: "The server is not reachable right now. Please try again later.",
   NETWORK_ERROR: "Could not reach the server. Check your connection and try again.",
 };
+
+/** The text of a problem code. A service may send a code this page does not know yet, so that is no error. */
+export function textForCode(code: string | null | undefined): string {
+  return code && Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : "Please try again.";
+}
 
 /**
  * A readable message for an error: a plain text (a validation message of a form) as it is, else the known problem

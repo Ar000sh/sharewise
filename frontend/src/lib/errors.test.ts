@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
-import { messageFor } from "@/lib/errors";
+import { messageFor, textForCode } from "@/lib/errors";
 
 describe("messageFor", () => {
   it("mapsKnownCodesToReadableMessages", () => {
@@ -52,5 +52,19 @@ describe("messageFor", () => {
 
   it("handlesNonApiErrors", () => {
     expect(messageFor(new Error("x"))).toBe("Something went wrong.");
+  });
+});
+
+describe("textForCode", () => {
+  it.each([
+    ["GROUP_NOT_OPEN", "This group is closed for settlement or archived, so this is not possible right now."],
+    ["CHECK_TIMED_OUT", "It could not be checked in time. Please try again."],
+    ["TRY_AGAIN", "Something else in the group is still being checked. Please try again later."],
+    ["SOMETHING_NEW", "Please try again."],
+    ["toString", "Please try again."],
+    [null, "Please try again."],
+    [undefined, "Please try again."],
+  ])("of%s", (code, text) => {
+    expect(textForCode(code)).toBe(text);
   });
 });
