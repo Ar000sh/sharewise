@@ -27,7 +27,7 @@ The one contract of every message between the services, for senders and receiver
 | `group.archived` | GroupArchived | groupId, groupName (added), archivedBy, activeMembers (added) | notification |
 | `group.membership-change-refused` (new) | — | groupId, groupName, userId (who asked), change (`LEAVE`, `REMOVE`, `ARCHIVE`), reason (`BALANCE_NOT_ZERO`, `TRY_AGAIN`) | notification ("not possible: settle the balance first" / "try again later") |
 
-groupName travels in the events because notification no longer asks group for names (architecture design, section 3); groups cannot be renamed, so the name never goes stale. `activeMembers` replaces notification's call `membersExcept`. The read copies of expense and settlement keep groupName from `group.created`, so their own events can carry it too.
+groupName travels in the events because notification no longer asks group for names (architecture design, section 3); groups cannot be renamed, so the name never goes stale. `activeMembers` replaces notification's call `membersExcept`: it lists **all** active members at the moment of the change, including the person who acted; the receiver leaves that person out. The read copies of expense and settlement keep groupName from `group.created`, so their own events can carry it too.
 
 ### From expense
 | Type | Was | Body | Receivers |
@@ -35,7 +35,7 @@ groupName travels in the events because notification no longer asks group for na
 | `expense.recorded` | ExpenseRecorded | expenseId, groupId, groupName (added), paidBy, recordedBy, totalAmount, shares | settlement (book), notification |
 | `expense.corrected` | ExpenseCorrected | expenseId, groupId, groupName (added), revisionId, correctedBy, previousPaidBy, previousTotalAmount, previousShares, paidBy, totalAmount, shares | settlement, notification |
 | `expense.removed` | ExpenseRemoved | expenseId, groupId, groupName (added), removalId, removedBy, paidBy, totalAmount, shares | settlement, notification |
-| `expense.rejected` (new) | — | expenseId, groupId, groupName, bookingReference, change (`RECORD`, `CORRECT`, `REMOVE`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | group (clean the approval list), notification ("Dinner was not recorded: <reason>") |
+| `expense.rejected` (new) | — | expenseId, groupId, groupName, title (as the actor entered it; for `REMOVE` the expense's title), bookingReference, change (`RECORD`, `CORRECT`, `REMOVE`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | group (clean the approval list), notification ("Dinner was not recorded: <reason>") |
 
 Only confirmed changes are published as recorded, corrected or removed (architecture design, section 4).
 
