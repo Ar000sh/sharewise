@@ -63,7 +63,7 @@ paths:
       operationId: listUsers
       summary: >
         The names of people by their ids. For services that store only ids (the notification service): the page asks
-        here for the names it shows.
+        here for the names it shows. Served from the move of the notification module on.
       parameters:
         - name: ids
           in: query
@@ -1425,7 +1425,7 @@ components:
             invitation; NotificationType says it for every type).
         expenseTitle:
           type: [string, "null"]
-          description: Sent by the notification service. The expense's title as it was typed; only for EXPENSE_REJECTED.
+          description: Sent by the notification service. The expense's title as the person entered it (for REMOVE the title it has); only for EXPENSE_REJECTED.
         change:
           type: [string, "null"]
           description: >
