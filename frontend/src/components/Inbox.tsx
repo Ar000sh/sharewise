@@ -61,7 +61,7 @@ function describe(entry: Notification): string {
     case "MEMBER_LEFT":
       return `You left ${group}`;
     case "EXPENSE_REJECTED":
-      return `"${entry.expenseTitle}" was not ${NOT_DONE_TO_EXPENSE[entry.change ?? ""] ?? "saved"} in ${group}: ${textForCode(entry.reason)}`;
+      return `${entry.expenseTitle ? `"${entry.expenseTitle}"` : "An expense"} was not ${NOT_DONE_TO_EXPENSE[entry.change ?? ""] ?? "saved"} in ${group}: ${textForCode(entry.reason)}`;
     case "PAYMENT_NOT_RECORDED":
       return `Your ${entry.change === "WAIVER" ? "waiver" : "payment"} in ${group} was not recorded: ${textForCode(entry.reason)}`;
     case "MEMBERSHIP_CHANGE_REFUSED":

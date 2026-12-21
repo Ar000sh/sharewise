@@ -64,7 +64,7 @@ describe("textForCode", () => {
     ["toString", "Please try again."],
     [null, "Please try again."],
     [undefined, "Please try again."],
-  ])("of%s", (code, text) => {
+  ])("ofCode%sIsAlwaysReadable", (code, text) => {
     expect(textForCode(code)).toBe(text);
   });
 });

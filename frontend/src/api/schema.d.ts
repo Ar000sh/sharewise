@@ -29,7 +29,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The names of people by their ids. For services that store only ids (the notification service): the page asks here for the names it shows. */
+        /** The names of people by their ids. For services that store only ids (the notification service): the page asks here for the names it shows. Served from the move of the notification module on. */
         get: operations["listUsers"];
         put?: never;
         post?: never;
@@ -624,7 +624,7 @@ export interface components {
              * @description What the entry points at (the person who joined or was made admin, or the declined invitation; NotificationType says it for every type).
              */
             reference: string;
-            /** @description Sent by the notification service. The expense's title as it was typed; only for EXPENSE_REJECTED. */
+            /** @description Sent by the notification service. The expense's title as the person entered it (for REMOVE the title it has); only for EXPENSE_REJECTED. */
             expenseTitle?: string | null;
             /** @description Sent by the notification service. What was tried and did not happen: RECORD, CORRECT or REMOVE (EXPENSE_REJECTED), PAYMENT or WAIVER (PAYMENT_NOT_RECORDED), LEAVE, REMOVE or ARCHIVE (MEMBERSHIP_CHANGE_REFUSED); null for every other type. */
             change?: string | null;

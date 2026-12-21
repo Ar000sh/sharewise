@@ -499,6 +499,7 @@ describe("Inbox", () => {
     ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "RECORD", reason: "GROUP_NOT_OPEN" }, '"Dinner" was not recorded in Mallorca 2027: This group is closed for settlement or archived, so this is not possible right now.'],
     ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "CORRECT", reason: "CHECK_TIMED_OUT" }, '"Dinner" was not corrected in Mallorca 2027: It could not be checked in time. Please try again.'],
     ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "REMOVE", reason: "SOMETHING_NEW" }, '"Dinner" was not removed in Mallorca 2027: Please try again.'],
+    ["EXPENSE_REJECTED", { change: "RECORD", reason: "CHECK_TIMED_OUT" }, "An expense was not recorded in Mallorca 2027: It could not be checked in time. Please try again."],
     ["PAYMENT_NOT_RECORDED", { change: "PAYMENT", reason: "NOT_A_MEMBER" }, "Your payment in Mallorca 2027 was not recorded: You are not a member of this group."],
     ["PAYMENT_NOT_RECORDED", { change: "WAIVER", reason: "CHECK_TIMED_OUT" }, "Your waiver in Mallorca 2027 was not recorded: It could not be checked in time. Please try again."],
     ["MEMBERSHIP_CHANGE_REFUSED", { change: "LEAVE", reason: "BALANCE_NOT_ZERO" }, "You could not leave Mallorca 2027: The balance must be 0 first. Settle up, then try again."],
