@@ -75,6 +75,23 @@ describe("useUserNames", () => {
     await waitFor(() => expect(result.current.names.get("u2")).toBe("Bob Tester"));
   });
 
+  it("aFailureForANewPersonKeepsTheKnownNames", async () => {
+    // given Alice is known
+    apiMock.mockResolvedValueOnce([alice]);
+    const { result, rerender } = hook(["u1"]);
+    await waitFor(() => expect(result.current.names.size).toBe(1));
+
+    // when an entry about Bob arrives and the request for both names fails
+    apiMock.mockRejectedValue(new ApiError(502, "BACKEND_UNREACHABLE"));
+    rerender({ ids: ["u1", "u2"] });
+    await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // then only Bob is unknown
+    expect(result.current.names.get("u1")).toBe("Alice Tester");
+    expect(result.current.names.has("u2")).toBe(false);
+  });
+
   it("staysSettledWhenANewPersonComesAfterAFailure", async () => {
     // given
     apiMock.mockRejectedValueOnce(new ApiError(502, "BACKEND_UNREACHABLE"));
