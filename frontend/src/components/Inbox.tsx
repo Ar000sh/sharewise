@@ -9,6 +9,7 @@ import { ApiError, api } from "@/lib/api";
 import { textForCode } from "@/lib/errors";
 import { amountToCents, formatEuro } from "@/lib/money";
 import { useAnswerPayment, useInbox, useReloadInbox } from "@/lib/useInbox";
+import { useUserNames } from "@/lib/useUserNames";
 
 type PendingInvitation = components["schemas"]["PendingInvitation"];
 type Notification = components["schemas"]["Notification"];
@@ -27,9 +28,9 @@ const NOT_DONE_TO_MEMBERSHIP: Record<string, string> = {
 const WITHOUT_GROUP_LINK: Notification["type"][] = ["MEMBER_REMOVED", "MEMBER_LEFT"];
 
 /** The sentence of an entry. Names are plain text: React escapes them, nothing here builds HTML. */
-function describe(entry: Notification): string {
-  const who = entry.actor?.displayName ?? "Someone";
-  const group = entry.group?.name ?? "a group";
+function describe(entry: Notification, names: ReadonlyMap<string, string>): string {
+  const who = names.get(entry.actorId ?? "") ?? "Someone";
+  const group = entry.group.name;
   switch (entry.type) {
     case "MEMBER_JOINED":
       return `${who} joined ${group}`;
@@ -44,8 +45,9 @@ function describe(entry: Notification): string {
     case "GROUP_REOPENED":
       return `${who} unlocked the expenses of ${group}`;
     case "GROUP_ARCHIVED":
-      // Entries of the automatic archive (built until 02.12.26) have no actor.
-      return entry.actor ? `${who} archived ${group}` : `${group} was archived: everybody is settled`;
+      // Entries of the automatic archive (built until 02.12.26) have no actor. The id decides, not
+      // the name: a name that could not be loaded must not turn into "everybody is settled".
+      return entry.actorId ? `${who} archived ${group}` : `${group} was archived: everybody is settled`;
     case "PAYMENT_CONFIRMED":
       return `${who} confirmed your payment in ${group}`;
     case "PAYMENT_REJECTED":
@@ -144,6 +146,44 @@ function PaymentRow({
         </form>
       )}
     </li>
+  );
+}
+
+/** What happened, newest first. It waits for the names once, so "Someone" does not flash up on opening the page. */
+function EntryList({ entries, newIds }: { entries: Notification[]; newIds?: ReadonlySet<string> }) {
+  const { names, settled } = useUserNames(entries.flatMap((entry) => entry.actorId ?? []));
+  return (
+    <section aria-label="Notifications" className="flex flex-col gap-3">
+      <h2 className="text-2xl">Notifications</h2>
+      {!settled && <p>Loading…</p>}
+      {settled && (
+        <ul className="card divide-y">
+          {entries.map((entry) => (
+            <li key={entry.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
+              {newIds?.has(entry.id) ? (
+                <>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-bold">{describe(entry, names)}</span>
+                    <span className="text-xs font-normal text-muted">{formatOccurredAt(entry.occurredAt)}</span>
+                  </div>
+                  <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-on-warning">New</span>
+                </>
+              ) : (
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-muted">{describe(entry, names)}</span>
+                  <span className="text-xs text-muted">{formatOccurredAt(entry.occurredAt)}</span>
+                </div>
+              )}
+              {!WITHOUT_GROUP_LINK.includes(entry.type) && (
+                <Link href={`/groups/${entry.group.id}`} className="text-sm font-bold underline">
+                  Open group
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -274,36 +314,7 @@ export function Inbox() {
         </section>
       )}
 
-      {entries.length > 0 && (
-        <section aria-label="Notifications" className="flex flex-col gap-3">
-          <h2 className="text-2xl">Notifications</h2>
-          <ul className="card divide-y">
-            {entries.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
-                {newIds?.has(entry.id) ? (
-                  <>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="font-bold">{describe(entry)}</span>
-                      <span className="text-xs font-normal text-muted">{formatOccurredAt(entry.occurredAt)}</span>
-                    </div>
-                    <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-on-warning">New</span>
-                  </>
-                ) : (
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-muted">{describe(entry)}</span>
-                    <span className="text-xs text-muted">{formatOccurredAt(entry.occurredAt)}</span>
-                  </div>
-                )}
-                {entry.group?.id && !WITHOUT_GROUP_LINK.includes(entry.type) && (
-                  <Link href={`/groups/${entry.group.id}`} className="text-sm font-bold underline">
-                    Open group
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {entries.length > 0 && <EntryList entries={entries} newIds={newIds} />}
 
       {empty && invitations !== null && payments !== null && notifications !== null && (
         <p className="card p-6 text-muted">Inbox is empty. No invitations, no payments waiting, no news.</p>

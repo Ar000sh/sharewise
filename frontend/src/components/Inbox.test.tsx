@@ -23,10 +23,14 @@ const entry = {
   type: "MEMBER_JOINED",
   occurredAt: "2027-06-02T09:30:00Z",
   readAt: null,
-  actor: { userId: "u2", displayName: "Bob Tester", username: "bob" },
+  actorId: "u2",
   group: { id: "g1", name: "Mallorca 2027" },
   reference: "u2",
+  expenseTitle: null,
+  change: null,
+  reason: null,
 };
+const bob = { userId: "u2", displayName: "Bob Tester", username: "bob" };
 
 const payment = {
   id: "p1",
@@ -48,24 +52,29 @@ type Inbox = {
   payments: unknown[] | null;
 };
 let inbox: Inbox;
+/** Answers a request for names; a test replaces it to answer late, with a failure or with nobody. */
+let names: () => Promise<unknown>;
 
-/** Answers `/inbox` with the current `inbox` and everything else with `others`. */
+/** Answers `/inbox` with the current `inbox`, `/users` with `names` and everything else with `others`. */
 function backend(others: (path: string) => unknown = () => undefined) {
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/inbox") return structuredClone(inbox);
+    if (path.startsWith("/users?")) return names();
     return others(path);
   });
 }
 
-/** Renders the inbox page and waits until it has loaded, the set-up of most tests. */
+/** Renders the inbox page and waits until it and the names have loaded, the set-up of most tests. */
 async function renderOpened() {
   const view = renderWithQueryClient(<Inbox />);
   await screen.findByRole("heading", { name: "Inbox" });
+  await waitFor(() => expect(screen.queryByText("Loading…")).not.toBeInTheDocument());
   return view;
 }
 
 beforeEach(() => {
   push.mockReset();
+  names = async () => [bob];
   inbox = { invitations: [invitation], notifications: { unreadCount: 1, items: [entry] }, payments: [] };
 });
 afterEach(() => {
@@ -308,7 +317,7 @@ describe("Inbox", () => {
         unreadCount: 2,
         items: [
           { ...entry, id: "n5", type: "GROUP_CLOSED" },
-          { ...entry, id: "n6", type: "GROUP_ARCHIVED", actor: null },
+          { ...entry, id: "n6", type: "GROUP_ARCHIVED", actorId: null },
         ],
       },
       payments: [],
@@ -324,12 +333,12 @@ describe("Inbox", () => {
     expect(items[1]).toHaveTextContent("Mallorca 2027 was archived: everybody is settled");
   });
 
-  it("describesADeclinedInvitationAndFallsBackWhenNamesAreMissing", async () => {
+  it("anEntryWithoutAnActorReadsSomeone", async () => {
     inbox = {
       invitations: [],
       notifications: {
         unreadCount: 1,
-        items: [{ ...entry, id: "n2", type: "INVITATION_DECLINED", actor: null, group: null }],
+        items: [{ ...entry, id: "n2", type: "INVITATION_DECLINED", actorId: null }],
       },
       payments: [],
     };
@@ -337,7 +346,7 @@ describe("Inbox", () => {
 
     await renderOpened();
 
-    expect(screen.getByText("Someone declined your invitation to a group")).toBeInTheDocument();
+    expect(screen.getByText("Someone declined your invitation to Mallorca 2027")).toBeInTheDocument();
   });
 
   it("acceptingPostsThenGoesToTheGroupAndDisablesTheButtonWhileRunning", async () => {
@@ -444,9 +453,10 @@ describe("Inbox", () => {
     const evil = "<img src=x onerror=alert(1)>";
     inbox = {
       invitations: [{ ...invitation, group: { id: "g9", name: evil } }],
-      notifications: { unreadCount: 1, items: [{ ...entry, actor: { ...entry.actor, displayName: evil } }] },
+      notifications: { unreadCount: 1, items: [entry] },
       payments: [],
     };
+    names = async () => [{ ...bob, displayName: evil }];
     backend();
 
     const { container } = await renderOpened();
@@ -510,7 +520,7 @@ describe("Inbox", () => {
     inbox = {
       invitations: [],
       payments: [],
-      notifications: { unreadCount: 1, items: [{ ...entry, type, actor: null, ...details }] },
+      notifications: { unreadCount: 1, items: [{ ...entry, type, actorId: null, ...details }] },
     };
     backend();
 
@@ -525,12 +535,74 @@ describe("Inbox", () => {
     inbox = {
       invitations: [],
       payments: [],
-      notifications: { unreadCount: 1, items: [{ ...entry, type: "MEMBER_LEFT", actor: null }] },
+      notifications: { unreadCount: 1, items: [{ ...entry, type: "MEMBER_LEFT", actorId: null }] },
     };
     backend();
 
     await renderOpened();
 
     expect(screen.queryByRole("link", { name: "Open group" })).not.toBeInTheDocument();
+  });
+
+  it("anUnknownNameReadsSomeone", async () => {
+    // given account knows nobody with this id
+    names = async () => [];
+    backend();
+
+    await renderOpened();
+
+    expect(screen.getByText("Someone joined Mallorca 2027")).toBeInTheDocument();
+  });
+
+  it("whileNamesLoadTheEntriesWaitAndTheInboxDoesNotSayEmpty", async () => {
+    // given
+    let answer: (people: unknown) => void = () => {};
+    names = () => new Promise((resolve) => (answer = resolve));
+    inbox = { ...inbox, invitations: [] };
+    backend();
+
+    // when the inbox has loaded and the names have not
+    renderWithQueryClient(<Inbox />);
+    await screen.findByRole("heading", { name: "Inbox" });
+
+    // then
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByText(/Someone/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inbox is empty/)).not.toBeInTheDocument();
+
+    // when they arrive
+    answer([bob]);
+
+    // then
+    expect(await screen.findByText("Bob Tester joined Mallorca 2027")).toBeInTheDocument();
+  });
+
+  it("aNewEntryDoesNotHideTheList", async () => {
+    // given Bob's entry is shown
+    backend();
+    const { client } = await renderOpened();
+
+    // when an entry about somebody new arrives and their name takes its time
+    names = () => new Promise(() => {});
+    inbox = {
+      ...inbox,
+      notifications: { unreadCount: 1, items: [{ ...entry, id: "n9", type: "GROUP_CLOSED", actorId: "u9" }, entry] },
+    };
+    await act(() => client.invalidateQueries({ queryKey: ["inbox"] }));
+
+    // then
+    expect(await screen.findByText("Someone locked the expenses of Mallorca 2027")).toBeInTheDocument();
+    expect(screen.getByText("Bob Tester joined Mallorca 2027")).toBeInTheDocument();
+  });
+
+  it("anArchiveWhoseNameFailedStillSaysSomeoneArchivedIt", async () => {
+    // given
+    names = () => Promise.reject(new ApiError(502, "BACKEND_UNREACHABLE"));
+    inbox = { ...inbox, notifications: { unreadCount: 1, items: [{ ...entry, type: "GROUP_ARCHIVED" }] } };
+    backend();
+
+    await renderOpened();
+
+    expect(screen.getByText("Someone archived Mallorca 2027")).toBeInTheDocument();
   });
 });
