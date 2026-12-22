@@ -31,6 +31,31 @@ services:
     restart: "no"
     logging: *logging
 
+  # The inbox (docs/specs/2026-12-21-move-notification/design.md).
+  notification:
+    image: ghcr.io/ar000sh/sharewise-notification:${NOTIFICATION_TAG:?set in services.env}
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST}:5432/sharewise_notification
+      SPRING_DATASOURCE_USERNAME: sharewise_notification
+      SPRING_DATASOURCE_PASSWORD: ${SHAREWISE_NOTIFICATION_DB_PASSWORD}
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
+      SPRING_RABBITMQ_HOST: ${APP_HOST}
+      SPRING_RABBITMQ_USERNAME: sharewise
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    mem_limit: 384m
+    # The public name points at Caddy on the app VM through the private network, so token checks stay inside.
+    extra_hosts:
+      - "${PUBLIC_HOST}:${APP_HOST}"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    logging: *logging
+
   # A moved service, added by its move (docs/moving/README.md, step 7). Copy this block, replace expense, EXPENSE and
   # 8083 with the service's name and port, add its tag to services.env, and EXPENSE_URL: http://10.20.1.6:8083 to the
   # frontend in deploy/app/compose.yml.

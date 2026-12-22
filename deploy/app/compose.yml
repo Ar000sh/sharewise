@@ -75,6 +75,7 @@ services:
       BACKEND_URL: http://backend:8080
       # A moved service: its address on the services VM, added by its move (docs/moving/README.md, step 7), e.g.
       # EXPENSE_URL: http://10.20.1.6:8083
+      NOTIFICATION_URL: http://10.20.1.6:8085
       KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/realms/sharewise
       KEYCLOAK_CLIENT_ID: sharewise-web
     extra_hosts:

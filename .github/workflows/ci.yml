@@ -181,9 +181,9 @@ jobs:
       # services.env names the image of every moved service, the same tags the deploy starts in production.
       - name: Start the database, Keycloak, RabbitMQ, both images and the moved services
         run: docker compose --env-file deploy/services/services.env -f docker-compose.yml -f docker-compose.ci.yml up -d
-      - name: Wait until Keycloak, the backend and the frontend answer
+      - name: Wait until Keycloak, the backend, the moved services and the frontend answer
         run: |
-          for url in http://localhost:8180/realms/sharewise http://localhost:8080/actuator/health http://localhost:3100/login; do
+          for url in http://localhost:8180/realms/sharewise http://localhost:8080/actuator/health http://localhost:8085/actuator/health http://localhost:3100/login; do
             for i in $(seq 1 90); do
               if curl -fs -o /dev/null "$url"; then echo "up: $url"; break; fi
               if [ "$i" = 90 ]; then echo "not answering after 180 s: $url"; exit 1; fi
