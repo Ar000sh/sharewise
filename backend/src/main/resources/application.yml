@@ -43,6 +43,7 @@ sharewise:
     # section 3). Its queues are modulith.events and modulith.commands; RabbitMQ comes from spring.rabbitmq.*
     # (locally the compose broker with its defaults, in production SPRING_RABBITMQ_* of deploy/app/compose.yml).
     service: modulith
-    # The message types the modulith receives from moved services. Empty until the first move; a move adds its types
+    # The message types the modulith receives from moved services. Empty until a module that publishes events
+    # moves (notification publishes none); such a move adds its types
     # here together with their ModuleEventHandler (docs/moving/README.md, step 7).
     consumes: []
