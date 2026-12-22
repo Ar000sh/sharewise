@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ApiError, api } from "@/lib/api";
+import { textForCode } from "@/lib/errors";
 import { amountToCents, formatEuro } from "@/lib/money";
 import { useAnswerPayment, useInbox, useReloadInbox } from "@/lib/useInbox";
 
@@ -13,6 +14,17 @@ type PendingInvitation = components["schemas"]["PendingInvitation"];
 type Notification = components["schemas"]["Notification"];
 type SettlementPayment = components["schemas"]["SettlementPayment"];
 type Group = components["schemas"]["Group"];
+
+/** What did not happen, in the words of the page. */
+const NOT_DONE_TO_EXPENSE: Record<string, string> = { RECORD: "recorded", CORRECT: "corrected", REMOVE: "removed" };
+const NOT_DONE_TO_MEMBERSHIP: Record<string, string> = {
+  LEAVE: "leave",
+  REMOVE: "remove the member from",
+  ARCHIVE: "archive",
+};
+
+/** The groups the reader is no longer a member of cannot be opened. */
+const WITHOUT_GROUP_LINK: Notification["type"][] = ["MEMBER_REMOVED", "MEMBER_LEFT"];
 
 /** The sentence of an entry. Names are plain text: React escapes them, nothing here builds HTML. */
 function describe(entry: Notification): string {
@@ -46,6 +58,14 @@ function describe(entry: Notification): string {
       return `${who} corrected an expense in ${group}`;
     case "EXPENSE_REMOVED":
       return `${who} removed an expense in ${group}`;
+    case "MEMBER_LEFT":
+      return `You left ${group}`;
+    case "EXPENSE_REJECTED":
+      return `${entry.expenseTitle ? `"${entry.expenseTitle}"` : "An expense"} was not ${NOT_DONE_TO_EXPENSE[entry.change ?? ""] ?? "saved"} in ${group}: ${textForCode(entry.reason)}`;
+    case "PAYMENT_NOT_RECORDED":
+      return `Your ${entry.change === "WAIVER" ? "waiver" : "payment"} in ${group} was not recorded: ${textForCode(entry.reason)}`;
+    case "MEMBERSHIP_CHANGE_REFUSED":
+      return `You could not ${NOT_DONE_TO_MEMBERSHIP[entry.change ?? ""] ?? "change"} ${group}: ${textForCode(entry.reason)}`;
   }
 }
 
@@ -274,7 +294,7 @@ export function Inbox() {
                     <span className="text-xs text-muted">{formatOccurredAt(entry.occurredAt)}</span>
                   </div>
                 )}
-                {entry.group?.id && entry.type !== "MEMBER_REMOVED" && (
+                {entry.group?.id && !WITHOUT_GROUP_LINK.includes(entry.type) && (
                   <Link href={`/groups/${entry.group.id}`} className="text-sm font-bold underline">
                     Open group
                   </Link>

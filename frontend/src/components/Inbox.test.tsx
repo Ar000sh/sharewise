@@ -493,4 +493,44 @@ describe("Inbox", () => {
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/groups/g1");
   });
+
+  it.each([
+    ["MEMBER_LEFT", {}, "You left Mallorca 2027"],
+    ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "RECORD", reason: "GROUP_NOT_OPEN" }, '"Dinner" was not recorded in Mallorca 2027: This group is closed for settlement or archived, so this is not possible right now.'],
+    ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "CORRECT", reason: "CHECK_TIMED_OUT" }, '"Dinner" was not corrected in Mallorca 2027: It could not be checked in time. Please try again.'],
+    ["EXPENSE_REJECTED", { expenseTitle: "Dinner", change: "REMOVE", reason: "SOMETHING_NEW" }, '"Dinner" was not removed in Mallorca 2027: Please try again.'],
+    ["EXPENSE_REJECTED", { change: "RECORD", reason: "CHECK_TIMED_OUT" }, "An expense was not recorded in Mallorca 2027: It could not be checked in time. Please try again."],
+    ["PAYMENT_NOT_RECORDED", { change: "PAYMENT", reason: "NOT_A_MEMBER" }, "Your payment in Mallorca 2027 was not recorded: You are not a member of this group."],
+    ["PAYMENT_NOT_RECORDED", { change: "WAIVER", reason: "CHECK_TIMED_OUT" }, "Your waiver in Mallorca 2027 was not recorded: It could not be checked in time. Please try again."],
+    ["MEMBERSHIP_CHANGE_REFUSED", { change: "LEAVE", reason: "BALANCE_NOT_ZERO" }, "You could not leave Mallorca 2027: The balance must be 0 first. Settle up, then try again."],
+    ["MEMBERSHIP_CHANGE_REFUSED", { change: "REMOVE", reason: "TRY_AGAIN" }, "You could not remove the member from Mallorca 2027: Something else in the group is still being checked. Please try again later."],
+    ["MEMBERSHIP_CHANGE_REFUSED", { change: "ARCHIVE", reason: "BALANCE_NOT_ZERO" }, "You could not archive Mallorca 2027: The balance must be 0 first. Settle up, then try again."],
+  ])("tellsMeAboutMyOwnAction %s %o", async (type, details, sentence) => {
+    // given an entry about something I did myself, so it names nobody
+    inbox = {
+      invitations: [],
+      payments: [],
+      notifications: { unreadCount: 1, items: [{ ...entry, type, actor: null, ...details }] },
+    };
+    backend();
+
+    // when
+    await renderOpened();
+
+    // then
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
+  it("aGroupILeftHasNoOpenGroupLink", async () => {
+    inbox = {
+      invitations: [],
+      payments: [],
+      notifications: { unreadCount: 1, items: [{ ...entry, type: "MEMBER_LEFT", actor: null }] },
+    };
+    backend();
+
+    await renderOpened();
+
+    expect(screen.queryByRole("link", { name: "Open group" })).not.toBeInTheDocument();
+  });
 });
