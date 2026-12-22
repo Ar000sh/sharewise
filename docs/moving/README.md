@@ -25,6 +25,8 @@ cd ../sharewise && docker compose up -d db keycloak rabbitmq       # Postgres (w
 ```
 On a Postgres volume from before 20.12 the service databases are missing: `RUNNING.md`, "Service databases". Docker Desktop must run for every test.
 
+**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-notification`. Without it the inbox says "Entries could not be loaded".
+
 ## The move, step by step
 
 1. **Build against the agreed messages.** `docs/specs/2026-12-20-microservices-tooling/messages.md` is the contract of every message between the services (agreed 21.12). Need a change? Open a pull request here and get a yes from the people on the other side first.
