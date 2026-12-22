@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { backendBase, proxyToBackend, type ServiceRoute } from "@/lib/backend";
+import { backendBase, proxyToBackend, SERVICE_ROUTES, type ServiceRoute } from "@/lib/backend";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,6 +54,21 @@ describe("proxyToBackend", () => {
     expect(res.status).toBe(502);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
     expect(await res.json()).toMatchObject({ status: 502, code: "BACKEND_UNREACHABLE" });
+  });
+
+  it("aBackendThatDoesNotAnswerInTimeIs502", async () => {
+    // given a backend that accepts the connection and never answers
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))),
+    );
+
+    // when
+    const res = await proxyToBackend(new Request("http://localhost:3000/api/users"), "/users", { timeoutMs: 20 });
+
+    // then
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ code: "BACKEND_UNREACHABLE" });
   });
 });
 
@@ -125,6 +140,22 @@ describe("proxyToBackend session", () => {
     expect(res.status).toBe(201);
     const headers = fetchMock.mock.calls[0][1]?.headers as Headers;
     expect(headers.get("authorization")).toBe("Bearer abc123");
+  });
+});
+
+describe("SERVICE_ROUTES", () => {
+  const env = { BACKEND_URL: "http://backend:8080", NOTIFICATION_URL: "http://notification:8085" };
+
+  it.each(["/notifications?limit=10", "/notifications", "/notifications/read-all", "/notifications/n1/read"])(
+    "%sGoesToTheNotificationService",
+    (path) => {
+      expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://notification:8085");
+      expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
+    },
+  );
+
+  it.each(["/notificationsx", "/invitations", "/users"])("%sStaysWithTheModulith", (path) => {
+    expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://backend:8080");
   });
 });
 

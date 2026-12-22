@@ -33,6 +33,7 @@ export default defineConfig({
         timeout: 120_000,
         env: {
           BACKEND_URL: process.env.BACKEND_URL ?? "http://localhost:8080",
+          NOTIFICATION_URL: process.env.NOTIFICATION_URL ?? "http://localhost:8085",
           KEYCLOAK_ISSUER: process.env.KEYCLOAK_ISSUER ?? "http://localhost:8180/realms/sharewise",
           KEYCLOAK_CLIENT_ID: "sharewise-web",
           // Keycloak redirects back to this address; it must match the origin the browser uses.

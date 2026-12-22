@@ -46,7 +46,37 @@ describe("/api/inbox route", () => {
     expect(await res.json()).toEqual({ invitations, notifications, payments: null });
   });
 
-  it("a401FromAnyPartIsPassedOn", async () => {
+  it("aHangingNotificationServiceLeavesTheOtherPartsIntact", async () => {
+    // given a service that accepts the connection and never answers
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      const target = String(url);
+      if (!target.includes("/notifications")) {
+        return Promise.resolve(target.includes("/invitations") ? ok.invitations.clone() : ok.payments.clone());
+      }
+      return new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+      );
+    });
+
+    // when the limit of two seconds has passed
+    const res = await GET(new Request("http://localhost:3000/api/inbox"));
+
+    // then
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ invitations, notifications: null, payments });
+  });
+
+  it("a401FromNotificationAloneIsAFailedPart", async () => {
+    // given the modulith accepts the token, so the session is fine and the service has a problem of its own
+    backend({ ...ok, notifications: new Response('{"code":"UNAUTHENTICATED"}', { status: 401 }) });
+
+    const res = await GET(new Request("http://localhost:3000/api/inbox"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ invitations, notifications: null, payments });
+  });
+
+  it("a401FromTheModulithIsPassedOn", async () => {
     backend({ ...ok, payments: new Response('{"code":"UNAUTHENTICATED"}', { status: 401 }) });
 
     const res = await GET(new Request("http://localhost:3000/api/inbox"));
