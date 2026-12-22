@@ -171,6 +171,8 @@ Every merge waits for the user.
 | The service runs, but its database is away for more than about 36 s | rare | the message goes to the dead-letter queue and must be moved back by hand; today it is delivered again at the next restart | accepted: the library's rule for every service |
 | Messages wait in the queue during the reset | only if the service was down before it | entries about deleted groups | accepted; empty the queue in that case |
 | `NOTIFICATION_URL` is missing locally | every teammate, once | "Entries could not be loaded", the rest works | handled: `.env.example`, `RUNNING.md` |
+| A tab that was open during the deploy still runs the old page | first deploy | its entries read "Someone …" until the page is reloaded | accepted |
+| The service keeps crashing after a deploy | rare | the page works without it, so nothing else would notice | handled: `deploy.sh` waits for its health and fails the deploy |
 | A message arrives twice | rare | the claim skips it | handled by the library |
 
 **For the other moves:** the same Flyway trial with **expense's** migrations deleted fails ("Detected applied migration not resolved locally: 301"). The modulith would not start in production, and the reset only comes after the deploy. account, group and settlement have lower numbers too, so they are expected to fail the same way. The move guide needs a rule for this, e.g. keep the migration files until the modulith is gone. It does not block this move and gets its own small change.

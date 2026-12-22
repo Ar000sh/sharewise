@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.hsh.favs.sharewise.group.persistence.GroupProcessedMessages;
-import de.hsh.favs.sharewise.notification.persistence.NotificationProcessedMessages;
 import de.hsh.favs.sharewise.settlement.persistence.SettlementProcessedMessages;
 import de.hsh.favs.sharewise.shared.MessageId;
 import org.junit.jupiter.api.Test;
@@ -21,9 +20,6 @@ class ProcessedMessagesTest {
 
 	@Autowired
 	SettlementProcessedMessages settlement;
-
-	@Autowired
-	NotificationProcessedMessages notification;
 
 	@Autowired
 	GroupProcessedMessages group;
@@ -58,19 +54,6 @@ class ProcessedMessagesTest {
 		Boolean claimed = tx.execute(s -> settlement.claim(id));
 
 		// then the work runs this time
-		assertThat(claimed).isTrue();
-	}
-
-	@Test
-	void notificationClaimsInItsOwnTable() {
-		// given settlement processed the message
-		var id = MessageId.random();
-		tx.execute(s -> settlement.claim(id));
-
-		// when notification receives the same message
-		Boolean claimed = tx.execute(s -> notification.claim(id));
-
-		// then it still does its own work
 		assertThat(claimed).isTrue();
 	}
 

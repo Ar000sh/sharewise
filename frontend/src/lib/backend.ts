@@ -19,11 +19,16 @@ function refreshOnce(refreshToken: string): Promise<Tokens> {
 export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string };
 
 /**
- * The gateway's routing table (design 2026-12-20-microservices-deployment, section 6). Empty until the first module
- * moves out: a move adds the paths of its service with their variable (e.g. EXPENSE_URL) and a test. A path whose
- * service variable is not set still goes to the modulith, so the table works with any number of services moved.
+ * The gateway's routing table (design 2026-12-20-microservices-deployment, section 6): a move adds the paths of its
+ * service with their variable (e.g. EXPENSE_URL) and a test. A path whose service variable is not set still goes to the
+ * modulith, so the table works with any number of services moved.
  */
-export const SERVICE_ROUTES: readonly ServiceRoute[] = [];
+export const SERVICE_ROUTES: readonly ServiceRoute[] = [
+  { pattern: /^\/notifications(?=[/?]|$)/, envVar: "NOTIFICATION_URL" },
+];
+
+/** How long a page waits for a part it can be shown without, before that part counts as failed. */
+export const SERVICE_TIMEOUT_MS = 2_000;
 
 /** The base URL a backend path is sent to: its service if one has taken it over, else the modulith at BACKEND_URL. */
 export function backendBase(
@@ -51,8 +56,14 @@ export function problem(status: number, title: string, code: string, detail: str
  * The cookie is sent by the browser on its own, so a request that changes something must come from our own page:
  * its Origin has to be ours (F2). The bearer token is the access token inside the session cookie; when it is about
  * to expire it is refreshed first and the new tokens are set on the response (F7, F12).
+ *
+ * With `timeoutMs` a backend that does not answer in time counts as unreachable (502).
  */
-export async function proxyToBackend(req: Request, backendPath: string): Promise<Response> {
+export async function proxyToBackend(
+  req: Request,
+  backendPath: string,
+  { timeoutMs }: { timeoutMs?: number } = {},
+): Promise<Response> {
   const changesState = req.method !== "GET" && req.method !== "HEAD";
   if (changesState && !isSameOrigin(req)) {
     return problem(403, "Forbidden", "FORBIDDEN_ORIGIN", "The request does not come from this application");
@@ -85,6 +96,7 @@ export async function proxyToBackend(req: Request, backendPath: string): Promise
       headers,
       body: body || undefined,
       cache: "no-store",
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const out = new Headers();
     const resType = res.headers.get("content-type");

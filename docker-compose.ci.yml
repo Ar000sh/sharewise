@@ -10,10 +10,11 @@
 # its own answer (a public issuer URL).
 services:
   # Postgres runs initdb on a fresh volume and only then listens on TCP. The backend fails fast when it cannot connect,
-  # so it must wait until the database is ready, not only started.
+  # so it must wait until the database is ready, not only started. The check asks over TCP (-h localhost): initdb's own
+  # Postgres answers on the socket while the databases of the services are still being created.
   db:
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sharewise -d sharewise"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U sharewise -d sharewise"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -25,6 +26,15 @@ services:
       db:
         condition: service_healthy
 
+  # Its database and the broker are the local ones of its application.yml. RabbitMQ may still be starting.
+  notification:
+    image: ghcr.io/ar000sh/sharewise-notification:${NOTIFICATION_TAG:?set in services.env}
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+
   frontend:
     image: ${FRONTEND_IMAGE:?set FRONTEND_IMAGE}
     network_mode: host
@@ -33,5 +43,6 @@ services:
       PORT: "3100"
       APP_URL: http://localhost:3100
       BACKEND_URL: http://localhost:8080
+      NOTIFICATION_URL: http://localhost:8085
       KEYCLOAK_ISSUER: http://localhost:8180/realms/sharewise
       KEYCLOAK_CLIENT_ID: sharewise-web

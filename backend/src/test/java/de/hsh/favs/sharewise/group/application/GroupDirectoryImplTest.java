@@ -15,8 +15,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The port the notification module calls, with real groups and no surrounding
- * transaction.
+ * The port the outbox listeners call for the group's name, with real groups and no
+ * surrounding transaction.
  */
 @ModuleIntegrationTest
 class GroupDirectoryImplTest {

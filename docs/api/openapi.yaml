@@ -63,7 +63,7 @@ paths:
       operationId: listUsers
       summary: >
         The names of people by their ids. For services that store only ids (the notification service): the page asks
-        here for the names it shows. Served from the move of the notification module on.
+        here for the names it shows.
       parameters:
         - name: ids
           in: query
@@ -534,9 +534,12 @@ paths:
                     type: MEMBER_JOINED
                     occurredAt: "2027-06-02T09:30:00Z"
                     readAt: null
-                    actor: { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, username: bob }
+                    actorId: "aaaaaaaa-0000-0000-0000-000000000002"
                     group: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Mallorca 2027" }
                     reference: "aaaaaaaa-0000-0000-0000-000000000002"
+                    expenseTitle: null
+                    change: null
+                    reason: null
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
@@ -1381,8 +1384,8 @@ components:
         settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until
         02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved
         in the expense (payer and participants of the old and the new version) except the person who changed it; the
-        actor is that person and the reference is the expense. The last four are sent by the notification service only
-        and tell people about their own action, so they have no actor. MEMBER_LEFT confirms that the person left the
+        actor is that person and the reference is the expense. The last four
+        tell people about their own action, so they have no actor. MEMBER_LEFT confirms that the person left the
         group; the reference is that person. EXPENSE_REJECTED: recording, correcting or removing an expense (change)
         did not go through; the reference is the expense. PAYMENT_NOT_RECORDED: a payment or waiver (change) was not
         recorded, which is not PAYMENT_REJECTED, where the creditor said no; the reference is the settlement payment.
@@ -1392,7 +1395,7 @@ components:
 
     Notification:
       type: object
-      required: [id, type, occurredAt, readAt, actor, group, reference]
+      required: [id, type, occurredAt, readAt, actorId, group, reference, expenseTitle, change, reason]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/NotificationType" }
@@ -1402,21 +1405,9 @@ components:
           type: [string, "null"]
           format: uuid
           description: >
-            Who did it, null when nobody else did. Sent by the notification service; the name comes from GET /users.
-            Replaces actor.
-        actor:
-          deprecated: true
-          description: >
-            Who did it (the person who joined or declined); null when the account cannot be resolved, or when nobody did
-            it (a group archived automatically).
-          oneOf:
-            - { $ref: "#/components/schemas/UserSummary" }
-            - { type: "null" }
-        group:
-          description: The group it is about; null when the group cannot be resolved.
-          oneOf:
-            - { $ref: "#/components/schemas/GroupRef" }
-            - { type: "null" }
+            Who did it; null when nobody else did (the last four types, a group archived automatically). The name
+            comes from GET /users.
+        group: { $ref: "#/components/schemas/GroupRef" }
         reference:
           type: string
           format: uuid
@@ -1425,17 +1416,19 @@ components:
             invitation; NotificationType says it for every type).
         expenseTitle:
           type: [string, "null"]
-          description: Sent by the notification service. The expense's title as the person entered it (for REMOVE the title it has); only for EXPENSE_REJECTED.
+          description: >
+            The expense's title as the person entered it (for REMOVE the title it has); null for every type but
+            EXPENSE_REJECTED.
         change:
           type: [string, "null"]
           description: >
-            Sent by the notification service. What was tried and did not happen: RECORD, CORRECT or REMOVE
+            What was tried and did not happen: RECORD, CORRECT or REMOVE
             (EXPENSE_REJECTED), PAYMENT or WAIVER (PAYMENT_NOT_RECORDED), LEAVE, REMOVE or ARCHIVE
             (MEMBERSHIP_CHANGE_REFUSED); null for every other type.
         reason:
           type: [string, "null"]
           description: >
-            Sent by the notification service. Why it did not happen: an error code of this contract, CHECK_TIMED_OUT or
+            Why it did not happen: an error code of this contract, CHECK_TIMED_OUT or
             TRY_AGAIN. A client must accept values it does not know. Null when nothing was refused.
 
     NotificationList:

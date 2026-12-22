@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 
 /**
@@ -33,7 +34,7 @@ class ConventionTests {
 	private static final String ROOT = "de.hsh.favs.sharewise";
 
 	/** Modules that already follow the conventions. */
-	private static final Set<String> CHECKED = Set.of("account", "group", "expense", "settlement", "notification");
+	private static final Set<String> CHECKED = Set.of("account", "group", "expense", "settlement");
 
 	private static final JavaClasses MAIN = new ClassFileImporter()
 		.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -42,24 +43,6 @@ class ConventionTests {
 	@TestFactory
 	Stream<DynamicTest> everyCheckedModuleFollowsTheLayoutRules() {
 		return CHECKED.stream().map(m -> DynamicTest.dynamicTest(m, () -> check(m)));
-	}
-
-	/**
-	 * The notification module is a leaf (document 01, section 1): it consumes events and
-	 * nobody uses it.
-	 */
-	@org.junit.jupiter.api.Test
-	void nothingDependsOnTheNotificationModule() {
-		noClasses().that()
-			.resideOutsideOfPackages(ROOT + ".notification..")
-			.and()
-			.resideInAPackage(ROOT + "..")
-			.should()
-			.dependOnClassesThat()
-			.resideInAPackage(ROOT + ".notification..")
-			.because("notification is a leaf module that only consumes events")
-			.allowEmptyShould(true)
-			.check(MAIN);
 	}
 
 	private static void check(String module) {
@@ -210,10 +193,28 @@ class ConventionTests {
 			.filter(m -> m.isAnnotatedWith(ApplicationModuleListener.class))
 			.toList();
 
-		assertThat(listeners).hasSize(19);
+		assertThat(listeners).hasSize(6);
 		assertThat(listeners).allSatisfy(m -> assertThat(m.getMethodCallsFromSelf()).as(m.getFullName())
 			.anyMatch(call -> call.getName().equals("claim")
 					&& call.getTargetOwner().isAssignableTo(ProcessedMessages.class)));
+	}
+
+	/**
+	 * A plain {@code @EventListener} runs inside the publisher's transaction and claims
+	 * nothing. That is right for writing the outbox and wrong for work that may fail on
+	 * its own, so only the {@code <Module>OutboxListener}s use it (document 01, section
+	 * 5).
+	 */
+	@Test
+	void plainEventListenersAreOnlyOutboxListeners() {
+		List<JavaMethod> plain = MAIN.stream()
+			.flatMap(c -> c.getMethods().stream())
+			.filter(m -> m.isAnnotatedWith(EventListener.class))
+			.toList();
+
+		assertThat(plain).hasSize(14);
+		assertThat(plain)
+			.allSatisfy(m -> assertThat(m.getOwner().getSimpleName()).as(m.getFullName()).endsWith("OutboxListener"));
 	}
 
 	private static ArchCondition<JavaClass> beInterfaceRecordOrEnum() {

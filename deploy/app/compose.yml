@@ -56,8 +56,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?missing in .env}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
       SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
-      # Unused until the first module moves out; from then on the modulith sends and receives through RabbitMQ
-      # (tooling design, section 6).
+      # The modulith sends its events to the moved services through RabbitMQ (tooling design, section 6).
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: sharewise
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
@@ -75,6 +74,7 @@ services:
       BACKEND_URL: http://backend:8080
       # A moved service: its address on the services VM, added by its move (docs/moving/README.md, step 7), e.g.
       # EXPENSE_URL: http://10.20.1.6:8083
+      NOTIFICATION_URL: http://10.20.1.6:8085
       KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/realms/sharewise
       KEYCLOAK_CLIENT_ID: sharewise-web
     extra_hosts:

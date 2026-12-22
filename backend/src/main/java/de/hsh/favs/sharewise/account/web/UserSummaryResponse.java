@@ -1,9 +1,9 @@
-package de.hsh.favs.sharewise.notification.web;
+package de.hsh.favs.sharewise.account.web;
 
 import de.hsh.favs.sharewise.account.api.UserProfile;
 import java.util.UUID;
 
-/** The person who did something, as the inbox shows them. */
+/** A person as others see them: no email, no status. */
 record UserSummaryResponse(UUID userId, String displayName, String username) {
 
 	static UserSummaryResponse of(UserProfile profile) {

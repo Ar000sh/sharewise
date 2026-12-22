@@ -16,4 +16,16 @@ public interface GroupDirectory {
 	 */
 	Map<GroupId, String> findNames(Set<GroupId> groupIds);
 
+	/**
+	 * The name of a group that must exist, for the messages to the services.
+	 * @throws IllegalStateException when there is no such group
+	 */
+	default String requireName(GroupId groupId) {
+		String name = findNames(Set.of(groupId)).get(groupId);
+		if (name == null) {
+			throw new IllegalStateException("Group " + groupId.value() + " has no name");
+		}
+		return name;
+	}
+
 }

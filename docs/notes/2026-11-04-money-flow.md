@@ -44,8 +44,8 @@ flowchart LR
   subgraph group
     GL2[BalanceStatusListener] --> G[(Group / Membership)]
   end
-  subgraph notification
-    N[NotificationListener] --> NO[(Notification)]
+  subgraph notification [notification, a service since 22.12]
+    N[Message handlers] --> NO[(Notification)]
   end
   ES -- ExpenseRecorded --> L
   SPS -- SettlementPaymentConfirmed / DebtWaived --> L
@@ -53,7 +53,7 @@ flowchart LR
   SPS -- Confirmed / Rejected / DebtWaived --> N
   ES -- ExpenseRecorded --> N
 ```
-Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. `notification` also listens to group events (`MemberJoined`, `InvitationDeclined`, `MemberPromoted`); they move no money, so they are left out here.
+Solid arrows with a label are **events** (asynchronous, after the commit, kept in the event publication registry, so a crash does not lose them; consumers are idempotent). Dotted arrows are synchronous reads inside one module. `settlement` also asks `group` synchronously (is the caller a member? is the group open?) through the port `GroupMembership`. `notification` is a service of its own since 22.12.26: the arrows into it are messages over RabbitMQ, written to the outbox in the transaction of the change. It also hears about group events; they move no money, so they are left out here.
 
 ## 4. Flow 1: recording an expense
 Example: Alice, Bob and Carol are in "Mallorca". Alice pays the hotel, 900.00, split equally between all three. Then Bob pays the dinner, 180.00, split equally.

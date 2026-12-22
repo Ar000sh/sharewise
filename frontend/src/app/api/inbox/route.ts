@@ -1,22 +1,24 @@
 import { connection } from "next/server";
-import { proxyToBackend } from "@/lib/backend";
+import { proxyToBackend, SERVICE_TIMEOUT_MS } from "@/lib/backend";
 
 /**
  * The inbox page shows three things from three places: the caller's open invitations and the payments waiting for the
  * caller's answer (both state, asked as queries) and the inbox entries (things that happened, from the notification
- * context). This handler asks all three and merges the answers, so the browser makes one call. A part that failed is
- * null; the others still arrive.
+ * service). This handler asks all three and merges the answers, so the browser makes one call. A part that failed is
+ * null; the others still arrive, also when the notification service hangs.
  */
 export async function GET(req: Request) {
   await connection();
   const answers = await Promise.all([
     proxyToBackend(req, "/invitations"),
-    proxyToBackend(req, "/notifications?limit=10"),
+    proxyToBackend(req, "/notifications?limit=10", { timeoutMs: SERVICE_TIMEOUT_MS }),
     proxyToBackend(req, "/me/settlement-payments"),
   ]);
   const [invitations, notifications, payments] = answers;
 
-  const unauthenticated = answers.find((answer) => answer.status === 401);
+  // Only the modulith decides that nobody is signed in: a 401 of the notification service alone is a problem of that
+  // service, and passing it on would send the reader to the login page again and again.
+  const unauthenticated = [invitations, payments].find((answer) => answer.status === 401);
   if (unauthenticated) return unauthenticated;
 
   const headers = new Headers({ "content-type": "application/json" });

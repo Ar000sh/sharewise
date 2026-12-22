@@ -1,5 +1,6 @@
 package de.hsh.favs.sharewise.account.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -8,12 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -140,6 +146,85 @@ class AccountControllerTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
 			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+	}
+
+	@Test
+	void usersReturnsTheNamesOfTheGivenIds() throws Exception {
+		// given
+		AccountFixture alice = AccountFixture.signUp(mvc, json, "Alice");
+		AccountFixture bob = AccountFixture.signUp(mvc, json, "Bob");
+
+		// when
+		JsonNode people = json.readTree(users(alice, alice.idString() + "," + bob.idString()).andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString());
+
+		// then
+		assertThat(people).hasSize(2);
+		JsonNode foundBob = people.valueStream()
+			.filter(person -> person.get("userId").asString().equals(bob.idString()))
+			.findFirst()
+			.orElseThrow();
+		assertThat(foundBob.propertyNames()).containsExactlyInAnyOrder("userId", "displayName", "username");
+		assertThat(foundBob.get("displayName").asString()).isEqualTo(bob.displayName());
+		assertThat(foundBob.get("username").asString()).isEqualTo(bob.username());
+	}
+
+	@Test
+	void usersLeavesAnUnknownIdOut() throws Exception {
+		// given
+		AccountFixture alice = AccountFixture.signUp(mvc, json, "Alice");
+
+		// when / then
+		users(alice, UUID.randomUUID() + "," + alice.idString()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].userId").value(alice.idString()));
+	}
+
+	@Test
+	void usersAnswersUpToFiftyIds() throws Exception {
+		// given
+		AccountFixture alice = AccountFixture.signUp(mvc, json, "Alice");
+
+		// when / then
+		users(alice, randomIds(50)).andExpect(status().isOk());
+		users(alice, randomIds(51)).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "not-a-uuid" })
+	void usersWithoutOrWithMalformedIdsIs400(String ids) throws Exception {
+		// given
+		AccountFixture alice = AccountFixture.signUp(mvc, json, "Alice");
+
+		// when / then
+		users(alice, ids).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+	}
+
+	@Test
+	void usersWithoutTheParameterIs400() throws Exception {
+		// given
+		AccountFixture alice = AccountFixture.signUp(mvc, json, "Alice");
+
+		// when / then
+		mvc.perform(get("/users").header("Authorization", alice.bearer()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+	}
+
+	@Test
+	void usersWithoutATokenIs401() throws Exception {
+		mvc.perform(get("/users").param("ids", UUID.randomUUID().toString())).andExpect(status().isUnauthorized());
+	}
+
+	private ResultActions users(AccountFixture caller, String ids) throws Exception {
+		return mvc.perform(get("/users").param("ids", ids).header("Authorization", caller.bearer()));
+	}
+
+	private static String randomIds(int count) {
+		return Stream.generate(() -> UUID.randomUUID().toString()).limit(count).collect(Collectors.joining(","));
 	}
 
 }

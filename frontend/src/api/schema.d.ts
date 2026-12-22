@@ -29,7 +29,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The names of people by their ids. For services that store only ids (the notification service): the page asks here for the names it shows. Served from the move of the notification module on. */
+        /** The names of people by their ids. For services that store only ids (the notification service): the page asks here for the names it shows. */
         get: operations["listUsers"];
         put?: never;
         post?: never;
@@ -595,7 +595,7 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. The last four are sent by the notification service only and tell people about their own action, so they have no actor. MEMBER_LEFT confirms that the person left the group; the reference is that person. EXPENSE_REJECTED: recording, correcting or removing an expense (change) did not go through; the reference is the expense. PAYMENT_NOT_RECORDED: a payment or waiver (change) was not recorded, which is not PAYMENT_REJECTED, where the creditor said no; the reference is the settlement payment. MEMBERSHIP_CHANGE_REFUSED: leaving, removing a member or archiving (change) was refused; the reference is the group. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
+         * @description PAYMENT_CONFIRMED and PAYMENT_REJECTED tell the payer how the creditor answered; DEBT_WAIVED tells the debtor that the creditor forgave part of the debt. The actor is the creditor and the reference is the settlement payment. EXPENSE_RECORDED tells everybody involved in an expense (the participants and the payer) that somebody recorded it, except the person who recorded it; the actor is the recorder and the reference is the expense. MEMBER_PROMOTED tells a member that an admin made them an admin; the actor is the promoting admin and the reference is the promoted member. MEMBER_REMOVED tells a person that an admin removed them from the group; the actor is the admin and the reference is the removed person. GROUP_CLOSED, GROUP_REOPENED and GROUP_ARCHIVED tell every member except the acting admin that the group was closed for settlement, reopened or archived; the reference is the group. Entries of an automatic archive (built until 02.12.26) have no actor (null). EXPENSE_CORRECTED and EXPENSE_REMOVED tell everybody involved in the expense (payer and participants of the old and the new version) except the person who changed it; the actor is that person and the reference is the expense. The last four tell people about their own action, so they have no actor. MEMBER_LEFT confirms that the person left the group; the reference is that person. EXPENSE_REJECTED: recording, correcting or removing an expense (change) did not go through; the reference is the expense. PAYMENT_NOT_RECORDED: a payment or waiver (change) was not recorded, which is not PAYMENT_REJECTED, where the creditor said no; the reference is the settlement payment. MEMBERSHIP_CHANGE_REFUSED: leaving, removing a member or archiving (change) was refused; the reference is the group. A payment waiting for an answer is not an entry (see GET /me/settlement-payments).
          * @enum {string}
          */
         NotificationType: "MEMBER_JOINED" | "INVITATION_DECLINED" | "MEMBER_PROMOTED" | "MEMBER_REMOVED" | "PAYMENT_CONFIRMED" | "PAYMENT_REJECTED" | "DEBT_WAIVED" | "EXPENSE_RECORDED" | "EXPENSE_CORRECTED" | "EXPENSE_REMOVED" | "GROUP_CLOSED" | "GROUP_REOPENED" | "GROUP_ARCHIVED" | "MEMBER_LEFT" | "EXPENSE_REJECTED" | "PAYMENT_NOT_RECORDED" | "MEMBERSHIP_CHANGE_REFUSED";
@@ -609,27 +609,21 @@ export interface components {
             readAt: string | null;
             /**
              * Format: uuid
-             * @description Who did it, null when nobody else did. Sent by the notification service; the name comes from GET /users. Replaces actor.
+             * @description Who did it; null when nobody else did (the last four types, a group archived automatically). The name comes from GET /users.
              */
-            actorId?: string | null;
-            /**
-             * @deprecated
-             * @description Who did it (the person who joined or declined); null when the account cannot be resolved, or when nobody did it (a group archived automatically).
-             */
-            actor: components["schemas"]["UserSummary"] | null;
-            /** @description The group it is about; null when the group cannot be resolved. */
-            group: components["schemas"]["GroupRef"] | null;
+            actorId: string | null;
+            group: components["schemas"]["GroupRef"];
             /**
              * Format: uuid
              * @description What the entry points at (the person who joined or was made admin, or the declined invitation; NotificationType says it for every type).
              */
             reference: string;
-            /** @description Sent by the notification service. The expense's title as the person entered it (for REMOVE the title it has); only for EXPENSE_REJECTED. */
-            expenseTitle?: string | null;
-            /** @description Sent by the notification service. What was tried and did not happen: RECORD, CORRECT or REMOVE (EXPENSE_REJECTED), PAYMENT or WAIVER (PAYMENT_NOT_RECORDED), LEAVE, REMOVE or ARCHIVE (MEMBERSHIP_CHANGE_REFUSED); null for every other type. */
-            change?: string | null;
-            /** @description Sent by the notification service. Why it did not happen: an error code of this contract, CHECK_TIMED_OUT or TRY_AGAIN. A client must accept values it does not know. Null when nothing was refused. */
-            reason?: string | null;
+            /** @description The expense's title as the person entered it (for REMOVE the title it has); null for every type but EXPENSE_REJECTED. */
+            expenseTitle: string | null;
+            /** @description What was tried and did not happen: RECORD, CORRECT or REMOVE (EXPENSE_REJECTED), PAYMENT or WAIVER (PAYMENT_NOT_RECORDED), LEAVE, REMOVE or ARCHIVE (MEMBERSHIP_CHANGE_REFUSED); null for every other type. */
+            change: string | null;
+            /** @description Why it did not happen: an error code of this contract, CHECK_TIMED_OUT or TRY_AGAIN. A client must accept values it does not know. Null when nothing was refused. */
+            reason: string | null;
         };
         NotificationList: {
             unreadCount: number;
@@ -1825,16 +1819,15 @@ export interface operations {
                      *           "type": "MEMBER_JOINED",
                      *           "occurredAt": "2027-06-02T09:30:00Z",
                      *           "readAt": null,
-                     *           "actor": {
-                     *             "userId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *             "displayName": "Bob",
-                     *             "username": "bob"
-                     *           },
+                     *           "actorId": "aaaaaaaa-0000-0000-0000-000000000002",
                      *           "group": {
                      *             "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *             "name": "Mallorca 2027"
                      *           },
-                     *           "reference": "aaaaaaaa-0000-0000-0000-000000000002"
+                     *           "reference": "aaaaaaaa-0000-0000-0000-000000000002",
+                     *           "expenseTitle": null,
+                     *           "change": null,
+                     *           "reason": null
                      *         }
                      *       ]
                      *     }
