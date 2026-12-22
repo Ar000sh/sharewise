@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 
 /**
@@ -214,6 +215,24 @@ class ConventionTests {
 		assertThat(listeners).allSatisfy(m -> assertThat(m.getMethodCallsFromSelf()).as(m.getFullName())
 			.anyMatch(call -> call.getName().equals("claim")
 					&& call.getTargetOwner().isAssignableTo(ProcessedMessages.class)));
+	}
+
+	/**
+	 * A plain {@code @EventListener} runs inside the publisher's transaction and claims
+	 * nothing. That is right for writing the outbox and wrong for work that may fail on
+	 * its own, so only the {@code <Module>OutboxListener}s use it (document 01, section
+	 * 5).
+	 */
+	@Test
+	void plainEventListenersAreOnlyOutboxListeners() {
+		List<JavaMethod> plain = MAIN.stream()
+			.flatMap(c -> c.getMethods().stream())
+			.filter(m -> m.isAnnotatedWith(EventListener.class))
+			.toList();
+
+		assertThat(plain).hasSize(14);
+		assertThat(plain)
+			.allSatisfy(m -> assertThat(m.getOwner().getSimpleName()).as(m.getFullName()).endsWith("OutboxListener"));
 	}
 
 	private static ArchCondition<JavaClass> beInterfaceRecordOrEnum() {
