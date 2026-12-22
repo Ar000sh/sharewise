@@ -48,6 +48,24 @@ esac
 env_files=(--env-file /opt/sharewise/.env)
 [ "$role" = services ] && env_files+=(--env-file "$dir/services.env")
 
-IMAGE_TAG="$image_tag" docker compose --project-name sharewise "${env_files[@]}" -f "$dir/compose.yml" \
-	up -d --pull always --remove-orphans
+compose() { IMAGE_TAG="$image_tag" docker compose --project-name sharewise "${env_files[@]}" -f "$dir/compose.yml" "$@"; }
+compose up -d --pull always --remove-orphans
+
+# "up" succeeds as soon as a container has started. The page works without a moved service, so nothing else would
+# notice one that keeps crashing: the deploy fails here instead. Every service publishes its port and answers there.
+if [ "$role" = services ]; then
+	for port in $(compose config | sed -n 's/^ *published: "\([0-9]*\)"$/\1/p'); do
+		healthy=no
+		for _ in $(seq 1 60); do
+			if curl -fs -m 3 -o /dev/null "http://localhost:$port/actuator/health"; then healthy=yes; break; fi
+			sleep 3
+		done
+		if [ "$healthy" = no ]; then
+			echo "the service on port $port is not healthy after 3 minutes" >&2
+			compose ps -a >&2
+			compose logs --no-color --tail 40 >&2
+			exit 1
+		fi
+	done
+fi
 echo "deployed $role at $sha (images $image_tag)"
