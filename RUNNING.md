@@ -25,10 +25,14 @@ docker compose up -d db keycloak rabbitmq
 cd backend
 ./mvnw spring-boot:run
 
-# 3. Frontend on :3000 (second terminal)
+# 3. The services moved out of the modulith, each in its own repository next to this one (one terminal each)
+cd ../sharewise-notification    # :8085, the inbox; without it the inbox says "Entries could not be loaded"
+./mvnw spring-boot:run
+
+# 4. Frontend on :3000 (another terminal)
 cd frontend
 npm install
-cp .env.example .env.local      # the defaults match the compose file
+cp .env.example .env.local      # the defaults match the compose file; again after a service has moved (new *_URL)
 npm run dev
 ```
 
@@ -120,7 +124,7 @@ cd service-template && ./mvnw verify -Dsharewise-messaging.version=0.1.0-SNAPSHO
 ```
 
 `ModularityTests` fails the build if a module reaches into another module's internals.
-`MallorcaSliceTest` runs the whole slice (all four modules, real Postgres, real Keycloak) as one scenario: the expenses,
+`MallorcaSliceTest` runs the whole slice (all modules, real Postgres, real Keycloak) as one scenario: the expenses,
 then a confirmed payment, a rejected one and a waiver. The Keycloak test container takes about 75 s to start, once per
 test run.
 
@@ -140,6 +144,7 @@ wrong password, sign-out and the redirect to sign-in.
 ```sh
 docker compose up -d db keycloak rabbitmq       # the realm allows http://localhost:3100, the port of the e2e frontend
 (cd backend && ./mvnw spring-boot:run)          # leave running
+(cd ../sharewise-notification && ./mvnw spring-boot:run)   # leave running, another terminal
 cd frontend
 npx playwright install chromium                 # once
 npm run e2e                                     # starts the frontend itself on :3100
@@ -167,14 +172,17 @@ docker build -t sharewise-backend backend
 docker build -t sharewise-frontend frontend
 docker compose up -d db keycloak rabbitmq
 docker run --rm -d --network host sharewise-backend              # :8080, defaults of application.yml
+. deploy/services/services.env
+docker run --rm -d --network host ghcr.io/ar000sh/sharewise-notification:$NOTIFICATION_TAG   # :8085
 docker run --rm -d --network host -e PORT=3100 -e APP_URL=http://localhost:3100 -e BACKEND_URL=http://localhost:8080 \
+  -e NOTIFICATION_URL=http://localhost:8085 \
   -e KEYCLOAK_ISSUER=http://localhost:8180/realms/sharewise -e KEYCLOAK_CLIENT_ID=sharewise-web sharewise-frontend
 ```
 `--network host` makes `localhost` mean the same to browser, frontend and backend (the Keycloak issuer URL must be the
 same for all three). On Docker Desktop switch it on first (Settings, Resources, Network, "Enable host networking");
 otherwise the ports are not reachable from your machine. The CI runner is Linux and needs no setting. The same stack
-as in CI: `BACKEND_IMAGE=sharewise-backend FRONTEND_IMAGE=sharewise-frontend docker compose -f docker-compose.yml -f
-docker-compose.ci.yml up -d`, then `cd frontend && E2E_BASE_URL=http://localhost:3100 npm run e2e` (tests that URL
+as in CI: `BACKEND_IMAGE=sharewise-backend FRONTEND_IMAGE=sharewise-frontend docker compose
+--env-file deploy/services/services.env -f docker-compose.yml -f docker-compose.ci.yml up -d`, then `cd frontend && E2E_BASE_URL=http://localhost:3100 npm run e2e` (tests that URL
 instead of starting its own dev server).
 
 Pull requests: `gh pr create`, wait for the checks (`gh pr checks`), merge with a merge commit (GitHub or

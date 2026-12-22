@@ -50,4 +50,4 @@ The team version of 17.10.26 drew these differently; the diagram now shows what 
 - Expense and Settlement: nothing left of the correction and removal of expenses (built, design
   2026-11-28-expense-correction; see rows 25 and 26).
 - Account: `deactivate` (email verification, password reset and lock-out are Keycloak's).
-- Notification context (the in-app inbox): built with the `notification` module of design 2026-11-03. `groupName`, `expenseTitle`, `change`, `reason`, `notDone` and the types `MEMBER_LEFT`, `EXPENSE_REJECTED`, `PAYMENT_NOT_RECORDED` and `MEMBERSHIP_CHANGE_REFUSED` come with the service `sharewise-notification` (design 2026-12-21).
+- Notification context (the in-app inbox): the service `sharewise-notification` since 22.12 (before that a module, design 2026-11-03). `groupName`, `expenseTitle`, `change`, `reason`, `notDone` and the types `MEMBER_LEFT`, `EXPENSE_REJECTED`, `PAYMENT_NOT_RECORDED` and `MEMBERSHIP_CHANGE_REFUSED` came with the move (design 2026-12-21).

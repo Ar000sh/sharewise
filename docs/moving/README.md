@@ -10,7 +10,7 @@ The guide for each team member who moves one module into its service. Read it on
 | group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
 | expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
 | settlement | `Ar000sh/sharewise-settlement` | 8084 | `backend/.../settlement` |
-| notification | `Ar000sh/sharewise-notification` | 8085 | `backend/.../notification` |
+| notification | `Ar000sh/sharewise-notification` | 8085 | moved on 22.12 |
 
 Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
 
@@ -28,7 +28,7 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 ## The move, step by step
 
 1. **Build against the agreed messages.** `docs/specs/2026-12-20-microservices-tooling/messages.md` is the contract of every message between the services (agreed 21.12). Need a change? Open a pull request here and get a yes from the people on the other side first.
-2. **Copy the module in.** Copy the module's packages (`api`, `domain`, `application`, `persistence`, `web`) into your repository under `de.hsh.favs.sharewise.<service>`, its migrations into `src/main/resources/db/migration` after `V1` (keep their numbers), its tests into `src/test`. Copy what you use from `shared` (`Money`, the ids) into your service; there is no shared code but the messaging library.
+2. **Copy the module in.** Copy the module's packages (`api`, `domain`, `application`, `persistence`, `web`) into your repository under `de.hsh.favs.sharewise.<service>`, its migrations into `src/main/resources/db/migration` after `V1` (keep their numbers), its tests into `src/test`. Copy what you use from `shared` (`Money`, the ids) into your service; there is no shared code but the messaging library. Two traps: the modulith's `ProblemExceptionHandler` lies in `shared/web`, so a copied controller answers errors without a `code` until you bring it along (`ProblemAdvice` in `sharewise-notification`), and every copied file needs the new package, also in the strings of `LayerRulesTest`.
 3. **Replace what crossed the module border** (architecture design, sections 3 to 5):
    - a call to another module's `api` port → a command and its reply, a read copy fed by events, or data the page asks the other service for through the gateway;
    - `ApplicationEventPublisher` for an event other services need → `outbox.event(type, 1, payload)` in the same transaction as the data;
@@ -40,7 +40,7 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 7. **The modulith side, in `sharewise`, one pull request:**
    - **your module leaves a shell** (conventions 01, section 5): delete everything of it in `backend/` except the event records and value types in its `api` that modules still in the modulith listen to;
    - in the shell's `application`: one `ModuleEventHandler` subclass per message type the modulith now receives from your service (`ExpenseRecordedHandler` for `expense.recorded`, ...), and the type under `sharewise.messaging.consumes` in `backend/src/main/resources/application.yml`; it hands the message to the listening modules as the event they know, so they do not change;
-   - where your module listened to events of modules still in the modulith: a listener in that module that calls `Outbox.event` with the message of `messages.md` (every module may use the library);
+   - where your module listened to events of modules still in the modulith: a listener in that module that calls `Outbox.event` with the message of `messages.md`: the `<Module>OutboxListener` (conventions 01, section 5). Those of group, expense and settlement exist since the move of notification; add your missing types there. They read the group's name through `GroupDirectory`, so **whoever moves group** gives those of expense and settlement the name from the read copy;
    - the base is there already (`shared/ModuleEventHandler`, the library, the tables, the module rules): add nothing else to the backend; adjust the event and listener counts in `ConventionTests`;
    - your image tag in `deploy/services/services.env`; your compose entry in `deploy/services/compose.yml` (copy the commented `expense` block there; your service runs on the services VM) and in `docker-compose.ci.yml` (its header says what it needs); `<SERVICE>_URL` for the frontend in `deploy/app/compose.yml` (`http://10.20.1.6:<port>`) and in `docker-compose.ci.yml`; your paths in `SERVICE_ROUTES` (`frontend/src/lib/backend.ts`) with a test;
    - the e2e run must stay green: it runs the modulith with every service moved so far.
