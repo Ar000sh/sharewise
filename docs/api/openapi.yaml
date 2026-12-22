@@ -91,6 +91,34 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
+  /users/lookup:
+    get:
+      tags: [account]
+      operationId: lookupUser
+      summary: >
+        Find an account by exact username or email (case-insensitive, trimmed), for the invite form. Never
+        returns the email address; partial matches and wildcards never match.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 254
+          description: Exact username or email address.
+          example: bob
+      responses:
+        "200":
+          description: The matching account, without email or status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserSummary" }
+              example: { userId: "aaaaaaaa-0000-0000-0000-000000000002", displayName: Bob, username: bob }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AccountNotFound" }
+
   /groups:
     get:
       tags: [group]
@@ -1154,6 +1182,12 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example: { type: "about:blank", title: Not Found, status: 404, code: GROUP_NOT_FOUND, detail: "Group not found" }
+    AccountNotFound:
+      description: No account matches the given username or email
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "about:blank", title: Not Found, status: 404, code: ACCOUNT_NOT_FOUND, detail: "No account found" }
     InvitationNotFound:
       description: >
         Unknown invitation, already answered, or meant for somebody else (the three look the same, so ids
