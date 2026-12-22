@@ -12,7 +12,8 @@ import org.springframework.context.ApplicationEventPublisher;
  * transaction; the event published there is saved by Spring Modulith's registry in the
  * same transaction, and every module's listener then claims it in its own
  * {@code ProcessedMessages} as today. So one message can reach several modules
- * ({@code expense.recorded} for settlement and notification) and each does its work once.
+ * ({@code expense.recorded} for settlement and another module) and each does its work
+ * once.
  * <p>
  * A move adds one subclass per message type the modulith receives, in the moved module's
  * shell (its {@code api} with the event records, and {@code application} with these
