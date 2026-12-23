@@ -150,7 +150,7 @@ describe("SERVICE_ROUTES", () => {
     NOTIFICATION_URL: "http://notification:8085",
   };
 
-  it.each(["/me", "/users", "/users?ids=u1,u2", "/users/lookup?q=bob"])(
+  it.each(["/me", "/me?x=1", "/users", "/users?ids=u1,u2", "/users/lookup?q=bob"])(
     "%sGoesToTheAccountService",
     (path) => {
       expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://account:8081");
@@ -166,7 +166,7 @@ describe("SERVICE_ROUTES", () => {
     },
   );
 
-  it.each(["/notificationsx", "/me-other", "/usersx", "/invitations", "/groups"])("%sStaysWithTheModulith", (path) => {
+  it.each(["/notificationsx", "/me-other", "/me/settlement-payments", "/usersx", "/invitations", "/groups"])("%sStaysWithTheModulith", (path) => {
     expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://backend:8080");
   });
 });
