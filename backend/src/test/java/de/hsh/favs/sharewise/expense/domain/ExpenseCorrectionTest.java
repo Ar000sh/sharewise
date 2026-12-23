@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
 import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;

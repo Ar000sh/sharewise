@@ -26,8 +26,9 @@ spring:
   flyway:
     # One folder per module. Versions are prefixed per module:
     # shared V0xx, account V1xx, group V2xx, expense V3xx, settlement V4xx.
-    # V5xx were notification's, now in sharewise-notification; databases from before still have them in their history.
-    # Out of order, because a new account migration (V104) must still run on a database that already
+    # V1xx (account) and V5xx (notification) moved to their own services; V1xx stays here until the modulith is deleted
+    # so databases that already applied it still pass Flyway validation.
+    # Out of order, because a new migration for an older module must still run on a database that already
     # has a settlement migration (V401).
     out-of-order: true
     locations:

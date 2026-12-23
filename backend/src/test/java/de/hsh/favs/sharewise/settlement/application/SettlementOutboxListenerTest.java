@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.OutboxMessages;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import de.hsh.favs.sharewise.settlement.web.SettlementRequests;
 import java.time.Duration;

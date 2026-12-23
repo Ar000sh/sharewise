@@ -8,6 +8,7 @@ import { ExpenseForm } from "@/components/ExpenseForm";
 import { useCurrentUser } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
+import { useUserNames } from "@/lib/useUserNames";
 
 type GroupDetailData = components["schemas"]["GroupDetail"];
 type Expense = components["schemas"]["Expense"];
@@ -22,10 +23,11 @@ export function CorrectExpense({ groupId, expenseId }: { groupId: string; expens
   const { data: group, error, reload } = useApi<GroupDetailData>(`/groups/${groupId}`);
   const { data: expenses, error: expensesError } = useApi<Expense[]>(`/groups/${groupId}/expenses`);
   const { markChanged } = useGroupChange(groupId);
+  const { names, settled: namesSettled } = useUserNames(group?.members.map((m) => m.userId) ?? []);
 
   if (error && !group) return <ErrorBanner error={error} onRetry={reload} />;
   if (expensesError && !expenses) return <ErrorBanner error={expensesError} />;
-  if (!group || !me || !expenses) return <p>Loading…</p>;
+  if (!group || !me || !expenses || !namesSettled) return <p>Loading…</p>;
   const expense = expenses.find((e) => e.id === expenseId);
   if (!expense) return <ErrorBanner error="This expense does not exist." />;
 
@@ -38,6 +40,7 @@ export function CorrectExpense({ groupId, expenseId }: { groupId: string; expens
       <ExpenseForm
         groupId={groupId}
         members={group.members}
+        names={names}
         currentUserId={me.userId}
         correcting={expense}
         onRecorded={() => {

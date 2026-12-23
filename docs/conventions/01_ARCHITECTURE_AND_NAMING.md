@@ -6,14 +6,14 @@ One module per bounded context, plus `shared`. Root package `de.hsh.favs.sharewi
 
 | Module | Context | Subdomain | Aggregates |
 |---|---|---|---|
-| `account` | Account | generic | `Account` |
+| (moved) | Account | generic | `Account`, in the service `sharewise-account` since 23.12 (3.4) |
 | `group` | Group | supporting | `Group` (with entities `Membership`, `Invitation`) |
 | `expense` | Expense | core | `Expense` |
 | `settlement` | Settlement | core | `GroupLedger` (with entity `LedgerEntry`), `SettlementPayment` |
 | (moved) | Notification | generic | `Notification`, in the service `sharewise-notification` since 22.12 (3.6) |
 | `shared` | none | none | value objects used by several contexts (see 2.4), plus `ProcessedMessages`, the claim every listener uses (see 5), and `ModuleEventHandler`, the base of the handlers in a moved module's shell (see 5); the package `shared.events` holds the two upstream balance events and nothing else (see 5.1) |
 
-A module's allowed dependencies are declared once, in its `package-info.java` (`@ApplicationModule(allowedDependencies = ...)`), and checked by `ModularityTests`. Current rules: `account → shared, messaging`; `group → account::api, shared, messaging`; `expense → account::api, group::api, shared, messaging`; `settlement → account::api, group::api, expense::api, shared, messaging`. `messaging` is the library `messaging/` (its package lies under the root package, so Spring Modulith sees it as a module): every module may use it to send to and receive from the services moved out of the modulith (decided 21.12). Adding a dependency is a design decision: change the line, say why in the commit.
+A module's allowed dependencies are declared once, in its `package-info.java` (`@ApplicationModule(allowedDependencies = ...)`), and checked by `ModularityTests`. Current rules: `group → shared, messaging`; `expense → group::api, shared, messaging`; `settlement → group::api, expense::api, shared, messaging`. Security (`SecurityConfig`, `JwtCallerConverter`) lives at the root package `de.hsh.favs.sharewise` since `account` moved out and reads only the JWT `sub` claim as `UserId` without querying a database. `messaging` is the library `messaging/` (its package lies under the root package, so Spring Modulith sees it as a module): every module may use it to send to and receive from the services moved out of the modulith (decided 21.12). Adding a dependency is a design decision: change the line, say why in the commit.
 
 ## 2. One layout for every module (no exceptions)
 
@@ -94,9 +94,10 @@ Use these names verbatim, in code, tests, JSON, SQL and docs. English, `UpperCam
 - Events: `SettlementPaymentRecorded`, `SettlementPaymentConfirmed`, `SettlementPaymentRejected`, `DebtWaived` (in `settlement.api`); `MemberBalanceStatusChanged`, `AllBalancesSettled` (published by settlement, but in `shared.events`, see 5.1).
 
 ### 3.4 Account context
-- Aggregate root `Account`: `id: UserId` (the Keycloak subject), `email`, `username: Username` (lower case, 3 to 30 characters of `a-z 0-9 . _ -`, never an `@`; chosen at sign-up at Keycloak, copied on first login), `displayName: DisplayName`, `status: AccountStatus`, `registeredAt`; operations `registerFromIdentityProvider`, `changeDisplayName`, … (the rest of the diagram arrives in later exercises). Passwords, sign-in, lock-out and tokens belong to the identity provider (Keycloak); ShareWise has none of them.
-- Read model `UserProfile(userId, displayName, username, isActive)`, served by a port that offers `findProfiles(Set<UserId>)` and `findByIdentifier(String)` (exact username or email, trimmed, case-insensitive, never partial).
-- Events: none yet; the diagram draws none for the Account context.
+Moved into its own service `Ar000sh/sharewise-account` (since 23.12), with no messaging/RabbitMQ dependency:
+- Aggregate root `Account`: `id: UserId` (the Keycloak subject), `email`, `username: Username` (lower case, 3 to 30 characters of `a-z 0-9 . _ -`, never an `@`; chosen at sign-up at Keycloak, copied on first login), `displayName: DisplayName`, `status: AccountStatus`, `registeredAt`; operations `registerFromIdentityProvider`, `changeDisplayName`, … Passwords, sign-in, lock-out and tokens belong to the identity provider (Keycloak); ShareWise has none of them.
+- Endpoints served directly by `sharewise-account`: `GET /me` (creates the account on first login), `PUT /me`, `GET /users?ids=` (batch display names), `GET /users/lookup?q=` (exact username or email lookup for invitations). All other services carry only `UserId` values; the frontend resolves display names and invite lookups through the gateway.
+- Events: none; `sharewise-account` has no shell in the modulith. Its migrations (`V101`–`V106`) stay in `backend/src/main/resources/db/migration/account/` until the modulith is deleted so Flyway validates existing databases.
 
 ### 3.5 Words we do not use
 `User` for the aggregate (it is `Account`; `UserId` and `UserProfile` are fine), `Member` for a person (it is the `UserId` of an active `Membership`), `Share` alone (it is `ExpenseShare`), `Role` alone (`GroupRole`), `payer`/`payerId` (it is `paidBy`), `amountCents`/`Cents` (money is `Money`), `Dto`, `Manager`, `Helper`, `Util`, `Data`, `Info`, `Impl` for anything except an `api` port implementation.

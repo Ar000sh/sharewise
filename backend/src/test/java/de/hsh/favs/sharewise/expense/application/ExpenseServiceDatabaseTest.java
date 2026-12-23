@@ -3,7 +3,7 @@ package de.hsh.favs.sharewise.expense.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.expense.api.ExpenseShare;
 import de.hsh.favs.sharewise.expense.domain.Expense;
 import de.hsh.favs.sharewise.expense.domain.ExpenseTitle;

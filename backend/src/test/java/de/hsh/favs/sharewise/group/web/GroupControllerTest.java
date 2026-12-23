@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupArchived;
 import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
@@ -83,7 +83,6 @@ class GroupControllerTest {
 			});
 		groups.detail(id.value(), alice)
 			.andExpect(jsonPath("$.members[0].userId").value(alice.idString()))
-			.andExpect(jsonPath("$.members[0].displayName").value(alice.displayName()))
 			.andExpect(jsonPath("$.members[0].role").value("ADMIN"));
 	}
 
@@ -125,7 +124,7 @@ class GroupControllerTest {
 	}
 
 	@Test
-	void getDetailListsMembersWithNamesAndRoles() throws Exception {
+	void getDetailListsMembersWithRoles() throws Exception {
 		// given
 		UUID id = groups.groupWith(alice, "Trip", bob);
 
@@ -133,11 +132,7 @@ class GroupControllerTest {
 		groups.detail(id, bob)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.memberCount").value(2))
-			.andExpect(jsonPath("$.members[?(@.userId=='" + alice.idString() + "')].displayName")
-				.value(alice.displayName()))
 			.andExpect(jsonPath("$.members[?(@.userId=='" + alice.idString() + "')].role").value("ADMIN"))
-			.andExpect(
-					jsonPath("$.members[?(@.userId=='" + bob.idString() + "')].displayName").value(bob.displayName()))
 			.andExpect(jsonPath("$.members[?(@.userId=='" + bob.idString() + "')].role").value("MEMBER"));
 	}
 
@@ -164,7 +159,6 @@ class GroupControllerTest {
 		groups.promote(group, alice, bob)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.userId").value(bob.idString()))
-			.andExpect(jsonPath("$.displayName").value(bob.displayName()))
 			.andExpect(jsonPath("$.role").value("ADMIN"));
 
 		// then
@@ -203,8 +197,7 @@ class GroupControllerTest {
 		groups.detail(group, alice)
 			.andExpect(jsonPath("$.memberCount").value(1))
 			.andExpect(jsonPath("$.members[*].userId").value(contains(alice.idString())))
-			.andExpect(jsonPath("$.formerMembers[0].userId").value(bob.idString()))
-			.andExpect(jsonPath("$.formerMembers[0].displayName").value(bob.displayName()));
+			.andExpect(jsonPath("$.formerMembers[0].userId").value(bob.idString()));
 		groups.detail(group, bob).andExpect(status().isForbidden());
 		assertThat(events.stream(MemberLeft.class).filter(e -> e.groupId().value().equals(group))).singleElement()
 			.satisfies(e -> assertThat(e.userId()).isEqualTo(bob.userId()));
@@ -280,7 +273,7 @@ class GroupControllerTest {
 			.andExpect(jsonPath("$.status").value("CLOSED_FOR_SETTLEMENT"));
 
 		// then
-		groups.createInvitation(group, alice, carol.username())
+		groups.createInvitation(group, alice, carol.id())
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.code").value("GROUP_NOT_OPEN"));
 		assertThat(events.stream(GroupClosedForSettlement.class).filter(e -> e.groupId().value().equals(group)))

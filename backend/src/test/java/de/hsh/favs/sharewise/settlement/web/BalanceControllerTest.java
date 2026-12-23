@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
 import de.hsh.favs.sharewise.settlement.application.GroupLedgerService;
@@ -33,7 +33,7 @@ class BalanceControllerTest {
 	GroupLedgerService ledgers;
 
 	@Test
-	void listsEveryMemberWithNameAndDecimalBalanceSortedByNameAndSummingToZero() throws Exception {
+	void listsEveryMemberWithDecimalBalanceSortedByUserIdAndSummingToZero() throws Exception {
 		// given bob, alice and carol in a group; bob pays 90.00 for himself and carol, so
 		// alice has no expense
 		AccountFixture bob = AccountFixture.signUp(mvc, json, "Bob");
@@ -47,17 +47,21 @@ class BalanceControllerTest {
 			.build());
 
 		// when / then
+		var expectedOrder = java.util.List.of(alice.id(), bob.id(), carol.id())
+			.stream()
+			.sorted()
+			.map(UUID::toString)
+			.toList();
 		mvc.perform(get("/groups/{id}/balances", group).header("Authorization", alice.bearer()))
 			.andExpect(status().isOk())
 			.andExpect(content().contentTypeCompatibleWith("application/json"))
 			.andExpect(jsonPath("$.length()").value(3))
-			.andExpect(jsonPath("$[0].userId").value(alice.idString()))
-			.andExpect(jsonPath("$[0].displayName").value(alice.displayName()))
-			.andExpect(jsonPath("$[0].netBalance").value("0.00"))
-			.andExpect(jsonPath("$[1].displayName").value(bob.displayName()))
-			.andExpect(jsonPath("$[1].netBalance").value("45.00"))
-			.andExpect(jsonPath("$[2].displayName").value(carol.displayName()))
-			.andExpect(jsonPath("$[2].netBalance").value("-45.00"));
+			.andExpect(jsonPath("$[0].userId").value(expectedOrder.get(0)))
+			.andExpect(jsonPath("$[1].userId").value(expectedOrder.get(1)))
+			.andExpect(jsonPath("$[2].userId").value(expectedOrder.get(2)))
+			.andExpect(jsonPath("$[?(@.userId=='" + alice.idString() + "')].netBalance").value("0.00"))
+			.andExpect(jsonPath("$[?(@.userId=='" + bob.idString() + "')].netBalance").value("45.00"))
+			.andExpect(jsonPath("$[?(@.userId=='" + carol.idString() + "')].netBalance").value("-45.00"));
 	}
 
 	@Test

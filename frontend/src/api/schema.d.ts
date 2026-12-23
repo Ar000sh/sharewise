@@ -104,7 +104,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite an existing account by exact username or exact email (valid 7 days, R9). The caller must be an admin of the group. The invitation belongs to that account; there is no link anyone can use. The invitee joins with the given role (MEMBER when omitted). */
+        /** Invite an account by its userId (valid 7 days, R9). The page looks up the username or email via GET /users/lookup first. The caller must be an admin of the group. The invitation belongs to that account; there is no link anyone can use. The invitee joins with the given role (MEMBER when omitted). */
         post: operations["createInvitation"];
         delete?: never;
         options?: never;
@@ -571,7 +571,6 @@ export interface components {
         Member: {
             /** Format: uuid */
             userId: string;
-            displayName: string;
             /** @enum {string} */
             role: "ADMIN" | "MEMBER";
         };
@@ -582,8 +581,11 @@ export interface components {
             formerMembers: components["schemas"]["Member"][];
         };
         InviteMemberRequest: {
-            /** @description Exact username or exact email of an existing account (an identifier with "@" is an email). Trimmed and compared case-insensitively; no partial matching. */
-            identifier: string;
+            /**
+             * Format: uuid
+             * @description The account to invite (resolved by the page via GET /users/lookup).
+             */
+            userId: string;
             /**
              * @description The role the invitee gets when they accept.
              * @default MEMBER
@@ -594,7 +596,8 @@ export interface components {
         Invitation: {
             /** Format: uuid */
             invitationId: string;
-            invitee: components["schemas"]["UserSummary"];
+            /** Format: uuid */
+            inviteeId: string;
             /** Format: date-time */
             expiresAt: string;
         };
@@ -602,7 +605,8 @@ export interface components {
             /** Format: uuid */
             invitationId: string;
             group: components["schemas"]["GroupRef"];
-            invitedBy: components["schemas"]["UserSummary"];
+            /** Format: uuid */
+            invitedBy: string;
             /**
              * @description What the invitee becomes on accepting.
              * @enum {string}
@@ -730,17 +734,14 @@ export interface components {
         Balance: {
             /** Format: uuid */
             userId: string;
-            displayName: string;
             /** @description + is owed, - owes */
             netBalance: components["schemas"]["Amount"];
         };
         SettlementPlanEdge: {
             /** Format: uuid */
             fromDebtor: string;
-            fromDebtorName: string;
             /** Format: uuid */
             toCreditor: string;
-            toCreditorName: string;
             /** @description What the plan asks fromDebtor to pay toCreditor. */
             amount: components["schemas"]["Amount"];
             /** @description Part of amount reserved on this pair by payments that are PENDING or confirmed but not yet booked. */
@@ -757,10 +758,8 @@ export interface components {
             groupId: string;
             /** Format: uuid */
             fromDebtor: string;
-            fromDebtorName: string;
             /** Format: uuid */
             toCreditor: string;
-            toCreditorName: string;
             amount: components["schemas"]["Amount"];
             status: components["schemas"]["SettlementPaymentStatus"];
             /** @description Free text of the debtor, the rejection reason or the waiver reason. */
@@ -1347,19 +1346,16 @@ export interface operations {
                      *       "members": [
                      *         {
                      *           "userId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "displayName": "Alice",
                      *           "role": "ADMIN"
                      *         },
                      *         {
                      *           "userId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "displayName": "Bob",
                      *           "role": "MEMBER"
                      *         }
                      *       ],
                      *       "formerMembers": [
                      *         {
                      *           "userId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "displayName": "David",
                      *           "role": "MEMBER"
                      *         }
                      *       ]
@@ -1387,7 +1383,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "identifier": "bob",
+                 *       "userId": "aaaaaaaa-0000-0000-0000-000000000002",
                  *       "role": "MEMBER"
                  *     }
                  */
@@ -1404,11 +1400,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "invitationId": "dddddddd-0000-0000-0000-000000000001",
-                     *       "invitee": {
-                     *         "userId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *         "displayName": "Bob",
-                     *         "username": "bob"
-                     *       },
+                     *       "inviteeId": "aaaaaaaa-0000-0000-0000-000000000002",
                      *       "expiresAt": "2027-06-08T10:00:00Z"
                      *     }
                      */
@@ -1426,15 +1418,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Unknown group, or no account for the username or email */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
+            404: components["responses"]["GroupNotFound"];
             /** @description The person is already a member, or already has an open invitation to this group */
             409: {
                 headers: {
@@ -1485,7 +1469,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "userId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "displayName": "Bob",
                      *       "role": "ADMIN"
                      *     }
                      */
@@ -1771,11 +1754,7 @@ export interface operations {
                      *           "id": "bbbbbbbb-0000-0000-0000-000000000001",
                      *           "name": "Mallorca 2027"
                      *         },
-                     *         "invitedBy": {
-                     *           "userId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "displayName": "Alice",
-                     *           "username": "alice"
-                     *         },
+                     *         "invitedBy": "aaaaaaaa-0000-0000-0000-000000000001",
                      *         "role": "MEMBER",
                      *         "expiresAt": "2027-06-08T10:00:00Z"
                      *       }
@@ -2349,22 +2328,18 @@ export interface operations {
                      * @example [
                      *       {
                      *         "userId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "displayName": "Alice",
                      *         "netBalance": "630.00"
                      *       },
                      *       {
                      *         "userId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *         "displayName": "Bob",
                      *         "netBalance": "-90.00"
                      *       },
                      *       {
                      *         "userId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *         "displayName": "Carol",
                      *         "netBalance": "-270.00"
                      *       },
                      *       {
                      *         "userId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *         "displayName": "David",
                      *         "netBalance": "-270.00"
                      *       }
                      *     ]
@@ -2399,27 +2374,21 @@ export interface operations {
                      * @example [
                      *       {
                      *         "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *         "fromDebtorName": "Bob",
                      *         "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "toCreditorName": "Alice",
                      *         "amount": "90.00",
                      *         "pendingAmount": "0.00",
                      *         "payableAmount": "90.00"
                      *       },
                      *       {
                      *         "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *         "fromDebtorName": "Carol",
                      *         "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "toCreditorName": "Alice",
                      *         "amount": "270.00",
                      *         "pendingAmount": "270.00",
                      *         "payableAmount": "0.00"
                      *       },
                      *       {
                      *         "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *         "fromDebtorName": "David",
                      *         "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "toCreditorName": "Alice",
                      *         "amount": "270.00",
                      *         "pendingAmount": "0.00",
                      *         "payableAmount": "270.00"
@@ -2458,9 +2427,7 @@ export interface operations {
                      *         "id": "dddddddd-0000-0000-0000-000000000001",
                      *         "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *         "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *         "fromDebtorName": "Carol",
                      *         "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "toCreditorName": "Alice",
                      *         "amount": "270.00",
                      *         "status": "PENDING",
                      *         "note": "Bank transfer",
@@ -2511,9 +2478,7 @@ export interface operations {
                      *       "id": "dddddddd-0000-0000-0000-000000000001",
                      *       "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *       "fromDebtorName": "Carol",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "toCreditorName": "Alice",
                      *       "amount": "270.00",
                      *       "status": "PENDING",
                      *       "note": "Bank transfer",
@@ -2553,9 +2518,7 @@ export interface operations {
                      *       "id": "dddddddd-0000-0000-0000-000000000001",
                      *       "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *       "fromDebtorName": "Carol",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "toCreditorName": "Alice",
                      *       "amount": "270.00",
                      *       "status": "CONFIRMED",
                      *       "note": "Bank transfer",
@@ -2604,9 +2567,7 @@ export interface operations {
                      *       "id": "dddddddd-0000-0000-0000-000000000001",
                      *       "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *       "fromDebtorName": "Carol",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "toCreditorName": "Alice",
                      *       "amount": "270.00",
                      *       "status": "REJECTED",
                      *       "note": "Money has not arrived",
@@ -2657,9 +2618,7 @@ export interface operations {
                      *       "id": "dddddddd-0000-0000-0000-000000000002",
                      *       "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "fromDebtorName": "Bob",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "toCreditorName": "Alice",
                      *       "amount": "90.00",
                      *       "status": "WAIVED",
                      *       "note": "Bob gets it as a gift",
@@ -2698,9 +2657,7 @@ export interface operations {
                      *         "id": "dddddddd-0000-0000-0000-000000000001",
                      *         "groupId": "bbbbbbbb-0000-0000-0000-000000000001",
                      *         "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *         "fromDebtorName": "Carol",
                      *         "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *         "toCreditorName": "Alice",
                      *         "amount": "270.00",
                      *         "status": "PENDING",
                      *         "note": "Bank transfer",

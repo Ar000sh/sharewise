@@ -5,6 +5,7 @@ import type { components } from "@/api/schema";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { amountToCents, formatEuro } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
+import { useUserNames } from "@/lib/useUserNames";
 
 type SettlementPayment = components["schemas"]["SettlementPayment"];
 type Status = SettlementPayment["status"];
@@ -37,8 +38,10 @@ function shortDate(timestamp: string): string {
 export function PaymentHistory({ groupId, currentUserId }: { groupId: string; currentUserId: string }) {
   const { data: payments, error } = useApi<SettlementPayment[]>(`/groups/${groupId}/settlement-payments`, { poll: true });
   const [filter, setFilter] = useState<Status>();
+  const personIds = (payments ?? []).flatMap((p) => [p.fromDebtor, p.toCreditor]);
+  const { names, settled: namesSettled } = useUserNames(personIds);
 
-  const name = (id: string, displayName: string) => (id === currentUserId ? "you" : displayName);
+  const name = (id: string) => (id === currentUserId ? "you" : (names.get(id) ?? "Unknown user"));
   const shown = payments?.filter((p) => !filter || p.status === filter) ?? [];
 
   return (
@@ -58,17 +61,17 @@ export function PaymentHistory({ groupId, currentUserId }: { groupId: string; cu
         ))}
       </div>
       <ErrorBanner error={error} />
-      {!payments && !error && <p>Loading…</p>}
-      {payments && shown.length === 0 && (
+      {(!payments || !namesSettled) && !error && <p>Loading…</p>}
+      {payments && namesSettled && shown.length === 0 && (
         <p className="text-muted">No payments yet. Payments you report or receive appear here with their status.</p>
       )}
-      {shown.length > 0 && (
+      {namesSettled && shown.length > 0 && (
         <ul className="card divide-y">
           {shown.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="font-bold">
-                  {name(p.fromDebtor, p.fromDebtorName)} → {name(p.toCreditor, p.toCreditorName)}
+                  {name(p.fromDebtor)} → {name(p.toCreditor)}
                 </span>
                 <span className="text-sm text-muted">
                   {shortDate(p.createdAt)}

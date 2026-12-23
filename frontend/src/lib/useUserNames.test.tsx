@@ -105,4 +105,21 @@ describe("useUserNames", () => {
     // then the list does not disappear again
     expect(result.current.settled).toBe(true);
   });
+
+  it("waitsWhenIdsArriveAfterAnInitialEmptyRender", async () => {
+    // given a parent that renders with no ids while its own request is still in flight
+    const { result, rerender } = hook([]);
+    expect(result.current.settled).toBe(true);
+
+    // when the parent finishes loading and asks for Alice's name
+    let answer: (people: unknown) => void = () => {};
+    apiMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    rerender({ ids: ["u1"] });
+
+    // then it waits for the first real lookup instead of staying latched to settled
+    expect(result.current.settled).toBe(false);
+    answer([alice]);
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.names.get("u1")).toBe("Alice Tester");
+  });
 });

@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.test.web.servlet.MockMvc;
@@ -59,21 +59,19 @@ public class GroupRequests {
 		return mvc.perform(get("/groups/" + group).header(USER_HEADER, caller.bearer()));
 	}
 
-	/**
-	 * Invites whoever {@code identifier} (username or email) names, as {@code caller}.
-	 */
-	public ResultActions createInvitation(UUID group, AccountFixture caller, String identifier) throws Exception {
+	/** Invites {@code userId}, as {@code caller}. */
+	public ResultActions createInvitation(UUID group, AccountFixture caller, UUID userId) throws Exception {
 		return mvc.perform(post("/groups/" + group + "/invitations").header(USER_HEADER, caller.bearer())
 			.contentType(APPLICATION_JSON)
-			.content(json.writeValueAsString(Map.of("identifier", identifier))));
+			.content(json.writeValueAsString(Map.of("userId", userId.toString()))));
 	}
 
 	/** Invites with an explicit role ({@code ADMIN} or {@code MEMBER}). */
-	public ResultActions createInvitation(UUID group, AccountFixture caller, String identifier, String role)
+	public ResultActions createInvitation(UUID group, AccountFixture caller, UUID userId, String role)
 			throws Exception {
 		return mvc.perform(post("/groups/" + group + "/invitations").header(USER_HEADER, caller.bearer())
 			.contentType(APPLICATION_JSON)
-			.content(json.writeValueAsString(Map.of("identifier", identifier, "role", role))));
+			.content(json.writeValueAsString(Map.of("userId", userId.toString(), "role", role))));
 	}
 
 	/** Makes {@code user} an admin of the group, as {@code caller}. */
@@ -109,10 +107,10 @@ public class GroupRequests {
 	}
 
 	/**
-	 * Invites {@code invitee} by username (expects 201) and returns the invitation id.
+	 * Invites {@code invitee} by user id (expects 201) and returns the invitation id.
 	 */
 	public UUID invite(UUID group, AccountFixture inviter, AccountFixture invitee) throws Exception {
-		String body = body(createInvitation(group, inviter, invitee.username()).andExpect(status().isCreated()));
+		String body = body(createInvitation(group, inviter, invitee.id()).andExpect(status().isCreated()));
 		return UUID.fromString(json.readTree(body).get("invitationId").asString());
 	}
 

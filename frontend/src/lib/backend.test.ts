@@ -144,7 +144,19 @@ describe("proxyToBackend session", () => {
 });
 
 describe("SERVICE_ROUTES", () => {
-  const env = { BACKEND_URL: "http://backend:8080", NOTIFICATION_URL: "http://notification:8085" };
+  const env = {
+    BACKEND_URL: "http://backend:8080",
+    ACCOUNT_URL: "http://account:8081",
+    NOTIFICATION_URL: "http://notification:8085",
+  };
+
+  it.each(["/me", "/me?x=1", "/users", "/users?ids=u1,u2", "/users/lookup?q=bob"])(
+    "%sGoesToTheAccountService",
+    (path) => {
+      expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://account:8081");
+      expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
+    },
+  );
 
   it.each(["/notifications?limit=10", "/notifications", "/notifications/read-all", "/notifications/n1/read"])(
     "%sGoesToTheNotificationService",
@@ -154,7 +166,7 @@ describe("SERVICE_ROUTES", () => {
     },
   );
 
-  it.each(["/notificationsx", "/invitations", "/users"])("%sStaysWithTheModulith", (path) => {
+  it.each(["/notificationsx", "/me-other", "/me/settlement-payments", "/usersx", "/invitations", "/groups"])("%sStaysWithTheModulith", (path) => {
     expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://backend:8080");
   });
 });

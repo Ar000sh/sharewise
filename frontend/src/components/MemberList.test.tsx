@@ -9,25 +9,31 @@ const apiMock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());
 
 const members = [
-  { userId: "u1", displayName: "Alice", role: "ADMIN" as const },
-  { userId: "u2", displayName: "Bob", role: "MEMBER" as const },
+  { userId: "u1", role: "ADMIN" as const },
+  { userId: "u2", role: "MEMBER" as const },
 ];
+const names = new Map([
+  ["u1", "Alice"],
+  ["u2", "Bob"],
+  ["u3", "Carol"],
+  ["u4", "David"],
+]);
 
 describe("MemberList", () => {
   it("offersMakeAdminOnlyToAnAdminAndOnlyForMembersWhoAreNotAdmins", () => {
-    const { rerender } = render(<MemberList members={members} />);
+    const { rerender } = render(<MemberList members={members} names={names} />);
     expect(screen.queryByRole("button", { name: /make .* admin/i })).not.toBeInTheDocument();
 
-    rerender(<MemberList members={members} promote={{ groupId: "g1", onPromoted: () => {} }} />);
+    rerender(<MemberList members={members} names={names} promote={{ groupId: "g1", onPromoted: () => {} }} />);
 
     expect(screen.getByRole("button", { name: "Make Bob an admin" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Make Alice an admin" })).not.toBeInTheDocument();
   });
 
   it("promotesTheMemberAndTellsTheParent", async () => {
-    apiMock.mockResolvedValue({ userId: "u2", displayName: "Bob", role: "ADMIN" });
+    apiMock.mockResolvedValue({ userId: "u2", role: "ADMIN" });
     const onPromoted = vi.fn();
-    render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
+    render(<MemberList members={members} names={names} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
 
@@ -38,7 +44,7 @@ describe("MemberList", () => {
   it("showsTheMessageWhenThePromotionIsRefusedAndTellsNobody", async () => {
     apiMock.mockRejectedValue(new ApiError(403, "NOT_AN_ADMIN"));
     const onPromoted = vi.fn();
-    render(<MemberList members={members} promote={{ groupId: "g1", onPromoted }} />);
+    render(<MemberList members={members} names={names} promote={{ groupId: "g1", onPromoted }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Make Bob an admin" }));
 
@@ -48,11 +54,11 @@ describe("MemberList", () => {
 
   it("offersRemoveOnlyToAnAdminAndNeverForThemselves", () => {
     // given
-    const { rerender } = render(<MemberList members={members} currentUserId="u1" />);
+    const { rerender } = render(<MemberList members={members} names={names} currentUserId="u1" />);
     expect(screen.queryByRole("button", { name: /^remove/i })).not.toBeInTheDocument();
 
     // when
-    rerender(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
+    rerender(<MemberList members={members} names={names} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
 
     // then
     expect(screen.getByRole("button", { name: "Remove Bob" })).toBeInTheDocument();
@@ -61,10 +67,10 @@ describe("MemberList", () => {
 
   it("offersNoRemoveForAnotherAdmin", () => {
     // given Carol is an admin too
-    const withCarol = [...members, { userId: "u3", displayName: "Carol", role: "ADMIN" as const }];
+    const withCarol = [...members, { userId: "u3", role: "ADMIN" as const }];
 
     // when Alice (an admin) looks at the list
-    render(<MemberList members={withCarol} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
+    render(<MemberList members={withCarol} names={names} currentUserId="u1" remove={{ groupId: "g1", onRemoved: () => {} }} />);
 
     // then she can remove Bob, but not Carol (the backend refuses it too: CANNOT_REMOVE_ADMIN)
     expect(screen.getByRole("button", { name: "Remove Bob" })).toBeInTheDocument();
@@ -75,7 +81,7 @@ describe("MemberList", () => {
     // given
     apiMock.mockResolvedValue(undefined);
     const onRemoved = vi.fn();
-    render(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
+    render(<MemberList members={members} names={names} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
 
     // when
     await userEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
@@ -92,7 +98,7 @@ describe("MemberList", () => {
     // given
     apiMock.mockRejectedValue(new ApiError(409, "BALANCE_NOT_ZERO"));
     const onRemoved = vi.fn();
-    render(<MemberList members={members} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
+    render(<MemberList members={members} names={names} currentUserId="u1" remove={{ groupId: "g1", onRemoved }} />);
 
     // when
     await userEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
@@ -105,7 +111,7 @@ describe("MemberList", () => {
 
   it("listsFormerMembersUnderTheMembers", () => {
     // when
-    render(<MemberList members={members} formerMembers={[{ userId: "u4", displayName: "David", role: "MEMBER" }]} />);
+    render(<MemberList members={members} names={names} formerMembers={[{ userId: "u4", role: "MEMBER" }]} />);
 
     // then
     expect(screen.getByRole("heading", { name: "Former members" })).toBeInTheDocument();
@@ -117,9 +123,10 @@ describe("MemberList", () => {
     render(
       <MemberList
         currentUserId="u2"
+        names={names}
         members={[
-          { userId: "u1", displayName: "Alice", role: "ADMIN" },
-          { userId: "u2", displayName: "Bob", role: "MEMBER" },
+          { userId: "u1", role: "ADMIN" },
+          { userId: "u2", role: "MEMBER" },
         ]}
       />,
     );

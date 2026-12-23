@@ -14,14 +14,19 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: ()
 const apiMock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());
 
+const users = [
+  { userId: "u1", displayName: "Alice", username: "alice" },
+  { userId: "u2", displayName: "Bob", username: "bob" },
+];
+
 const group = {
   id: "g1",
   name: "Mallorca 2027",
   status: "OPEN",
   memberCount: 2,
   members: [
-    { userId: "u1", displayName: "Alice", role: "ADMIN" },
-    { userId: "u2", displayName: "Bob", role: "MEMBER" },
+    { userId: "u1", role: "ADMIN" },
+    { userId: "u2", role: "MEMBER" },
   ],
 };
 
@@ -30,6 +35,7 @@ function serve(me: Promise<unknown> | unknown) {
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/me") return me;
     if (path === "/groups/g1") return group;
+    if (path.startsWith("/users?")) return users;
     if (path === "/groups/g1/expenses") return {};
     throw new Error(`unexpected call ${path}`);
   });

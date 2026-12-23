@@ -36,6 +36,7 @@ type Props = {
   members: Member[];
   /** People who left or were removed: old expenses name them as "Bob (left)" (R13). */
   formerMembers?: Member[];
+  names: ReadonlyMap<string, string>;
   currentUserId: string;
   /**
    * Set only while the group is open (R5): then the recorder, the payer and an admin get "Correct" and "Remove" on an
@@ -50,7 +51,7 @@ type Props = {
  * corrected expense carries a badge and its history (R7); a removed one stays in the list, struck through, and no
  * longer counts (R8).
  */
-export function ExpenseList({ expenses, members, formerMembers = [], currentUserId, change }: Props) {
+export function ExpenseList({ expenses, members, formerMembers = [], names, currentUserId, change }: Props) {
   const [history, setHistory] = useState<Expense>();
   const [removing, setRemoving] = useState<Expense>();
   const [removeError, setRemoveError] = useState<unknown>();
@@ -67,9 +68,9 @@ export function ExpenseList({ expenses, members, formerMembers = [], currentUser
 
   const nameOf = (id: string) => {
     const member = members.find((m) => m.userId === id);
-    if (member) return member.displayName;
+    if (member) return names.get(id) ?? "Unknown user";
     const former = formerMembers.find((m) => m.userId === id);
-    return former ? `${former.displayName} (left)` : "Former member";
+    return former ? `${names.get(id) ?? "Former member"} (left)` : "Former member";
   };
 
   const isMember = (id: string) => members.some((m) => m.userId === id);

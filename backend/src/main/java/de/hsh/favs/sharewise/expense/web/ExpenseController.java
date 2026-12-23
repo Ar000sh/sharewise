@@ -1,6 +1,5 @@
 package de.hsh.favs.sharewise.expense.web;
 
-import de.hsh.favs.sharewise.account.api.CurrentUser;
 import de.hsh.favs.sharewise.expense.api.ExpenseId;
 import de.hsh.favs.sharewise.expense.application.CorrectExpenseCommand;
 import de.hsh.favs.sharewise.expense.application.ExpenseService;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,17 +39,15 @@ class ExpenseController {
 
 	private final ExpenseService expenses;
 
-	private final CurrentUser currentUser;
-
-	ExpenseController(ExpenseService expenses, CurrentUser currentUser) {
+	ExpenseController(ExpenseService expenses) {
 		this.expenses = expenses;
-		this.currentUser = currentUser;
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	ExpenseResponse recordExpense(@PathVariable UUID groupId, @Valid @RequestBody RecordExpenseRequest request) {
-		var command = new RecordExpenseCommand(new GroupId(groupId), caller(), new ExpenseTitle(request.title()),
+	ExpenseResponse recordExpense(@PathVariable UUID groupId, @Valid @RequestBody RecordExpenseRequest request,
+			@AuthenticationPrincipal UserId caller) {
+		var command = new RecordExpenseCommand(new GroupId(groupId), caller, new ExpenseTitle(request.title()),
 				Money.eur(request.totalAmount()), request.date(), new UserId(request.paidBy()),
 				entries(request.splitStrategy(), request.participants()), request.splitStrategy());
 		return ExpenseResponse.of(expenses.recordExpense(command));
@@ -57,8 +55,8 @@ class ExpenseController {
 
 	@PutMapping("/{expenseId}")
 	ExpenseResponse correctExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
-			@Valid @RequestBody CorrectExpenseRequest request) {
-		var command = new CorrectExpenseCommand(new GroupId(groupId), new ExpenseId(expenseId), caller(),
+			@Valid @RequestBody CorrectExpenseRequest request, @AuthenticationPrincipal UserId caller) {
+		var command = new CorrectExpenseCommand(new GroupId(groupId), new ExpenseId(expenseId), caller,
 				new ExpenseTitle(request.title()), Money.eur(request.totalAmount()), request.date(),
 				new UserId(request.paidBy()), entries(request.splitStrategy(), request.participants()),
 				request.splitStrategy(), request.reason());
@@ -67,8 +65,9 @@ class ExpenseController {
 
 	@DeleteMapping("/{expenseId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void removeExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId) {
-		expenses.removeExpense(new GroupId(groupId), new ExpenseId(expenseId), caller());
+	void removeExpense(@PathVariable UUID groupId, @PathVariable UUID expenseId,
+			@AuthenticationPrincipal UserId caller) {
+		expenses.removeExpense(new GroupId(groupId), new ExpenseId(expenseId), caller);
 	}
 
 	private static List<SplitEntry> entries(SplitStrategy strategy,
@@ -104,12 +103,8 @@ class ExpenseController {
 	}
 
 	@GetMapping
-	List<ExpenseResponse> listExpenses(@PathVariable UUID groupId) {
-		return expenses.listExpenses(new GroupId(groupId), caller()).stream().map(ExpenseResponse::of).toList();
-	}
-
-	private UserId caller() {
-		return currentUser.get().userId();
+	List<ExpenseResponse> listExpenses(@PathVariable UUID groupId, @AuthenticationPrincipal UserId caller) {
+		return expenses.listExpenses(new GroupId(groupId), caller).stream().map(ExpenseResponse::of).toList();
 	}
 
 }

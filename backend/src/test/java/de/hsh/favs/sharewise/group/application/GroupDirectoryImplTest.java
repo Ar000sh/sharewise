@@ -3,7 +3,7 @@ package de.hsh.favs.sharewise.group.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupDirectory;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import de.hsh.favs.sharewise.shared.GroupId;

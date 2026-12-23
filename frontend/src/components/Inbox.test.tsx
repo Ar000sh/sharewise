@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const invitation = {
   invitationId: "i1",
   group: { id: "g1", name: "Mallorca 2027" },
-  invitedBy: { userId: "u1", displayName: "Alice Tester", username: "alice" },
+  invitedBy: "u1",
   expiresAt: "2027-06-08T10:00:00Z",
 };
 const entry = {
@@ -30,15 +30,15 @@ const entry = {
   change: null,
   reason: null,
 };
+const alice = { userId: "u1", displayName: "Alice Tester", username: "alice" };
 const bob = { userId: "u2", displayName: "Bob Tester", username: "bob" };
+const carol = { userId: "u3", displayName: "Carol Tester", username: "carol" };
 
 const payment = {
   id: "p1",
   groupId: "g1",
   fromDebtor: "u3",
-  fromDebtorName: "Carol Tester",
   toCreditor: "u1",
-  toCreditorName: "Alice Tester",
   amount: "360.00",
   status: "PENDING",
   note: "Cash at the airport",
@@ -74,7 +74,7 @@ async function renderOpened() {
 
 beforeEach(() => {
   push.mockReset();
-  names = async () => [bob];
+  names = async () => [alice, bob, carol];
   inbox = { invitations: [invitation], notifications: { unreadCount: 1, items: [entry] }, payments: [] };
 });
 afterEach(() => {
@@ -456,7 +456,7 @@ describe("Inbox", () => {
       notifications: { unreadCount: 1, items: [entry] },
       payments: [],
     };
-    names = async () => [{ ...bob, displayName: evil }];
+    names = async () => [alice, { ...bob, displayName: evil }];
     backend();
 
     const { container } = await renderOpened();
@@ -470,7 +470,7 @@ describe("Inbox", () => {
     // given (asking again when the window gets focus is TanStack Query's default, design 2026-11-11)
     vi.useFakeTimers({ shouldAdvanceTime: true });
     // nothing unread, so opening the page sends no read-all and its reload (counted below)
-    inbox = { ...inbox, notifications: { unreadCount: 0, items: [] } };
+    inbox = { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
     backend();
     renderWithQueryClient(<Inbox />);
     await vi.waitFor(() => expect(apiMock).toHaveBeenCalledTimes(1));

@@ -7,7 +7,7 @@ import java.util.UUID;
  * {@code amount}, {@code pendingAmount} and {@code payableAmount} are decimal strings
  * with two decimals.
  */
-record SettlementPlanEntryResponse(UUID fromDebtor, String fromDebtorName, UUID toCreditor, String toCreditorName,
-		String amount, String pendingAmount, String payableAmount) {
+record SettlementPlanEntryResponse(UUID fromDebtor, UUID toCreditor, String amount, String pendingAmount,
+		String payableAmount) {
 
 }

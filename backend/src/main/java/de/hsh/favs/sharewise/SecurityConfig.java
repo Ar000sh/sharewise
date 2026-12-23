@@ -1,4 +1,4 @@
-package de.hsh.favs.sharewise.account;
+package de.hsh.favs.sharewise;
 
 import de.hsh.favs.sharewise.shared.ErrorCode;
 import jakarta.servlet.DispatcherType;
@@ -21,6 +21,10 @@ import org.springframework.security.web.SecurityFilterChain;
  * because the token comes in the {@code Authorization} header and this API sets no
  * cookies (the cookie lives in the Next.js server, D2). A missing or refused token is
  * answered with the contract's 401 problem, code UNAUTHENTICATED (F8).
+ * <p>
+ * Lives at the root package after the {@code account} module moved to
+ * {@code sharewise-account}; the modulith only validates the JWT and extracts the
+ * caller's {@code UserId} without querying accounts.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {

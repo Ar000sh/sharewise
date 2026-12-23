@@ -24,6 +24,7 @@ export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string }
  * modulith, so the table works with any number of services moved.
  */
 export const SERVICE_ROUTES: readonly ServiceRoute[] = [
+  { pattern: /^\/(?:me(?=[?]|$)|users(?=[/?]|$))/, envVar: "ACCOUNT_URL" },
   { pattern: /^\/notifications(?=[/?]|$)/, envVar: "NOTIFICATION_URL" },
 ];
 

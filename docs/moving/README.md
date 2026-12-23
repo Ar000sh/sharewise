@@ -6,7 +6,7 @@ The guide for each team member who moves one module into its service. Read it on
 
 | Service | Repository | Port | Module in the modulith |
 |---|---|---|---|
-| account | `Ar000sh/sharewise-account` | 8081 | `backend/.../account` |
+| account | `Ar000sh/sharewise-account` | 8081 | moved on 23.12 |
 | group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
 | expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
 | settlement | `Ar000sh/sharewise-settlement` | 8084 | `backend/.../settlement` |
@@ -25,7 +25,7 @@ cd ../sharewise && docker compose up -d db keycloak rabbitmq       # Postgres (w
 ```
 On a Postgres volume from before 20.12 the service databases are missing: `RUNNING.md`, "Service databases". Docker Desktop must run for every test.
 
-**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-notification`. Without it the inbox says "Entries could not be loaded".
+**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-account` and `sharewise-notification`. Without `sharewise-account`, sign-in profile loading and name lookup fail; without `sharewise-notification`, the inbox says "Entries could not be loaded".
 
 ## The move, step by step
 

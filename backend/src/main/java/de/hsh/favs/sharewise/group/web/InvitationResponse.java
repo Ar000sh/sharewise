@@ -5,11 +5,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** Response of {@code POST /groups/{groupId}/invitations}. */
-record InvitationResponse(UUID invitationId, UserSummaryResponse invitee, Instant expiresAt) {
+record InvitationResponse(UUID invitationId, UUID inviteeId, Instant expiresAt) {
 
 	static InvitationResponse of(InvitationView invitation) {
-		return new InvitationResponse(invitation.id().value(), UserSummaryResponse.of(invitation.invitee()),
-				invitation.expiresAt());
+		return new InvitationResponse(invitation.id().value(), invitation.invitee().value(), invitation.expiresAt());
 	}
 
 }
