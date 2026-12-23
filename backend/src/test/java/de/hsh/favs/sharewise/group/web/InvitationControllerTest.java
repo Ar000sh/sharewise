@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.InvitationDeclined;
 import de.hsh.favs.sharewise.group.api.MemberInvited;
@@ -20,8 +20,6 @@ import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -69,12 +67,11 @@ class InvitationControllerTest {
 		UUID group = groups.createGroup(alice, "Mallorca 2027");
 
 		// when / then
-		groups.createInvitation(group, alice, bob.username())
+		groups.createInvitation(group, alice, bob.id())
 			.andExpect(status().isCreated())
 			.andExpect(content().contentTypeCompatibleWith("application/json"))
 			.andExpect(jsonPath("$.invitationId").isString())
-			.andExpect(jsonPath("$.invitee.userId").value(bob.idString()))
-			.andExpect(jsonPath("$.invitee.username").value(bob.username()))
+			.andExpect(jsonPath("$.inviteeId").value(bob.idString()))
 			.andExpect(jsonPath("$.expiresAt").value("2027-06-08T10:00:00Z"));
 		assertThat(events.stream(MemberInvited.class).filter(e -> e.groupId().value().equals(group))).singleElement()
 			.satisfies(e -> {
@@ -84,54 +81,18 @@ class InvitationControllerTest {
 	}
 
 	@Test
-	void postWithTheEmailOrUpperCaseAndSpacesAlsoFindsThePerson() throws Exception {
-		// given
+	void postWithMissingOrMalformedUserIdIs400() throws Exception {
 		UUID group = groups.createGroup(alice, "Mallorca 2027");
 
-		// when / then
-		groups.createInvitation(group, alice, bob.email().toUpperCase())
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.invitee.userId").value(bob.idString()));
-		groups.createInvitation(group, alice, "  " + carol.username().toUpperCase() + " ")
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.invitee.userId").value(carol.idString()));
-	}
-
-	@Test
-	void postForAnUnknownIdentifierIs404AccountNotFound() throws Exception {
-		UUID group = groups.createGroup(alice, "Mallorca 2027");
-
-		groups.createInvitation(group, alice, "nobody-by-that-name")
-			.andExpect(status().isNotFound())
-			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
-			.andExpect(jsonPath("$.code").value("ACCOUNT_NOT_FOUND"));
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = { "%", "_", "@", "ali%", "a@%" })
-	void postWithWildcardOrAtSignIdentifiersFindsNobody(String identifier) throws Exception {
-		UUID group = groups.createGroup(alice, "Mallorca 2027");
-
-		groups.createInvitation(group, alice, identifier)
-			.andExpect(status().isNotFound())
-			.andExpect(jsonPath("$.code").value("ACCOUNT_NOT_FOUND"));
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = { "", "   " })
-	void postWithABlankIdentifierIs400(String identifier) throws Exception {
-		UUID group = groups.createGroup(alice, "Mallorca 2027");
-
-		groups.createInvitation(group, alice, identifier)
+		mvc.perform(post("/groups/" + group + "/invitations").header("Authorization", alice.bearer())
+			.contentType(APPLICATION_JSON)
+			.content("{}"))
 			.andExpect(status().isBadRequest())
+			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
 			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
-	}
-
-	@Test
-	void postWithAnIdentifierOfMoreThan254CharactersIs400() throws Exception {
-		UUID group = groups.createGroup(alice, "Mallorca 2027");
-
-		groups.createInvitation(group, alice, "a".repeat(255))
+		mvc.perform(post("/groups/" + group + "/invitations").header("Authorization", alice.bearer())
+			.contentType(APPLICATION_JSON)
+			.content("{\"userId\":\"not-a-uuid\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
@@ -140,10 +101,10 @@ class InvitationControllerTest {
 	void postForAMemberIs409AlreadyMember() throws Exception {
 		UUID group = groups.groupWith(alice, "Mallorca 2027", bob);
 
-		groups.createInvitation(group, alice, bob.username())
+		groups.createInvitation(group, alice, bob.id())
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("ALREADY_MEMBER"));
-		groups.createInvitation(group, alice, alice.username())
+		groups.createInvitation(group, alice, alice.id())
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("ALREADY_MEMBER"));
 	}
@@ -153,7 +114,7 @@ class InvitationControllerTest {
 		UUID group = groups.createGroup(alice, "Mallorca 2027");
 		groups.invite(group, alice, bob);
 
-		groups.createInvitation(group, alice, bob.username())
+		groups.createInvitation(group, alice, bob.id())
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("ALREADY_INVITED"));
 	}
@@ -164,17 +125,14 @@ class InvitationControllerTest {
 		groups.invite(group, alice, bob);
 		clock.advance(Duration.ofDays(7).plusSeconds(1));
 
-		groups.createInvitation(group, alice, bob.username()).andExpect(status().isCreated());
+		groups.createInvitation(group, alice, bob.id()).andExpect(status().isCreated());
 	}
 
 	@Test
-	void postAsNonMemberIs403EvenForAnUnknownIdentifier() throws Exception {
+	void postAsNonMemberIs403() throws Exception {
 		UUID group = groups.createGroup(alice, "Closed circle");
 
-		groups.createInvitation(group, bob, carol.username())
-			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
-		groups.createInvitation(group, bob, "nobody-by-that-name")
+		groups.createInvitation(group, bob, carol.id())
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
 	}
@@ -185,10 +143,7 @@ class InvitationControllerTest {
 		UUID group = groups.groupWith(alice, "Admins only", bob);
 
 		// when / then
-		groups.createInvitation(group, bob, carol.username())
-			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
-		groups.createInvitation(group, bob, "nobody-by-that-name")
+		groups.createInvitation(group, bob, carol.id())
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
 		groups.pending(carol).andExpect(jsonPath("$.length()").value(0));
@@ -199,7 +154,7 @@ class InvitationControllerTest {
 		// given
 		UUID group = groups.createGroup(alice, "Two admins");
 		String body = groups
-			.body(groups.createInvitation(group, alice, bob.username(), "ADMIN").andExpect(status().isCreated()));
+			.body(groups.createInvitation(group, alice, bob.id(), "ADMIN").andExpect(status().isCreated()));
 		UUID invitation = UUID.fromString(json.readTree(body).get("invitationId").asString());
 		groups.pending(bob).andExpect(jsonPath("$[0].role").value("ADMIN"));
 
@@ -209,7 +164,7 @@ class InvitationControllerTest {
 		// then
 		groups.detail(group, bob)
 			.andExpect(jsonPath("$.members[?(@.userId=='" + bob.idString() + "')].role").value("ADMIN"));
-		groups.createInvitation(group, bob, carol.username()).andExpect(status().isCreated());
+		groups.createInvitation(group, bob, carol.id()).andExpect(status().isCreated());
 	}
 
 	@Test
@@ -224,14 +179,14 @@ class InvitationControllerTest {
 	void postWithAnUnknownRoleIs400() throws Exception {
 		UUID group = groups.createGroup(alice, "Bad role");
 
-		groups.createInvitation(group, alice, bob.username(), "OWNER")
+		groups.createInvitation(group, alice, bob.id(), "OWNER")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
 
 	@Test
 	void postForAnUnknownGroupIs404() throws Exception {
-		groups.createInvitation(UUID.randomUUID(), alice, bob.username())
+		groups.createInvitation(UUID.randomUUID(), alice, bob.id())
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("GROUP_NOT_FOUND"));
 	}
@@ -258,7 +213,7 @@ class InvitationControllerTest {
 			.andExpect(jsonPath("$[0].invitationId").value(newerInvitation.toString()))
 			.andExpect(jsonPath("$[0].group.name").value("Newer"))
 			.andExpect(jsonPath("$[0].group.id").value(newer.toString()))
-			.andExpect(jsonPath("$[0].invitedBy.username").value(alice.username()))
+			.andExpect(jsonPath("$[0].invitedBy").value(alice.idString()))
 			.andExpect(jsonPath("$[1].invitationId").value(olderInvitation.toString()));
 		groups.pending(carol).andExpect(jsonPath("$.length()").value(1));
 		groups.pending(alice).andExpect(jsonPath("$.length()").value(0));

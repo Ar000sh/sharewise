@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import de.hsh.favs.sharewise.settlement.api.Balances;
 import de.hsh.favs.sharewise.settlement.api.DebtWaived;
@@ -92,15 +92,13 @@ class SettlementPaymentControllerTest {
 			.andExpect(jsonPath("$.id").isNotEmpty())
 			.andExpect(jsonPath("$.groupId").value(group.toString()))
 			.andExpect(jsonPath("$.fromDebtor").value(bob.idString()))
-			.andExpect(jsonPath("$.fromDebtorName").value(bob.displayName()))
 			.andExpect(jsonPath("$.toCreditor").value(alice.idString()))
-			.andExpect(jsonPath("$.toCreditorName").value(alice.displayName()))
 			.andExpect(jsonPath("$.amount").value("40.00"))
 			.andExpect(jsonPath("$.status").value("PENDING"))
 			.andExpect(jsonPath("$.note").value("Bank transfer"))
 			.andExpect(jsonPath("$.createdAt").isNotEmpty())
 			.andExpect(jsonPath("$.resolvedAt").value(nullValue()))
-			.andExpect(jsonPath("$.length()").value(11));
+			.andExpect(jsonPath("$.length()").value(9));
 		assertThat(events.stream(SettlementPaymentRecorded.class).count()).isEqualTo(1);
 	}
 

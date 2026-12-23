@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.hsh.favs.sharewise.ModuleIntegrationTest;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.expense.web.ExpenseRequests;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import de.hsh.favs.sharewise.settlement.application.GroupLedgerService;
@@ -64,9 +64,8 @@ class SettlementPlanControllerTest {
 			assertThat(plan.size()).isEqualTo(3);
 			for (JsonNode edge : plan) {
 				assertThat(edge.get("toCreditor").asString()).isEqualTo(alice.idString());
-				assertThat(edge.get("toCreditorName").asString()).isEqualTo(alice.displayName());
 				assertThat(edge.get("pendingAmount").asString()).isEqualTo("0.00");
-				assertThat(edge.size()).isEqualTo(7);
+				assertThat(edge.size()).isEqualTo(5);
 				String expected = edge.get("fromDebtor").asString().equals(bob.idString()) ? "90.00" : "270.00";
 				assertThat(edge.get("amount").asString()).isEqualTo(expected);
 				assertThat(edge.get("payableAmount").asString()).isEqualTo(expected);
@@ -93,7 +92,6 @@ class SettlementPlanControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].fromDebtor").value(bob.idString()))
-			.andExpect(jsonPath("$[0].fromDebtorName").value(bob.displayName()))
 			.andExpect(jsonPath("$[0].toCreditor").value(alice.idString()))
 			.andExpect(jsonPath("$[0].amount").value("90.00"))
 			.andExpect(jsonPath("$[0].pendingAmount").value("40.00"))

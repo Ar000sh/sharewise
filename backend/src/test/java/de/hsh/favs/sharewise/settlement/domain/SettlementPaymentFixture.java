@@ -1,7 +1,7 @@
 package de.hsh.favs.sharewise.settlement.domain;
 
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.shared.GroupId;
 import de.hsh.favs.sharewise.shared.Money;
 import de.hsh.favs.sharewise.shared.UserId;

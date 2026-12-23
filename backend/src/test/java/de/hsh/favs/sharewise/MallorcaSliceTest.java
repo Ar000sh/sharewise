@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,8 +49,6 @@ class MallorcaSliceTest {
 	String alice, bob, carol, david;
 
 	final Map<String, String> tokens = new LinkedHashMap<>();
-
-	final Map<String, String> usernames = new LinkedHashMap<>();
 
 	@BeforeEach
 	void signUpFourFriends() throws Exception {
@@ -168,26 +166,23 @@ class MallorcaSliceTest {
 		JsonNode expense = read(recordExpense(group, alice, "Taxi", 1000, alice, List.of(alice, bob)));
 		JsonNode invitation = read(post("/groups/" + group + "/invitations").header("Authorization", auth(alice))
 			.contentType(APPLICATION_JSON)
-			.content("{\"identifier\":\"" + usernames.get(carol) + "\"}"));
+			.content("{\"userId\":\"" + carol + "\"}"));
 		JsonNode pending = read(get("/invitations").header("Authorization", auth(carol)));
-		JsonNode me = read(get("/me").header("Authorization", auth(alice)));
 
 		// then the field names are the ones in docs/api/openapi.yaml
 		assertThat(fields(created)).containsExactly("id", "memberCount", "name", "status");
 		assertThat(fields(detail)).containsExactly("formerMembers", "id", "memberCount", "members", "name", "status");
-		assertThat(fields(detail.get("members").get(0))).containsExactly("displayName", "role", "userId");
+		assertThat(fields(detail.get("members").get(0))).containsExactly("role", "userId");
 		assertThat(fields(expense)).containsExactly("date", "id", "paidBy", "recordedBy", "revisions", "shares",
 				"splitStrategy", "status", "title", "totalAmount");
 		assertThat(fields(expense.get("shares").get(0))).containsExactly("owedShare", "participantId");
-		assertThat(fields(invitation)).containsExactly("expiresAt", "invitationId", "invitee");
-		assertThat(fields(invitation.get("invitee"))).containsExactly("displayName", "userId", "username");
+		assertThat(fields(invitation)).containsExactly("expiresAt", "invitationId", "inviteeId");
 		assertThat(fields(pending.get(0))).containsExactly("expiresAt", "group", "invitationId", "invitedBy", "role");
 		assertThat(fields(pending.get(0).get("group"))).containsExactly("id", "name");
-		assertThat(fields(pending.get(0).get("invitedBy"))).containsExactly("displayName", "userId", "username");
-		assertThat(fields(me)).containsExactly("displayName", "userId", "username");
+		assertThat(pending.get(0).get("invitedBy").asString()).isEqualTo(alice);
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
 			JsonNode balances = read(get("/groups/" + group + "/balances").header("Authorization", auth(alice)));
-			assertThat(fields(balances.get(0))).containsExactly("displayName", "netBalance", "userId");
+			assertThat(fields(balances.get(0))).containsExactly("netBalance", "userId");
 		});
 	}
 
@@ -271,7 +266,7 @@ class MallorcaSliceTest {
 
 		mvc.perform(post("/groups/" + group + "/invitations").header("Authorization", auth(alice))
 			.contentType(APPLICATION_JSON)
-			.content("{\"identifier\":\"" + usernames.get(bob) + "\"}")).andExpect(status().isConflict());
+			.content("{\"userId\":\"" + bob + "\"}")).andExpect(status().isConflict());
 		mvc.perform(post("/invitations/" + UUID.randomUUID() + "/accept").header("Authorization", auth(carol)))
 			.andExpect(status().isNotFound());
 	}
@@ -282,7 +277,6 @@ class MallorcaSliceTest {
 	private String signUp(String name) throws Exception {
 		AccountFixture user = AccountFixture.signUp(mvc, json, name);
 		tokens.put(user.idString(), user.bearer());
-		usernames.put(user.idString(), user.username());
 		return user.idString();
 	}
 
@@ -309,11 +303,11 @@ class MallorcaSliceTest {
 			.andExpect(status().isOk());
 	}
 
-	/** Invites the invitee by username and returns the invitation id. */
+	/** Invites the invitee by user id and returns the invitation id. */
 	private String invite(UUID group, String caller, String invitee) throws Exception {
 		return read(post("/groups/" + group + "/invitations").header("Authorization", auth(caller))
 			.contentType(APPLICATION_JSON)
-			.content("{\"identifier\":\"" + usernames.get(invitee) + "\"}")).get("invitationId").asString();
+			.content("{\"userId\":\"" + invitee + "\"}")).get("invitationId").asString();
 	}
 
 	private ResultActions recordExpense(UUID group, String caller, String title, long cents, String payer,

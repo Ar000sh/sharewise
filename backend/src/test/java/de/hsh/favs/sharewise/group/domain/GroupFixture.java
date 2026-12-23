@@ -1,7 +1,7 @@
 package de.hsh.favs.sharewise.group.domain;
 
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.shared.UserId;
 import java.time.Instant;

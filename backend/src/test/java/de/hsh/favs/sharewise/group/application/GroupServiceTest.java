@@ -12,8 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.hsh.favs.sharewise.MutableClock;
-import de.hsh.favs.sharewise.account.api.UserProfiles;
-import de.hsh.favs.sharewise.account.domain.AccountFixture;
+import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.group.api.GroupCreated;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupRole;
@@ -63,9 +62,6 @@ class GroupServiceTest {
 	GroupMembership membership;
 
 	@Mock
-	UserProfiles profiles;
-
-	@Mock
 	ApplicationEventPublisher events;
 
 	GroupService service;
@@ -76,8 +72,7 @@ class GroupServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new GroupService(groups, membership, profiles, events,
-				Clock.fixed(MutableClock.START, ZoneOffset.UTC));
+		service = new GroupService(groups, membership, events, Clock.fixed(MutableClock.START, ZoneOffset.UTC));
 	}
 
 	@Test
@@ -150,17 +145,16 @@ class GroupServiceTest {
 	}
 
 	@Test
-	void inviteResolvesTheIdentifierLocksTheGroupAndPublishesMemberInvited() {
+	void inviteLocksTheGroupAndPublishesMemberInvited() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).build();
 		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
-		when(profiles.findByIdentifier("bob")).thenReturn(Optional.of(AccountFixture.bob().profile()));
 
 		// when
-		var invitation = service.inviteMember(trip.groupId(), alice, "bob", GroupRole.ADMIN);
+		var invitation = service.inviteMember(trip.groupId(), alice, bob, GroupRole.ADMIN);
 
 		// then
-		assertThat(invitation.invitee()).isEqualTo(AccountFixture.bob().profile());
+		assertThat(invitation.invitee()).isEqualTo(bob);
 		assertThat(invitation.expiresAt()).isEqualTo(MutableClock.START.plus(Duration.ofDays(7)));
 		verify(groups).findByIdForUpdate(trip.groupId().value());
 		ArgumentCaptor<MemberInvited> published = ArgumentCaptor.forClass(MemberInvited.class);
@@ -173,53 +167,41 @@ class GroupServiceTest {
 	}
 
 	@Test
-	void inviteForAnUnknownIdentifierIsAccountNotFoundAndNothingIsPublished() {
-		// given
-		Group trip = new GroupFixture().withCreator(alice).build();
-		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
-		when(profiles.findByIdentifier("nobody")).thenReturn(Optional.empty());
-
-		// when / then
-		assertThatThrownBy(() -> service.inviteMember(trip.groupId(), alice, "nobody", GroupRole.MEMBER))
-			.isInstanceOfSatisfying(DomainException.class,
-					e -> assertThat(e.code()).isEqualTo(ErrorCode.ACCOUNT_NOT_FOUND));
-		verifyNoInteractions(events);
-	}
-
-	@Test
 	void invitingToAnUnknownGroupIsGroupNotFound() {
 		// given
 		GroupId unknown = new GroupId(UUID.randomUUID());
 		when(groups.findByIdForUpdate(unknown.value())).thenReturn(Optional.empty());
 
 		// when / then
-		assertThatThrownBy(() -> service.inviteMember(unknown, alice, "bob", GroupRole.MEMBER)).isInstanceOfSatisfying(
+		assertThatThrownBy(() -> service.inviteMember(unknown, alice, bob, GroupRole.MEMBER)).isInstanceOfSatisfying(
 				DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.GROUP_NOT_FOUND));
-		verifyNoInteractions(events, profiles);
+		verifyNoInteractions(events);
 	}
 
 	@Test
-	void aNonMemberCannotInviteAndLearnsNothingAboutAccounts() {
+	void aNonMemberCannotInvite() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).build();
 		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
+		UserId carol = AccountFixture.carol().userId();
 
 		// when / then
-		assertThatThrownBy(() -> service.inviteMember(trip.groupId(), bob, "carol", GroupRole.MEMBER))
+		assertThatThrownBy(() -> service.inviteMember(trip.groupId(), bob, carol, GroupRole.MEMBER))
 			.isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_A_MEMBER));
-		verifyNoInteractions(events, profiles);
+		verifyNoInteractions(events);
 	}
 
 	@Test
-	void aMemberWhoIsNotAdminCannotInviteAndNothingIsLookedUpOrPublished() {
+	void aMemberWhoIsNotAdminCannotInviteAndNothingIsPublished() {
 		// given
 		Group trip = new GroupFixture().withCreator(alice).withMember(bob).build();
 		when(groups.findByIdForUpdate(trip.groupId().value())).thenReturn(Optional.of(trip));
+		UserId carol = AccountFixture.carol().userId();
 
 		// when / then
-		assertThatThrownBy(() -> service.inviteMember(trip.groupId(), bob, "carol", GroupRole.MEMBER))
+		assertThatThrownBy(() -> service.inviteMember(trip.groupId(), bob, carol, GroupRole.MEMBER))
 			.isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_AN_ADMIN));
-		verifyNoInteractions(events, profiles);
+		verifyNoInteractions(events);
 	}
 
 	@Test

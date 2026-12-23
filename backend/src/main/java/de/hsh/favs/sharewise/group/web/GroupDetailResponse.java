@@ -4,30 +4,24 @@ import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
 import de.hsh.favs.sharewise.group.application.GroupService.GroupView;
 import de.hsh.favs.sharewise.group.application.GroupService.MembershipView;
-import de.hsh.favs.sharewise.shared.UserId;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 record GroupDetailResponse(UUID id, String name, GroupStatus status, int memberCount, List<MemberResponse> members,
 		List<MemberResponse> formerMembers) {
 
-	/** One member as the API shows it: who, how they are called, and their role. */
-	record MemberResponse(UUID userId, String displayName, GroupRole role) {
+	/** One member as the API shows it: who they are and their role. */
+	record MemberResponse(UUID userId, GroupRole role) {
 
 	}
 
-	static GroupDetailResponse of(GroupView group, Map<UserId, String> names, String fallbackName) {
+	static GroupDetailResponse of(GroupView group) {
 		return new GroupDetailResponse(group.id().value(), group.name().value(), group.status(), group.memberCount(),
-				members(group.memberships(), names, fallbackName),
-				members(group.formerMemberships(), names, fallbackName));
+				members(group.memberships()), members(group.formerMemberships()));
 	}
 
-	private static List<MemberResponse> members(List<MembershipView> memberships, Map<UserId, String> names,
-			String fallbackName) {
-		return memberships.stream()
-			.map(m -> new MemberResponse(m.userId().value(), names.getOrDefault(m.userId(), fallbackName), m.role()))
-			.toList();
+	private static List<MemberResponse> members(List<MembershipView> memberships) {
+		return memberships.stream().map(m -> new MemberResponse(m.userId().value(), m.role())).toList();
 	}
 
 }

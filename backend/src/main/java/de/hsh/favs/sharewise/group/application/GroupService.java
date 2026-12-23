@@ -1,7 +1,5 @@
 package de.hsh.favs.sharewise.group.application;
 
-import de.hsh.favs.sharewise.account.api.UserProfile;
-import de.hsh.favs.sharewise.account.api.UserProfiles;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupRole;
 import de.hsh.favs.sharewise.group.api.GroupStatus;
@@ -61,10 +59,10 @@ public class GroupService {
 	}
 
 	/** A new invitation: who it is for and when it stops working. */
-	public record InvitationView(InvitationId id, UserProfile invitee, Instant expiresAt) {
+	public record InvitationView(InvitationId id, UserId invitee, Instant expiresAt) {
 
-		static InvitationView of(Invitation invitation, UserProfile invitee) {
-			return new InvitationView(invitation.id(), invitee, invitation.expiresAt());
+		static InvitationView of(Invitation invitation) {
+			return new InvitationView(invitation.id(), invitation.invitee(), invitation.expiresAt());
 		}
 
 	}
@@ -79,17 +77,13 @@ public class GroupService {
 
 	private final GroupMembership membership;
 
-	private final UserProfiles profiles;
-
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
 
-	GroupService(GroupRepository groups, GroupMembership membership, UserProfiles profiles,
-			ApplicationEventPublisher events, Clock clock) {
+	GroupService(GroupRepository groups, GroupMembership membership, ApplicationEventPublisher events, Clock clock) {
 		this.groups = groups;
 		this.membership = membership;
-		this.profiles = profiles;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -124,23 +118,20 @@ public class GroupService {
 	}
 
 	/**
-	 * Invites the account that {@code identifier} (exact username or email) names, to
-	 * join with {@code role}. The group row is locked, so two admins inviting the same
-	 * person together are serialized and the second gets ALREADY_INVITED. The inviter's
-	 * role is checked before the account is looked up, so a non-member learns nothing
-	 * about which accounts exist.
-	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN,
-	 * ACCOUNT_NOT_FOUND, ALREADY_MEMBER or ALREADY_INVITED
+	 * Invites {@code invitee} to join with {@code role}. The group row is locked, so two
+	 * admins inviting the same person together are serialized and the second gets
+	 * ALREADY_INVITED. The client resolves the user via {@code sharewise-account} first;
+	 * this service only stores the {@link UserId}.
+	 * @throws DomainException GROUP_NOT_FOUND, NOT_A_MEMBER, NOT_AN_ADMIN, ALREADY_MEMBER
+	 * or ALREADY_INVITED
 	 */
 	@Transactional
-	public InvitationView inviteMember(GroupId groupId, UserId inviter, String identifier, GroupRole role) {
+	public InvitationView inviteMember(GroupId groupId, UserId inviter, UserId invitee, GroupRole role) {
 		Group group = lockedGroup(groupId.value());
 		group.requireAdmin(inviter);
-		UserProfile invitee = profiles.findByIdentifier(identifier)
-			.orElseThrow(() -> new DomainException(ErrorCode.ACCOUNT_NOT_FOUND, "No account found"));
-		Group.Invited invited = group.inviteMember(invitee.userId(), inviter, role, clock.instant());
+		Group.Invited invited = group.inviteMember(invitee, inviter, role, clock.instant());
 		events.publishEvent(invited.event());
-		return InvitationView.of(invited.invitation(), invitee);
+		return InvitationView.of(invited.invitation());
 	}
 
 	/**
