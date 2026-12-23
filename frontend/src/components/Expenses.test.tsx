@@ -12,13 +12,19 @@ const apiMock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());
 
 const members = [
-  { userId: "u1", displayName: "Alice", role: "ADMIN" as const },
-  { userId: "u2", displayName: "Bob", role: "MEMBER" as const },
-  { userId: "u3", displayName: "Carol", role: "MEMBER" as const },
+  { userId: "u1", role: "ADMIN" as const },
+  { userId: "u2", role: "MEMBER" as const },
+  { userId: "u3", role: "MEMBER" as const },
 ];
+const names = new Map([
+  ["u1", "Alice"],
+  ["u2", "Bob"],
+  ["u3", "Carol"],
+  ["u4", "David"],
+]);
 
 function renderForm(onRecorded = vi.fn()) {
-  render(<ExpenseForm groupId="g1" members={members} currentUserId="u2" onRecorded={onRecorded} />);
+  render(<ExpenseForm groupId="g1" members={members} names={names} currentUserId="u2" onRecorded={onRecorded} />);
   return onRecorded;
 }
 
@@ -65,13 +71,14 @@ describe("ExpenseForm", () => {
 
   it("aMemberWhoJoinsWhileTheFormIsOpenIsNotInTheSplit", async () => {
     // given Bob ticked everybody and typed an expense
-    const { rerender } = render(<ExpenseForm groupId="g1" members={members} currentUserId="u2" onRecorded={vi.fn()} />);
+    const { rerender } = render(<ExpenseForm groupId="g1" members={members} names={names} currentUserId="u2" onRecorded={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Select everyone" }));
     await fill("Hotel", "900");
 
     // when Dave accepts an invitation and the group page hands the form the new member list
-    const dave = { userId: "u4", displayName: "Dave", role: "MEMBER" as const };
-    rerender(<ExpenseForm groupId="g1" members={[...members, dave]} currentUserId="u2" onRecorded={vi.fn()} />);
+    const dave = { userId: "u4", role: "MEMBER" as const };
+    const withDave = new Map([...names, ["u4", "Dave"]]);
+    rerender(<ExpenseForm groupId="g1" members={[...members, dave]} names={withDave} currentUserId="u2" onRecorded={vi.fn()} />);
 
     // then Dave is listed but not ticked, the split is still over the three, and what Bob typed is still there
     expect(screen.getByRole("checkbox", { name: "Dave" })).not.toBeChecked();
@@ -387,7 +394,7 @@ describe("ExpenseForm correcting an expense", () => {
     apiMock.mockResolvedValue({});
     const onRecorded = vi.fn();
     // when Alice (an admin, not the recorder) corrects Bob's dinner
-    render(<ExpenseForm groupId="g1" members={members} currentUserId="u1" correcting={dinner} onRecorded={onRecorded} />);
+    render(<ExpenseForm groupId="g1" members={members} names={names} currentUserId="u1" correcting={dinner} onRecorded={onRecorded} />);
     expect(screen.getByLabelText("Amount (EUR)")).toHaveValue("180.00");
     expect(screen.getByRole("checkbox", { name: "Bob" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Carol" })).toBeChecked();
@@ -448,6 +455,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[
           expense("e3", "Taxi", "10.00", "2027-07-19", "u1"),
@@ -471,6 +479,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2"), expense("e3", "Taxi", "10.00", "2027-07-19", "u1")]}
       />,
@@ -491,6 +500,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[taxi, { ...taxi, id: "e2", splitStrategy: "EXACT" }, { ...taxi, id: "e3", splitStrategy: "PERCENTAGE" }]}
       />,
@@ -509,7 +519,8 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
-        formerMembers={[{ userId: "u4", displayName: "David", role: "MEMBER" }]}
+        formerMembers={[{ userId: "u4", role: "MEMBER" }]}
+        names={names}
         currentUserId="u2"
         expenses={[expense("e4", "Taxi", "30.00", "2027-07-19", "u4")]}
       />,
@@ -533,7 +544,7 @@ describe("ExpenseList", () => {
         },
       ],
     };
-    render(<ExpenseList members={members} currentUserId="u2" expenses={[dinner]} />);
+    render(<ExpenseList members={members} names={names} currentUserId="u2" expenses={[dinner]} />);
 
     // when Bob opens the history
     expect(screen.getByRole("listitem")).toHaveTextContent("Corrected");
@@ -550,6 +561,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[{ ...expense("e2", "Dinner", "180.00", "2027-07-19", "u2"), status: "REMOVED" as const }]}
         change={{ groupId: "g1", isAdmin: true, onChanged: vi.fn() }}
@@ -569,6 +581,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u3"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2"), expense("e3", "Taxi", "10.00", "2027-07-19", "u3")]}
         change={{ groupId: "g1", isAdmin: false, onChanged: vi.fn() }}
@@ -585,7 +598,8 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
-        formerMembers={[{ userId: "u4", displayName: "David", role: "MEMBER" }]}
+        formerMembers={[{ userId: "u4", role: "MEMBER" }]}
+        names={names}
         currentUserId="u1"
         expenses={[expense("e4", "Taxi", "30.00", "2027-07-19", "u4")]}
         change={{ groupId: "g1", isAdmin: true, onChanged: vi.fn() }}
@@ -601,6 +615,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2")]}
         change={{ groupId: "g1", isAdmin: false, onChanged }}
@@ -622,6 +637,7 @@ describe("ExpenseList", () => {
     render(
       <ExpenseList
         members={members}
+        names={names}
         currentUserId="u2"
         expenses={[expense("e2", "Dinner", "180.00", "2027-07-19", "u2")]}
         change={{ groupId: "g1", isAdmin: false, onChanged: vi.fn() }}
@@ -635,7 +651,7 @@ describe("ExpenseList", () => {
   });
 
   it("showsEmptyState", () => {
-    render(<ExpenseList members={members} currentUserId="u2" expenses={[]} />);
+    render(<ExpenseList members={members} names={names} currentUserId="u2" expenses={[]} />);
 
     expect(screen.getByText(/no expenses yet/i)).toBeInTheDocument();
   });

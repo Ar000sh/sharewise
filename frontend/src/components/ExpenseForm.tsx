@@ -29,6 +29,7 @@ const SPLIT_OPTIONS: [SplitStrategy, string][] = [
 type Props = {
   groupId: string;
   members: Member[];
+  names: ReadonlyMap<string, string>;
   currentUserId: string;
   onRecorded: () => void;
   /** Set to correct this expense (J5) instead of recording a new one: the form starts with its values. */
@@ -64,7 +65,8 @@ function today(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function ExpenseForm({ groupId, members, currentUserId, onRecorded, correcting }: Props) {
+export function ExpenseForm({ groupId, members, names, currentUserId, onRecorded, correcting }: Props) {
+  const nameOf = (userId: string) => names.get(userId) ?? "Unknown user";
   const [initial] = useState(() => initialValues(correcting, currentUserId));
   const [title, setTitle] = useState(initial.title);
   const [amount, setAmount] = useState(initial.amount);
@@ -118,7 +120,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
     if (splitStrategy !== "EQUAL") {
       const unit = splitStrategy === "EXACT" ? "amount" : "percentage";
       const bad = participants.find((_, i) => parsed[i] === null);
-      if (bad) return setError(`Please enter a valid ${unit} for ${bad.displayName}.`);
+      if (bad) return setError(`Please enter a valid ${unit} for ${nameOf(bad.userId)}.`);
       if (splitStrategy === "EXACT" && typedSum !== cents) {
         return setError(`The amounts must add up to ${formatEuro(cents)}.`);
       }
@@ -185,7 +187,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
           <select className="font-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>
-                {m.displayName}
+                {nameOf(m.userId)}
               </option>
             ))}
           </select>
@@ -232,13 +234,13 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
                 disabled={m.userId === recorderId} // the recorder always takes part (R18)
                 onChange={() => toggle(m.userId)}
               />
-              {m.displayName}
+              {nameOf(m.userId)}
             </label>
             {splitStrategy !== "EQUAL" && included.includes(m.userId) && (
               <span className="flex items-center gap-2">
                 <input
                   className="w-28 text-right tabular-nums"
-                  aria-label={`${splitStrategy === "EXACT" ? "Amount" : "Percentage"} for ${m.displayName}`}
+                  aria-label={`${splitStrategy === "EXACT" ? "Amount" : "Percentage"} for ${nameOf(m.userId)}`}
                   inputMode="decimal"
                   required
                   value={typed[m.userId] ?? ""}
@@ -255,7 +257,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
         <p className="text-sm text-muted">
           {recorderId === currentUserId
             ? "You stay in the split because you record it."
-            : `${members.find((m) => m.userId === recorderId)?.displayName ?? "The recorder"} stays in the split because they recorded it.`}
+            : `${members.some((m) => m.userId === recorderId) ? nameOf(recorderId) : "The recorder"} stays in the split because they recorded it.`}
           {splitStrategy === "EQUAL" && shares.length > 1 && shares.every((share) => share === shares[0]) &&
             ` Everyone pays ${formatEuro(shares[0])}.`}
         </p>
@@ -268,7 +270,7 @@ export function ExpenseForm({ groupId, members, currentUserId, onRecorded, corre
         <ul aria-label="Shares" className="card divide-y bg-surface-2 text-sm">
           {participants.map((m, i) => (
             <li key={m.userId} className="flex justify-between px-4 py-2">
-              <span>{m.displayName}</span>
+              <span>{nameOf(m.userId)}</span>
               <span className="font-bold tabular-nums">{formatEuro(shares[i])}</span>
             </li>
           ))}

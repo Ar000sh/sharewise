@@ -20,23 +20,28 @@ const BOB = "u2";
 const CAROL = "u3";
 const DAVID = "u4";
 
-type Edge = { fromDebtor: string; fromDebtorName: string; toCreditor: string; toCreditorName: string; amount: string; pendingAmount: string; payableAmount: string };
+const users = [
+  { userId: ALICE, displayName: "Alice", username: "alice" },
+  { userId: BOB, displayName: "Bob", username: "bob" },
+  { userId: CAROL, displayName: "Carol", username: "carol" },
+  { userId: DAVID, displayName: "David", username: "david" },
+];
 
-function edge(from: string, fromName: string, amount: string, pendingAmount = "0.00", payableAmount = amount): Edge {
-  return { fromDebtor: from, fromDebtorName: fromName, toCreditor: ALICE, toCreditorName: "Alice", amount, pendingAmount, payableAmount };
+type Edge = { fromDebtor: string; toCreditor: string; amount: string; pendingAmount: string; payableAmount: string };
+
+function edge(from: string, amount: string, pendingAmount = "0.00", payableAmount = amount): Edge {
+  return { fromDebtor: from, toCreditor: ALICE, amount, pendingAmount, payableAmount };
 }
 
 /** The Mallorca plan: Alice is owed by all three. */
-const mallorca = [edge(CAROL, "Carol", "270.00"), edge(DAVID, "David", "270.00"), edge(BOB, "Bob", "90.00")];
+const mallorca = [edge(CAROL, "270.00"), edge(DAVID, "270.00"), edge(BOB, "90.00")];
 
 /** David says he paid Alice 270,00; it waits for her answer. */
 const davidsPayment = {
   id: "p1",
   groupId: "g1",
   fromDebtor: DAVID,
-  fromDebtorName: "David",
   toCreditor: ALICE,
-  toCreditorName: "Alice",
   amount: "270.00",
   status: "PENDING",
   note: "Bank transfer",
@@ -52,6 +57,7 @@ function serve(me: { userId: string; displayName: string }, { plans, waiting = [
   let planCalls = 0;
   apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === "/me") return me;
+    if (path.startsWith("/users?")) return users;
     if (path === "/groups/g1/settlement-plan") return answers[Math.min(planCalls++, answers.length - 1)];
     if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: waiting };
     if (path === "/groups/g1/settlement-payments" && !init) return history;
@@ -126,7 +132,7 @@ describe("SettleUpTab", () => {
 
   it("showsThePendingAmountOnTheRowAndOffersWhatIsStillPayable", async () => {
     // given Carol already reported 30,00 that Alice has not confirmed yet
-    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "Carol", "270.00", "30.00", "240.00")] });
+    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "270.00", "30.00", "240.00")] });
 
     // when
     renderTab();
@@ -175,7 +181,7 @@ describe("SettleUpTab", () => {
 
   it("noReportButtonAndAnExplanationWhenNothingIsPayableAndNothingIsPending", async () => {
     // given the server says nothing can be paid on this pair right now
-    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "Carol", "270.00", "0.00", "0.00")] });
+    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "270.00", "0.00", "0.00")] });
 
     // when
     renderTab();
@@ -187,7 +193,7 @@ describe("SettleUpTab", () => {
 
   it("noReportButtonButThePendingAmountWhenTheWholeDebtIsAlreadyReported", async () => {
     // given everything open is already reported
-    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "Carol", "270.00", "270.00", "0.00")] });
+    serve({ userId: CAROL, displayName: "Carol" }, { plans: [edge(CAROL, "270.00", "270.00", "0.00")] });
 
     // when
     renderTab();
@@ -200,7 +206,7 @@ describe("SettleUpTab", () => {
   it("afterAReportTheDialogClosesThePlanShowsThePendingPartAndThePageSaysSo", async () => {
     // given the plan after the payment shows the amount as pending
     serve({ userId: CAROL, displayName: "Carol" }, {
-      plans: [mallorca, [edge(CAROL, "Carol", "270.00", "100.00", "170.00"), ...mallorca.slice(1)]],
+      plans: [mallorca, [edge(CAROL, "270.00", "100.00", "170.00"), ...mallorca.slice(1)]],
       other: async () => ({}),
     });
     renderTab();
@@ -329,7 +335,7 @@ describe("SettleUpTab", () => {
     it("warnsWhenAPendingPaymentExceedsWhatTheDebtorCurrentlyOwes", async () => {
       // given David reported 100.00, then an expense was corrected so only 50.00 remains open
       const overPayment = { ...davidsPayment, amount: "100.00" };
-      serve({ userId: ALICE, displayName: "Alice" }, { plans: [edge(DAVID, "David", "50.00")], waiting: [overPayment] });
+      serve({ userId: ALICE, displayName: "Alice" }, { plans: [edge(DAVID, "50.00")], waiting: [overPayment] });
 
       // when
       renderTab();
@@ -345,7 +351,7 @@ describe("SettleUpTab", () => {
 
   it("thePaymentHistoryShowsEveryPaymentAndFiltersByStatus", async () => {
     // given one pending and one rejected payment
-    const rejected = { ...davidsPayment, id: "p2", fromDebtor: BOB, fromDebtorName: "Bob", amount: "90.00", status: "REJECTED", note: "Not received" };
+    const rejected = { ...davidsPayment, id: "p2", fromDebtor: BOB, amount: "90.00", status: "REJECTED", note: "Not received" };
     serve({ userId: ALICE, displayName: "Alice" }, { plans: mallorca, history: [davidsPayment, rejected] });
     renderTab();
     const history = await screen.findByRole("region", { name: "Payment history" });

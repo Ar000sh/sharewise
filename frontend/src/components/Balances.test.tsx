@@ -21,16 +21,27 @@ function renderAfterAnExpense() {
   return renderWithQueryClient(<BalancesTab groupId="g1" />, client);
 }
 
+const users = [
+  { userId: "u1", displayName: "Alice", username: "alice" },
+  { userId: "u2", displayName: "Bob", username: "bob" },
+  { userId: "u3", displayName: "Carol", username: "carol" },
+  { userId: "u4", displayName: "David", username: "david" },
+];
+
 const balances = [
-  { userId: "u1", displayName: "Alice", netBalance: "630.00" },
-  { userId: "u2", displayName: "Bob", netBalance: "-90.00" },
-  { userId: "u3", displayName: "Carol", netBalance: "-270.00" },
-  { userId: "u4", displayName: "David", netBalance: "-270.00" },
+  { userId: "u1", netBalance: "630.00" },
+  { userId: "u2", netBalance: "-90.00" },
+  { userId: "u3", netBalance: "-270.00" },
+  { userId: "u4", netBalance: "-270.00" },
 ];
 
 describe("BalancesTab", () => {
   it("balancesShowSignedAmounts", async () => {
-    apiMock.mockResolvedValue(balances);
+    apiMock.mockImplementation(async (path) => {
+      if (path.startsWith("/users?")) return users;
+      if (path === "/groups/g1/balances") return balances;
+      throw new Error(`unexpected call ${path}`);
+    });
 
     renderWithQueryClient(<BalancesTab groupId="g1" />);
 
@@ -40,16 +51,23 @@ describe("BalancesTab", () => {
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/balances");
   });
 
-  it("zeroBalanceMembersAreListed", async () => {
-    apiMock.mockResolvedValue([
-      { userId: "u1", displayName: "Alice", netBalance: "0.00" },
-      { userId: "u2", displayName: "Bob", netBalance: "0.00" },
-    ]);
+  it("zeroBalanceMembersAreListedSortedByName", async () => {
+    apiMock.mockImplementation(async (path) => {
+      if (path.startsWith("/users?")) return users;
+      if (path === "/groups/g1/balances") {
+        return [
+          { userId: "u2", netBalance: "0.00" },
+          { userId: "u1", netBalance: "0.00" },
+        ];
+      }
+      throw new Error(`unexpected call ${path}`);
+    });
 
     renderWithQueryClient(<BalancesTab groupId="g1" />);
 
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Alice");
     expect(rows[1]).toHaveTextContent("Bob");
     expect(rows[1]).toHaveTextContent("0,00 €");
   });
@@ -74,17 +92,22 @@ describe("BalancesTab", () => {
     beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 
     const before = [
-      { userId: "u1", displayName: "Alice", netBalance: "0.00" },
-      { userId: "u2", displayName: "Bob", netBalance: "0.00" },
+      { userId: "u1", netBalance: "0.00" },
+      { userId: "u2", netBalance: "0.00" },
     ];
     const after = [
-      { userId: "u1", displayName: "Alice", netBalance: "90.00" },
-      { userId: "u2", displayName: "Bob", netBalance: "-90.00" },
+      { userId: "u1", netBalance: "90.00" },
+      { userId: "u2", netBalance: "-90.00" },
     ];
 
     it("looksAgainForAFewSecondsBecauseTheLedgerIsUpdatedAfterTheExpenseIsSaved", async () => {
       // given the first answers still show the old balances
-      apiMock.mockResolvedValueOnce(before).mockResolvedValueOnce(before).mockResolvedValue(after);
+      let balanceCalls = 0;
+      apiMock.mockImplementation(async (path) => {
+        if (path.startsWith("/users?")) return users;
+        if (path === "/groups/g1/balances") return balanceCalls++ < 2 ? before : after;
+        throw new Error(`unexpected call ${path}`);
+      });
 
       // when the tab opens right after an expense was recorded
       renderAfterAnExpense();
@@ -98,28 +121,35 @@ describe("BalancesTab", () => {
     });
 
     it("stopsLookingAfterTheBoundedWindow", async () => {
-      apiMock.mockResolvedValue(before);
+      apiMock.mockImplementation(async (path) => {
+        if (path.startsWith("/users?")) return users;
+        return before;
+      });
 
       renderAfterAnExpense();
       await screen.findByText("Alice");
       // the last look is at 4 s; stay below the 10 s poll, which is a separate rule (GroupDetail.test.tsx)
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      const calls = apiMock.mock.calls.length;
+      const balanceCalls = () => apiMock.mock.calls.filter(([path]) => path === "/groups/g1/balances").length;
+      const calls = balanceCalls();
       await act(() => vi.advanceTimersByTimeAsync(4000));
 
-      expect(apiMock.mock.calls.length).toBe(calls);
+      expect(balanceCalls()).toBe(calls);
       expect(calls).toBeLessThanOrEqual(5);
     });
 
     it("doesNotLookAgainWhenNothingWasRecordedRecently", async () => {
-      apiMock.mockResolvedValue(before);
+      apiMock.mockImplementation(async (path) => {
+        if (path.startsWith("/users?")) return users;
+        return before;
+      });
 
       renderWithQueryClient(<BalancesTab groupId="g1" />);
       await screen.findByText("Alice");
       // stay below the 10 s poll, which is a separate rule (GroupDetail.test.tsx)
       await act(() => vi.advanceTimersByTimeAsync(9000));
 
-      expect(apiMock).toHaveBeenCalledTimes(1);
+      expect(apiMock.mock.calls.filter(([path]) => path === "/groups/g1/balances")).toHaveLength(1);
       expect(screen.queryByText(/updating/i)).not.toBeInTheDocument();
     });
   });

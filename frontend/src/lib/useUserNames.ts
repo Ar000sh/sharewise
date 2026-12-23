@@ -30,7 +30,7 @@ export function useUserNames(ids: string[]): { names: ReadonlyMap<string, string
   if (data && data !== known) setKnown(data);
 
   const answered = wanted.length === 0 || !isPending;
-  if (answered && !settled) setSettled(true);
+  if (wanted.length > 0 && !isPending && !settled) setSettled(true);
 
   return { names: new Map((data ?? known)?.map((person) => [person.userId, person.displayName])), settled: settled || answered };
 }

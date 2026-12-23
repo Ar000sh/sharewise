@@ -15,6 +15,7 @@ import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useAnswerPayment, useInbox } from "@/lib/useInbox";
 import { useLookAgain } from "@/lib/useLookAgain";
+import { useUserNames } from "@/lib/useUserNames";
 
 type PlanEdge = components["schemas"]["SettlementPlanEdge"];
 type SettlementPayment = components["schemas"]["SettlementPayment"];
@@ -137,7 +138,17 @@ function ReportPaymentForm({
 }
 
 /** Reject a reported payment with a reason, so the debtor can fix it (R16). */
-function RejectPaymentForm({ payment, onDone, onCancel }: { payment: SettlementPayment; onDone: () => void; onCancel: () => void }) {
+function RejectPaymentForm({
+  payment,
+  debtorName,
+  onDone,
+  onCancel,
+}: {
+  payment: SettlementPayment;
+  debtorName: string;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const { reject } = useAnswerPayment();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>();
@@ -159,14 +170,14 @@ function RejectPaymentForm({ payment, onDone, onCancel }: { payment: SettlementP
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <p>
-        {payment.fromDebtorName} reported {euro(payment.amount)} on {reportedAt(payment.createdAt)}.
+        {debtorName} reported {euro(payment.amount)} on {reportedAt(payment.createdAt)}.
         {payment.note && ` Note: “${payment.note}”`}
       </p>
       <label className="flex flex-col gap-1 font-bold">
         Reason
         <input className="font-normal" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <p className="-mt-3 text-sm text-muted">Say why you reject it, so {payment.fromDebtorName} can fix it.</p>
+      <p className="-mt-3 text-sm text-muted">Say why you reject it, so {debtorName} can fix it.</p>
       <ErrorBanner error={error} />
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy || !reason.trim()} className="btn-danger">
@@ -183,10 +194,12 @@ function RejectPaymentForm({ payment, onDone, onCancel }: { payment: SettlementP
 /** One payment that waits for the viewer's answer, in the group it belongs to. */
 function WaitingPaymentRow({
   payment,
+  debtorName,
   currentOpenCents,
   onReject,
 }: {
   payment: SettlementPayment;
+  debtorName: string;
   currentOpenCents: number;
   onReject: () => void;
 }) {
@@ -212,10 +225,10 @@ function WaitingPaymentRow({
   return (
     <li className="flex flex-col gap-3 px-5 py-4">
       <div className="flex items-start gap-4">
-        <Avatar userId={payment.fromDebtor} name={payment.fromDebtorName} />
+        <Avatar userId={payment.fromDebtor} name={debtorName} />
         <div className="flex flex-col">
           <span className="font-bold">
-            {payment.fromDebtorName} says they paid you {euro(payment.amount)}
+            {debtorName} says they paid you {euro(payment.amount)}
           </span>
           <span className="text-sm">
             Reported {reportedAt(payment.createdAt)}
@@ -226,8 +239,8 @@ function WaitingPaymentRow({
       {excessCents > 0 && (
         <p role="status" className="rounded-2xl bg-warning px-4 py-2.5 text-sm text-on-warning">
           {currentOpenCents === 0
-            ? `${payment.fromDebtorName} currently owes you nothing. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`
-            : `${payment.fromDebtorName} currently only owes you ${formatEuro(currentOpenCents)}. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`}
+            ? `${debtorName} currently owes you nothing. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`
+            : `${debtorName} currently only owes you ${formatEuro(currentOpenCents)}. Confirming ${euro(payment.amount)} will leave you owing them ${formatEuro(excessCents)}.`}
         </p>
       )}
       <ErrorBanner error={error} />
@@ -236,7 +249,7 @@ function WaitingPaymentRow({
           type="button"
           disabled={busy}
           onClick={() => void confirmIt()}
-          aria-label={`Confirm payment from ${payment.fromDebtorName}`}
+          aria-label={`Confirm payment from ${debtorName}`}
           className="btn-primary"
         >
           Confirm
@@ -245,7 +258,7 @@ function WaitingPaymentRow({
           type="button"
           disabled={busy}
           onClick={onReject}
-          aria-label={`Reject payment from ${payment.fromDebtorName}`}
+          aria-label={`Reject payment from ${debtorName}`}
           className="btn-danger"
         >
           Reject with reason
@@ -307,12 +320,19 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
 
   useLookAgain(lastChangedAt, reload);
 
+  const waiting = (inbox?.payments ?? []).filter((p) => p.groupId === groupId);
+  const personIds = [
+    ...(plan ?? []).flatMap((edge) => [edge.fromDebtor, edge.toCreditor]),
+    ...waiting.map((p) => p.fromDebtor),
+  ];
+  const { names, settled: namesSettled } = useUserNames(personIds);
+
   if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
   if (error && !plan) return <ErrorBanner error={error} onRetry={reload} />;
-  if (!plan || !me) return <p>Loading…</p>;
+  if (!plan || !me || !namesSettled) return <p>Loading…</p>;
 
+  const nameOf = (userId: string) => names.get(userId) ?? "Unknown user";
   const archived = groupStatus === "ARCHIVED";
-  const waiting = (inbox?.payments ?? []).filter((p) => p.groupId === groupId);
   const owedByMe = plan.filter((edge) => edge.fromDebtor === me.userId);
   const owedToMe = plan.filter((edge) => edge.toCreditor === me.userId);
   const others = plan.filter((edge) => edge.fromDebtor !== me.userId && edge.toCreditor !== me.userId);
@@ -343,6 +363,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
                 <WaitingPaymentRow
                   key={payment.id}
                   payment={payment}
+                  debtorName={nameOf(payment.fromDebtor)}
                   currentOpenCents={currentOpenCents}
                   onReject={() => setDialog({ kind: "reject", payment })}
                 />
@@ -363,19 +384,20 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
               <ul className="card divide-y">
                 {owedToMe.map((edge) => {
                   const pending = amountToCents(edge.pendingAmount);
+                  const debtorName = nameOf(edge.fromDebtor);
                   return (
                     <PlanRow
                       key={edge.fromDebtor}
                       personId={edge.fromDebtor}
-                      personName={edge.fromDebtorName}
-                      text={`${edge.fromDebtorName} pays you ${euro(edge.amount)}`}
+                      personName={debtorName}
+                      text={`${debtorName} pays you ${euro(edge.amount)}`}
                       note={pending > 0 ? `${formatEuro(pending)} reported, waiting for your answer` : undefined}
                       action={
                         !archived &&
                         payableCents(edge) > 0 && (
                           <button
                             type="button"
-                            onClick={() => setDialog({ kind: "waive", debtor: edge.fromDebtor, debtorName: edge.fromDebtorName })}
+                            onClick={() => setDialog({ kind: "waive", debtor: edge.fromDebtor, debtorName })}
                             className="btn-secondary"
                           >
                             Waive debt
@@ -397,12 +419,13 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
                 {owedByMe.map((edge) => {
                   const pending = amountToCents(edge.pendingAmount);
                   const payable = payableCents(edge) > 0;
+                  const creditorName = nameOf(edge.toCreditor);
                   return (
                     <PlanRow
                       key={edge.toCreditor}
                       personId={edge.toCreditor}
-                      personName={edge.toCreditorName}
-                      text={`Pay ${edge.toCreditorName} ${euro(edge.amount)}`}
+                      personName={creditorName}
+                      text={`Pay ${creditorName} ${euro(edge.amount)}`}
                       note={
                         pending > 0
                           ? `${formatEuro(pending)} awaiting confirmation`
@@ -415,7 +438,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
                         payable && (
                           <button
                             type="button"
-                            onClick={() => setDialog({ kind: "report", creditor: edge.toCreditor, creditorName: edge.toCreditorName })}
+                            onClick={() => setDialog({ kind: "report", creditor: edge.toCreditor, creditorName })}
                             className="btn-primary"
                           >
                             Report a payment
@@ -433,15 +456,19 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
           {others.length > 0 && (
             <Section title="Between other members">
               <ul className="card divide-y">
-                {others.map((edge) => (
-                  <PlanRow
-                    key={`${edge.fromDebtor}-${edge.toCreditor}`}
-                    personId={edge.fromDebtor}
-                    personName={edge.fromDebtorName}
-                    text={`${edge.fromDebtorName} pays ${edge.toCreditorName} ${euro(edge.amount)}`}
-                    note={amountToCents(edge.pendingAmount) > 0 ? "Payment pending" : undefined}
-                  />
-                ))}
+                {others.map((edge) => {
+                  const debtorName = nameOf(edge.fromDebtor);
+                  const creditorName = nameOf(edge.toCreditor);
+                  return (
+                    <PlanRow
+                      key={`${edge.fromDebtor}-${edge.toCreditor}`}
+                      personId={edge.fromDebtor}
+                      personName={debtorName}
+                      text={`${debtorName} pays ${creditorName} ${euro(edge.amount)}`}
+                      note={amountToCents(edge.pendingAmount) > 0 ? "Payment pending" : undefined}
+                    />
+                  );
+                })}
               </ul>
             </Section>
           )}
@@ -479,7 +506,12 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
       )}
       {dialog?.kind === "reject" && (
         <Dialog title="Reject payment" onClose={closeDialog}>
-          <RejectPaymentForm payment={dialog.payment} onDone={closeDialog} onCancel={closeDialog} />
+          <RejectPaymentForm
+            payment={dialog.payment}
+            debtorName={nameOf(dialog.payment.fromDebtor)}
+            onDone={closeDialog}
+            onCancel={closeDialog}
+          />
         </Dialog>
       )}
       {notice && <Toast message={notice} onDismiss={dismissNotice} />}

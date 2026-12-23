@@ -8,15 +8,20 @@ vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api"
 const apiMock = vi.mocked(api);
 afterEach(() => vi.resetAllMocks());
 
+const bob = { userId: "u2", displayName: "Bob Tester", username: "bob" };
 const invitation = {
   invitationId: "i1",
-  invitee: { userId: "u2", displayName: "Bob Tester", username: "bob" },
+  inviteeId: "u2",
   expiresAt: "2027-06-08T10:00:00Z",
 };
 
 describe("InviteForm", () => {
-  it("sendsTheIdentifierTrimmedAndShowsTheInvitedUsername", async () => {
-    apiMock.mockResolvedValue(invitation);
+  it("looksUpTheIdentifierTrimmedAndSendsTheUserId", async () => {
+    apiMock.mockImplementation(async (path) => {
+      if (path === "/users/lookup?q=bob") return bob;
+      if (path === "/groups/g1/invitations") return invitation;
+      throw new Error(`unexpected call ${path}`);
+    });
 
     render(<InviteForm groupId="g1" />);
     const field = screen.getByLabelText("Username or email");
@@ -24,16 +29,21 @@ describe("InviteForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send invitation" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Invitation sent to @bob");
+    expect(apiMock).toHaveBeenCalledWith("/users/lookup?q=bob");
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/invitations", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identifier: "bob", role: "MEMBER" }),
+      body: JSON.stringify({ userId: "u2", role: "MEMBER" }),
     });
     expect(field).toHaveValue("");
   });
 
   it("sendsRoleAdminWhenTheAdminChoosesIt", async () => {
-    apiMock.mockResolvedValue(invitation);
+    apiMock.mockImplementation(async (path) => {
+      if (path === "/users/lookup?q=bob") return bob;
+      if (path === "/groups/g1/invitations") return invitation;
+      throw new Error(`unexpected call ${path}`);
+    });
 
     render(<InviteForm groupId="g1" />);
     await userEvent.type(screen.getByLabelText("Username or email"), "bob");
@@ -44,11 +54,11 @@ describe("InviteForm", () => {
     expect(apiMock).toHaveBeenCalledWith("/groups/g1/invitations", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identifier: "bob", role: "ADMIN" }),
+      body: JSON.stringify({ userId: "u2", role: "ADMIN" }),
     });
   });
 
-  it("showsTheMessageWhenTheInviteIsRefusedAndNoSuccess", async () => {
+  it("showsTheMessageWhenTheLookupFindsNobodyAndSendsNoInvitation", async () => {
     // the wording of every code is tested once, in errors.test.ts; this proves the form shows it
     apiMock.mockRejectedValue(new ApiError(404, "ACCOUNT_NOT_FOUND"));
 
@@ -58,18 +68,24 @@ describe("InviteForm", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/no account found/i);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(apiMock).toHaveBeenCalledWith("/users/lookup?q=someone");
   });
 
   it("disablesTheButtonWhileSending", async () => {
-    let finish: (value: typeof invitation) => void = () => {};
-    apiMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: typeof bob) => void = () => {};
+    apiMock.mockImplementation(async (path) => {
+      if (path === "/users/lookup?q=bob") return new Promise((resolve) => (finish = resolve));
+      if (path === "/groups/g1/invitations") return invitation;
+      throw new Error(`unexpected call ${path}`);
+    });
 
     render(<InviteForm groupId="g1" />);
     await userEvent.type(screen.getByLabelText("Username or email"), "bob");
     await userEvent.click(screen.getByRole("button", { name: "Send invitation" }));
 
     expect(screen.getByRole("button", { name: "Send invitation" })).toBeDisabled();
-    finish(invitation);
+    finish(bob);
     expect(await screen.findByRole("status")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send invitation" })).toBeEnabled();
   });

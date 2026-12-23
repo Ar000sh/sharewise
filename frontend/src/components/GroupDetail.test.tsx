@@ -23,16 +23,23 @@ function callsTo(path: string) {
   return apiMock.mock.calls.filter(([called]) => called === path).length;
 }
 
+const users = [
+  { userId: "u1", displayName: "Alice", username: "alice" },
+  { userId: "u2", displayName: "Bob", username: "bob" },
+  { userId: "u3", displayName: "Carol", username: "carol" },
+];
+
 const group = {
   id: "g1",
   name: "Mallorca 2027",
   status: "OPEN",
   memberCount: 3,
   members: [
-    { userId: "u1", displayName: "Alice", role: "ADMIN" },
-    { userId: "u2", displayName: "Bob", role: "MEMBER" },
-    { userId: "u3", displayName: "Carol", role: "MEMBER" },
+    { userId: "u1", role: "ADMIN" },
+    { userId: "u2", role: "MEMBER" },
+    { userId: "u3", role: "MEMBER" },
   ],
+  formerMembers: [],
 };
 
 /** Answers the calls the page makes. `me` may be a promise so a test decides when "who am I" arrives. */
@@ -40,6 +47,7 @@ function serve(me: Promise<unknown> | unknown, theGroup: object = group) {
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/me") return me;
     if (path === "/groups/g1") return theGroup;
+    if (path.startsWith("/users?")) return users;
     if (path === "/groups/g1/expenses") return [];
     if (path === "/groups/g1/balances") return [];
     if (path === "/groups/g1/settlement-plan") return [];
@@ -110,9 +118,7 @@ describe("GroupDetail", () => {
                 id: "p1",
                 groupId: "g1",
                 fromDebtor: "u2",
-                fromDebtorName: "Bob",
                 toCreditor: "u1",
-                toCreditorName: "Alice",
                 amount: "90.00",
                 status: "PENDING",
                 note: null,
@@ -139,8 +145,8 @@ describe("GroupDetail", () => {
     apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
       path === "/groups/g1/balances"
         ? [
-            { userId: "u1", displayName: "Alice", netBalance: "180.00" },
-            { userId: "u2", displayName: "Bob", netBalance: "-180.00" },
+            { userId: "u1", netBalance: "180.00" },
+            { userId: "u2", netBalance: "-180.00" },
           ]
         : answer(path, init),
     );
@@ -242,6 +248,7 @@ describe("GroupDetail", () => {
     let offline = false;
     apiMock.mockImplementation(async (path: string) => {
       if (path === "/me") return { userId: "u2", displayName: "Bob" };
+      if (path.startsWith("/users?")) return users;
       if (path === "/groups/g1" && offline) throw new ApiError(0, "NETWORK_ERROR", "Could not reach the server");
       if (path === "/groups/g1") return group;
       if (path === "/groups/g1/expenses" || path === "/groups/g1/balances") return [];

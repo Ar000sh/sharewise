@@ -34,8 +34,8 @@ describe("GroupList", () => {
     // given Alice is owed 540,00 in Mallorca and owes 48,50 for the flat
     apiMock.mockImplementation(async (path: string) => {
       if (path === "/me") return { userId: "u1", displayName: "Alice", username: "alice" };
-      if (path === "/groups/g1/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "540.00" }];
-      if (path === "/groups/g2/balances") return [{ userId: "u1", displayName: "Alice", netBalance: "-48.50" }];
+      if (path === "/groups/g1/balances") return [{ userId: "u1", netBalance: "540.00" }];
+      if (path === "/groups/g2/balances") return [{ userId: "u1", netBalance: "-48.50" }];
       if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
       return [
         { id: "g1", name: "Mallorca 2027", status: "OPEN", memberCount: 3 },

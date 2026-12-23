@@ -83,11 +83,13 @@ function formatOccurredAt(timestamp: string): string {
  */
 function PaymentRow({
   payment,
+  debtorName,
   busy,
   onConfirm,
   onReject,
 }: {
   payment: SettlementPayment;
+  debtorName: string;
   busy: boolean;
   onConfirm: () => void;
   onReject: (reason: string) => void;
@@ -96,7 +98,7 @@ function PaymentRow({
   const [reason, setReason] = useState("");
   return (
     <li className="flex flex-col gap-2 px-5 py-4">
-      <span className="font-bold">{`${payment.fromDebtorName} marked ${formatEuro(amountToCents(payment.amount))} as paid to you`}</span>
+      <span className="font-bold">{`${debtorName} marked ${formatEuro(amountToCents(payment.amount))} as paid to you`}</span>
       {payment.note && <span className="text-sm text-muted">Note: “{payment.note}”</span>}
       <Link href={`/groups/${payment.groupId}`} className="link-action self-start text-sm">
         Open group
@@ -107,7 +109,7 @@ function PaymentRow({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            aria-label={`Confirm payment from ${payment.fromDebtorName}`}
+            aria-label={`Confirm payment from ${debtorName}`}
             className="btn-primary"
           >
             Confirm
@@ -116,7 +118,7 @@ function PaymentRow({
             type="button"
             onClick={() => setRejecting(true)}
             disabled={busy}
-            aria-label={`Reject payment from ${payment.fromDebtorName}`}
+            aria-label={`Reject payment from ${debtorName}`}
             className="btn-danger"
           >
             Reject
@@ -251,15 +253,22 @@ export function Inbox() {
 
   const rejectPayment = (payment: SettlementPayment, note: string) => perform(() => reject(payment, note), payment.id);
 
+  const openInvitations = inbox?.invitations ?? [];
+  const waitingPayments = inbox?.payments ?? [];
+  const waitingIds = [
+    ...openInvitations.map((invitation) => invitation.invitedBy),
+    ...waitingPayments.map((payment) => payment.fromDebtor),
+  ];
+  const { names: waitingNames, settled: waitingSettled } = useUserNames(waitingIds);
+
   if (loadError && !inbox) return <ErrorBanner error={loadError} onRetry={() => void reloadInbox()} />;
   if (!inbox) return <p>Loading…</p>;
 
   const { invitations, notifications, payments } = inbox;
-  const openInvitations = invitations ?? [];
-  const waitingPayments = payments ?? [];
   const entries = notifications?.items ?? [];
   const waiting = openInvitations.length + waitingPayments.length;
   const empty = waiting === 0 && entries.length === 0;
+  const nameOf = (userId: string) => waitingNames.get(userId) ?? "Someone";
 
   return (
     <div className="flex flex-col gap-8">
@@ -274,43 +283,47 @@ export function Inbox() {
       {waiting > 0 && (
         <section aria-label="Needs your answer" className="flex flex-col gap-3">
           <h2 className="text-2xl">Needs your answer</h2>
-          <ul className="card divide-y border-accent">
-            {openInvitations.map((invitation) => (
-              <li key={invitation.invitationId} className="flex flex-col gap-2 px-5 py-4">
-                <span className="font-bold">{`${invitation.invitedBy.displayName} invited you to ${invitation.group.name}${invitation.role === "ADMIN" ? " as an admin" : ""}`}</span>
-                <span className="text-sm text-muted">You only share in expenses recorded after you join.</span>
-                <span className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void accept(invitation)}
-                    disabled={busyId === invitation.invitationId}
-                    aria-label={`Accept invitation to ${invitation.group.name}`}
-                    className="btn-primary"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void decline(invitation)}
-                    disabled={busyId === invitation.invitationId}
-                    aria-label={`Decline invitation to ${invitation.group.name}`}
-                    className="btn-danger"
-                  >
-                    Decline
-                  </button>
-                </span>
-              </li>
-            ))}
-            {waitingPayments.map((payment) => (
-              <PaymentRow
-                key={payment.id}
-                payment={payment}
-                busy={busyId === payment.id}
-                onConfirm={() => void confirmPayment(payment)}
-                onReject={(note) => void rejectPayment(payment, note)}
-              />
-            ))}
-          </ul>
+          {!waitingSettled && <p>Loading…</p>}
+          {waitingSettled && (
+            <ul className="card divide-y border-accent">
+              {openInvitations.map((invitation) => (
+                <li key={invitation.invitationId} className="flex flex-col gap-2 px-5 py-4">
+                  <span className="font-bold">{`${nameOf(invitation.invitedBy)} invited you to ${invitation.group.name}${invitation.role === "ADMIN" ? " as an admin" : ""}`}</span>
+                  <span className="text-sm text-muted">You only share in expenses recorded after you join.</span>
+                  <span className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void accept(invitation)}
+                      disabled={busyId === invitation.invitationId}
+                      aria-label={`Accept invitation to ${invitation.group.name}`}
+                      className="btn-primary"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void decline(invitation)}
+                      disabled={busyId === invitation.invitationId}
+                      aria-label={`Decline invitation to ${invitation.group.name}`}
+                      className="btn-danger"
+                    >
+                      Decline
+                    </button>
+                  </span>
+                </li>
+              ))}
+              {waitingPayments.map((payment) => (
+                <PaymentRow
+                  key={payment.id}
+                  payment={payment}
+                  debtorName={nameOf(payment.fromDebtor)}
+                  busy={busyId === payment.id}
+                  onConfirm={() => void confirmPayment(payment)}
+                  onReject={(note) => void rejectPayment(payment, note)}
+                />
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

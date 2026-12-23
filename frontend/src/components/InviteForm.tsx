@@ -6,8 +6,12 @@ import { ErrorBanner } from "@/components/ErrorBanner";
 import { api } from "@/lib/api";
 
 type Invitation = components["schemas"]["Invitation"];
+type UserSummary = components["schemas"]["UserSummary"];
 
-/** Invites an existing account by exact username or email. The backend finds the account; nothing here guesses. */
+/**
+ * Invites an existing account by exact username or email. Looks up the person in account first (`GET /users/lookup`),
+ * then sends their userId to group (`POST /groups/{groupId}/invitations`).
+ */
 export function InviteForm({ groupId }: { groupId: string }) {
   const [identifier, setIdentifier] = useState("");
   const [role, setRole] = useState<"MEMBER" | "ADMIN">("MEMBER");
@@ -21,12 +25,13 @@ export function InviteForm({ groupId }: { groupId: string }) {
     if (!value) return;
     setBusy(true);
     try {
-      const invitation = await api<Invitation>(`/groups/${groupId}/invitations`, {
+      const person = await api<UserSummary>(`/users/lookup?q=${encodeURIComponent(value)}`);
+      await api<Invitation>(`/groups/${groupId}/invitations`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ identifier: value, role }),
+        body: JSON.stringify({ userId: person.userId, role }),
       });
-      setInvited(invitation.invitee.username);
+      setInvited(person.username);
       setError(undefined);
       setIdentifier("");
     } catch (e) {

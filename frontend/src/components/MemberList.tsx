@@ -13,6 +13,7 @@ type Balance = components["schemas"]["Balance"];
 
 type Props = {
   members: Member[];
+  names: ReadonlyMap<string, string>;
   currentUserId?: string;
   /** Each member's balance, shown next to the name (board B-09); absent while it loads. */
   balances?: Balance[];
@@ -24,7 +25,8 @@ type Props = {
   formerMembers?: Member[];
 };
 
-export function MemberList({ members, currentUserId, balances, promote, remove, formerMembers = [] }: Props) {
+export function MemberList({ members, names, currentUserId, balances, promote, remove, formerMembers = [] }: Props) {
+  const nameOf = (userId: string) => names.get(userId) ?? "Unknown user";
   const [busyId, setBusyId] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [removing, setRemoving] = useState<Member>();
@@ -71,12 +73,13 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
         {members.map((m) => {
           const balance = balances?.find((b) => b.userId === m.userId);
           const cents = balance ? amountToCents(balance.netBalance) : undefined;
+          const displayName = nameOf(m.userId);
           return (
           <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4">
-            <Avatar userId={m.userId} name={m.displayName} />
+            <Avatar userId={m.userId} name={displayName} />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="font-bold">
-                {m.displayName}
+                {displayName}
                 {m.userId === currentUserId && <span className="font-normal text-muted"> (you)</span>}
               </span>
               <span className="text-sm text-muted">{m.role === "ADMIN" ? "Admin" : "Member"}</span>
@@ -91,7 +94,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
                 type="button"
                 onClick={() => void makeAdmin(m)}
                 disabled={busyId === m.userId}
-                aria-label={`Make ${m.displayName} an admin`}
+                aria-label={`Make ${displayName} an admin`}
                 className="btn-secondary"
               >
                 Make admin
@@ -102,7 +105,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
                 type="button"
                 onClick={() => setRemoving(m)}
                 disabled={busyId === m.userId}
-                aria-label={`Remove ${m.displayName}`}
+                aria-label={`Remove ${displayName}`}
                 className="btn-danger"
               >
                 Remove
@@ -116,13 +119,13 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
       {formerMembers.length > 0 && (
         <div className="flex flex-col gap-1">
           <h3 className="text-sm font-bold text-muted">Former members</h3>
-          <p className="text-sm text-muted">{formerMembers.map((m) => m.displayName).join(", ")}</p>
+          <p className="text-sm text-muted">{formerMembers.map((m) => nameOf(m.userId)).join(", ")}</p>
         </div>
       )}
       {removing && (
-        <Dialog title={`Remove ${removing.displayName}?`} onClose={closeRemove}>
+        <Dialog title={`Remove ${nameOf(removing.userId)}?`} onClose={closeRemove}>
           <p>
-            {removing.displayName} will no longer be in the group, but stays visible in old expenses. This only works when
+            {nameOf(removing.userId)} will no longer be in the group, but stays visible in old expenses. This only works when
             their balance is 0.
           </p>
           <ErrorBanner error={removeError} />
@@ -133,7 +136,7 @@ export function MemberList({ members, currentUserId, balances, promote, remove, 
               disabled={busyId === removing.userId}
               className="btn-danger"
             >
-              Remove {removing.displayName}
+              Remove {nameOf(removing.userId)}
             </button>
             <button type="button" onClick={closeRemove} className="btn-secondary">
               Cancel

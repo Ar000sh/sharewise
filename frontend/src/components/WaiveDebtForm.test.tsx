@@ -17,28 +17,34 @@ const BOB = "u2";
 const CAROL = "u3";
 const DAVID = "u4";
 
+const users = [
+  { userId: ALICE, displayName: "Alice", username: "alice" },
+  { userId: BOB, displayName: "Bob", username: "bob" },
+  { userId: CAROL, displayName: "Carol", username: "carol" },
+  { userId: DAVID, displayName: "David", username: "david" },
+];
+
 type Edge = {
   fromDebtor: string;
-  fromDebtorName: string;
   toCreditor: string;
-  toCreditorName: string;
   amount: string;
   pendingAmount: string;
   payableAmount: string;
 };
 
-function edge(from: string, fromName: string, amount: string, pendingAmount = "0.00", payableAmount = amount): Edge {
-  return { fromDebtor: from, fromDebtorName: fromName, toCreditor: ALICE, toCreditorName: "Alice", amount, pendingAmount, payableAmount };
+function edge(from: string, amount: string, pendingAmount = "0.00", payableAmount = amount): Edge {
+  return { fromDebtor: from, toCreditor: ALICE, amount, pendingAmount, payableAmount };
 }
 
 /** Alice is owed by Carol (30,00 of it already reported), David and Bob. */
-const plan = [edge(CAROL, "Carol", "270.00", "30.00", "240.00"), edge(DAVID, "David", "270.00"), edge(BOB, "Bob", "90.00")];
+const plan = [edge(CAROL, "270.00", "30.00", "240.00"), edge(DAVID, "270.00"), edge(BOB, "90.00")];
 
 /** Alice signed in; the plan answers one per call (the last repeating); every POST is answered by `other`. */
 function serve(plans: Edge[][], other: () => Promise<unknown> = async () => ({})) {
   let planCalls = 0;
   apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === "/me") return { userId: ALICE, displayName: "Alice" };
+    if (path.startsWith("/users?")) return users;
     if (path === "/groups/g1/settlement-plan") return plans[Math.min(planCalls++, plans.length - 1)];
     if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
     if (path === "/groups/g1/settlement-payments" && !init) return [];

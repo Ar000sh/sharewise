@@ -8,6 +8,7 @@ import { ExpenseForm } from "@/components/ExpenseForm";
 import { useCurrentUserState } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
+import { useUserNames } from "@/lib/useUserNames";
 
 type GroupDetailData = components["schemas"]["GroupDetail"];
 
@@ -21,11 +22,12 @@ export function NewExpense({ groupId }: { groupId: string }) {
   const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
   const { data: group, error, reload } = useApi<GroupDetailData>(`/groups/${groupId}`);
   const { markChanged } = useGroupChange(groupId);
+  const { names, settled: namesSettled } = useUserNames(group?.members.map((m) => m.userId) ?? []);
 
   if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
   if (error && !group) return <ErrorBanner error={error} onRetry={reload} />;
   // Only once we know who is asking: the "Paid by" default is chosen when the form first appears.
-  if (!group || !me) return <p>Loading…</p>;
+  if (!group || !me || !namesSettled) return <p>Loading…</p>;
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,6 +38,7 @@ export function NewExpense({ groupId }: { groupId: string }) {
       <ExpenseForm
         groupId={groupId}
         members={group.members}
+        names={names}
         currentUserId={me.userId}
         onRecorded={() => {
           markChanged();

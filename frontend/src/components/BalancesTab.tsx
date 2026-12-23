@@ -7,6 +7,7 @@ import { amountToCents, formatEuro, formatSignedEuro } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useLookAgain } from "@/lib/useLookAgain";
+import { useUserNames } from "@/lib/useUserNames";
 
 type Balance = components["schemas"]["Balance"];
 
@@ -18,20 +19,28 @@ export function BalancesTab({ groupId }: { groupId: string }) {
   const { data: balances, error, reload } = useApi<Balance[]>(`/groups/${groupId}/balances`, { poll: true });
   const { lastChangedAt } = useGroupChange(groupId);
   const { updating } = useLookAgain(lastChangedAt, reload);
+  const { names, settled: namesSettled } = useUserNames(balances?.map((b) => b.userId) ?? []);
 
   if (error && !balances) return <ErrorBanner error={error} onRetry={reload} />;
-  if (!balances) return <p>Loading…</p>;
+  if (!balances || !namesSettled) return <p>Loading…</p>;
+  const nameOf = (userId: string) => names.get(userId) ?? "Unknown user";
+  const sorted = [...balances].sort(
+    (a, b) =>
+      nameOf(a.userId).localeCompare(nameOf(b.userId), undefined, { sensitivity: "base" }) ||
+      a.userId.localeCompare(b.userId),
+  );
   const sum = balances.reduce((total, b) => total + amountToCents(b.netBalance), 0);
   return (
     <div className="flex flex-col gap-3">
       <ErrorBanner error={error} />
       <ul className="card divide-y">
-        {balances.map((b) => {
+        {sorted.map((b) => {
           const cents = amountToCents(b.netBalance);
+          const displayName = nameOf(b.userId);
           return (
             <li key={b.userId} className="flex items-center gap-4 px-5 py-4">
-              <Avatar userId={b.userId} name={b.displayName} />
-              <span className="min-w-0 flex-1 truncate font-bold">{b.displayName}</span>
+              <Avatar userId={b.userId} name={displayName} />
+              <span className="min-w-0 flex-1 truncate font-bold">{displayName}</span>
               <span
                 className={`font-bold whitespace-nowrap tabular-nums ${cents > 0 ? "text-positive" : cents < 0 ? "text-negative" : "text-muted"}`}
               >

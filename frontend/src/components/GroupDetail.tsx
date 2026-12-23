@@ -15,6 +15,7 @@ import { useCurrentUserState } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useInbox } from "@/lib/useInbox";
+import { useUserNames } from "@/lib/useUserNames";
 
 type GroupDetailData = components["schemas"]["GroupDetail"];
 type Expense = components["schemas"]["Expense"];
@@ -45,11 +46,13 @@ export function GroupDetail({ groupId }: { groupId: string }) {
   const { data: balances } = useApi<Balance[]>(`/groups/${groupId}/balances`, { poll: true });
   const { inbox } = useInbox();
   const waiting = (inbox?.payments ?? []).filter((p) => p.groupId === groupId).length;
+  const memberIds = [...(group?.members ?? []), ...(group?.formerMembers ?? [])].map((m) => m.userId);
+  const { names, settled: namesSettled } = useUserNames(memberIds);
 
   // A failed poll keeps the page (and what the user typed) and shows the message above it; only a first load can fail it.
   if (error && !group) return <ErrorBanner error={error} onRetry={reload} />;
   if (userError && !me) return <ErrorBanner error={userError} onRetry={reloadUser} />;
-  if (!group) return <p>Loading…</p>;
+  if (!group || !namesSettled) return <p>Loading…</p>;
 
   // Only a hint for the screen: the backend refuses non-admins with 403 NOT_AN_ADMIN whatever the UI shows.
   const isAdmin = group.members.some((m) => m.userId === me?.userId && m.role === "ADMIN");
@@ -112,6 +115,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
                 expenses={expenses}
                 members={group.members}
                 formerMembers={group.formerMembers}
+                names={names}
                 currentUserId={me.userId}
                 change={group.status === "OPEN" ? { groupId: group.id, isAdmin, onChanged: markChanged } : undefined}
               />
@@ -127,6 +131,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             <MemberList
               members={group.members}
               formerMembers={group.formerMembers}
+              names={names}
               currentUserId={me?.userId}
               balances={balances}
               promote={isAdmin && !archived ? { groupId: group.id, onPromoted: markChanged } : undefined}
