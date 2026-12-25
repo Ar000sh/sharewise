@@ -56,9 +56,9 @@ Value objects wrap every id and every concept the diagram draws as a value objec
 
 | Lives in | Types |
 |---|---|
-| `shared` (used by 2+ modules) | `UserId`, `GroupId`, `Money`, `Email`, `MessageId` (`Currency` is `java.util.Currency`) |
+| `shared` (used by 2+ modules) | `UserId`, `GroupId`, `Money`, `MessageId` (`Currency` is `java.util.Currency`) |
 | `<module>.api` (appears in an event or a port) | `InvitationId`, `ExpenseId`, `ExpenseShare`, `SettlementPaymentId` |
-| `<module>.domain` (stays inside) | `GroupName`, `ExpenseTitle`, `EntryId`, `DirectedDebt`, `DisplayName` |
+| `<module>.domain` (stays inside) | `GroupName`, `ExpenseTitle`, `EntryId`, `DirectedDebt` |
 
 **Rule:** a value object that appears in an event or in an `api` port lives in `api`, because `api` may not import its own module's `domain`. Everything else stays in `domain`.
 
@@ -67,7 +67,7 @@ Value objects wrap every id and every concept the diagram draws as a value objec
 - `Money` is `record Money(BigDecimal amount, Currency currency)`. The amount always has the currency's number of fraction digits (EUR: 2) and is never rounded implicitly; where a rule says so it is rounded down to cents and the leftover cents are distributed by largest dropped fraction, ties by the order given (R4; the equal split is the case where all fractions are equal, so the first participants get them and shares always add up exactly). The type offers `plus`, `minus`, `isPositive`, `isZero`, `negate`. Never `double`/`float`, never `new BigDecimal(double)`.
 - Value objects validate in their constructor and throw `DomainException` with a stable `ErrorCode`.
 - **Every event starts with `MessageId messageId` and ends with `Instant occurredAt`**, and carries ids and value objects only, never entities or names. The message id is made with `MessageId.random()` where the event is made (checked by `ConventionTests.everyEventStartsWithItsMessageId`).
-- An `api` read model exposes shared value objects and plain text; a module's own domain value objects never leave it (`UserProfile.displayName` is a `String`, the account's `DisplayName` stays inside).
+- An `api` read model exposes shared value objects and plain text; a module's own domain value objects never leave it (`GroupMembershipView` exposes plain ids and enums, never internal entities).
 
 ## 3. The vocabulary: names come from the diagram
 
@@ -94,9 +94,9 @@ Use these names verbatim, in code, tests, JSON, SQL and docs. English, `UpperCam
 - Events: `SettlementPaymentRecorded`, `SettlementPaymentConfirmed`, `SettlementPaymentRejected`, `DebtWaived` (in `settlement.api`); `MemberBalanceStatusChanged`, `AllBalancesSettled` (published by settlement, but in `shared.events`, see 5.1).
 
 ### 3.4 Account context
-Moved into its own service `Ar000sh/sharewise-account` (since 23.12), with no messaging/RabbitMQ dependency:
+Moved into its own service `Ar000sh/sharewise-account` (since 23.12; design `docs/specs/2026-12-23-move-account/design.md`), with no messaging/RabbitMQ dependency:
 - Aggregate root `Account`: `id: UserId` (the Keycloak subject), `email`, `username: Username` (lower case, 3 to 30 characters of `a-z 0-9 . _ -`, never an `@`; chosen at sign-up at Keycloak, copied on first login), `displayName: DisplayName`, `status: AccountStatus`, `registeredAt`; operations `registerFromIdentityProvider`, `changeDisplayName`, … Passwords, sign-in, lock-out and tokens belong to the identity provider (Keycloak); ShareWise has none of them.
-- Endpoints served directly by `sharewise-account`: `GET /me` (creates the account on first login), `PUT /me`, `GET /users?ids=` (batch display names), `GET /users/lookup?q=` (exact username or email lookup for invitations). All other services carry only `UserId` values; the frontend resolves display names and invite lookups through the gateway.
+- Endpoints served directly by `sharewise-account`: `GET /me` (creates the account on first login), `PATCH /me`, `GET /users?ids=` (batch display names), `GET /users/lookup?q=` (exact username or email lookup for invitations). All other services carry only `UserId` values; the frontend resolves display names and invite lookups through the gateway.
 - Events: none; `sharewise-account` has no shell in the modulith. Its migrations (`V101`–`V106`) stay in `backend/src/main/resources/db/migration/account/` until the modulith is deleted so Flyway validates existing databases.
 
 ### 3.5 Words we do not use
@@ -120,14 +120,14 @@ Moved into its own service `Ar000sh/sharewise-notification` (design `docs/specs/
 | Listener for events | `<Aggregate>Listener`, one per module and aggregate, one `on(<Event>)` method per event | `application` | `GroupLedgerListener` |
 | Sender of a module's events to the services | `<Module>OutboxListener`, one plain `@EventListener` method per event | `application` | `GroupOutboxListener` |
 | Message handler (in a service, after a module moved out) | `<Thing>Handler`, implements `MessageHandler` of `messaging/`, one per message type and version | `application` | `PingHandler` (service template) |
-| Port other modules call | a noun or noun phrase, an `interface` | `api` | `GroupMembership`, `Balances`, `UserProfiles`, `CurrentUser` |
+| Port other modules call | a noun or noun phrase, an `interface` | `api` | `GroupMembership`, `Balances`, `GroupDirectory` |
 | Port implementation | `<Port>Impl` | `application` | `BalancesImpl` |
 | Read model | the diagram name, a `record` | `api` (if returned across modules) else `domain` | `MemberBalance` |
 | Repository | `<Aggregate>Repository` | `persistence` | `GroupRepository` |
 | Controller | `<Aggregate>Controller` | `web` | `GroupController` |
 | HTTP request / response | `<Operation>Request`, `<Thing>Response`, `record`s | `web` | `RecordExpenseRequest`, `ExpenseResponse` |
-| Configuration | `<Module>Config` (or `<What>Config` for a cross-cutting concern such as security) | module root, package-private | `GroupConfig`, `SecurityConfig` |
-| Servlet filter, Spring Security converter | `<What>Filter`, `<What>Converter` | `application` | `JwtCallerConverter` |
+| Configuration | `<Module>Config` (or `<What>Config` for a cross-cutting concern such as security) | module root or app root, package-private | `GroupConfig`, `SecurityConfig` |
+| Servlet filter, Spring Security converter | `<What>Filter`, `<What>Converter` | `application` or app root | `JwtCallerConverter` |
 
 Method names on services are the operation names (`recordExpense`, `acceptInvitation`); queries are `find…`/`list…`/`get…` (`get` throws when absent, `find` returns `Optional`, `list` returns a list). Boolean methods read as a question (`isMember`, `hasZeroBalance`).
 
@@ -135,7 +135,7 @@ Method names on services are the operation names (`recordExpense`, `acceptInvita
 
 - **Synchronous question** ("is this user in the group?"): call an `api` port. Ports are read-only, answer with plain values (never entities), and work without an open transaction.
 - **Event** ("an expense was recorded"): the publishing module's `application` service publishes the event with `ApplicationEventPublisher` inside its transaction; the consuming module reacts in a `<Aggregate>Listener` with one `@ApplicationModuleListener` method per event (asynchronous, after commit, each method with its own entry in the event publication registry). Consumers are idempotent (a repeated event changes nothing): delivery is at least once, so **every listener method first claims the event's `messageId`** in its module's `ProcessedMessages` (`<Module>ProcessedMessages` in `persistence`, table `<module>_processed_messages`) and does its work only when the claim is new; the claim joins the listener's transaction, so it commits or rolls back with the work (checked by `ConventionTests.everyListenerMethodClaimsTheMessageFirst`). **One listener per event type per module** (the `<Module>OutboxListener` below does not count, it claims nothing): a second one in the same module would find the message claimed and skip (checked by review; nothing produces that case today). A guard keyed by a business id stays where a duplicate fact would be harmful: the ledger books a fact once (R14). Design: `docs/specs/2026-12-19-uniform-duplicate-rule/design.md`.
-- Events carry **ids and value objects, never names or entities**. Display names are looked up at read time through the `UserProfiles` port. The one exception: a **message between services** also carries the group's name (`groupName`), so that a receiver needs no copy of the groups (`messages.md`).
+- Events carry **ids and value objects, never names or entities**. Display names are resolved at read time by the page at `sharewise-account` (`GET /users?ids=`). The one exception: a **message between services** also carries the group's name (`groupName`), so that a receiver needs no copy of the groups (`messages.md`).
 - Balances are therefore eventually consistent with expenses; the frontend and tests are written for that (document 02 and 04).
 - How events are delivered today, why a scheduled redelivery was skipped on purpose, and what to keep in mind for the move to a message broker: `docs/notes/2026-10-27-event-delivery-and-messaging.md`.
 - **A moved module leaves a shell in the modulith** (decided 21.12): the package `<module>` keeps only its `api` with the event records and value types the modules still in the modulith listen to, and an `application` with one `ModuleEventHandler` subclass per received message type (`<Event>Handler`, e.g. `ExpenseRecordedHandler`), which hands the message to them as that event. The listening modules do not change; their `allowedDependencies` keep `<module>::api`. One handler per type even when several modules listen (the library refuses two). The shell is deleted when no module in the modulith listens to its events any more; `ConventionTests` counts the events and listeners of `main`, so each move adjusts those numbers.
@@ -146,7 +146,7 @@ Method names on services are the operation names (`recordExpense`, `acceptInvita
 
 Events live in the `api` of the module that publishes them, **except** `MemberBalanceStatusChanged` and `AllBalancesSettled`, which live in `de.hsh.favs.sharewise.shared.events`. Settlement publishes them after every ledger booking (expense, confirmed payment, waiver) when a zero-state flips; group consumes `MemberBalanceStatusChanged` to keep `Membership.hasZeroBalance` (R11) up to date, `AllBalancesSettled` has no consumer since 02.12.26 (it archived a closed group automatically; L5 now leaves the archive to an admin).
 
-- **Why:** the module graph stays one-way, `account ← group ← expense ← settlement`. Settlement already depends on `group::api`; a group listener for an event in `settlement.api` would make group depend on settlement, a cycle `ModularityTests` refuses. A survey of all diagram events found these two as the only ones that flow upstream.
+- **Why:** the module graph stays one-way, `group ← expense ← settlement`. Settlement already depends on `group::api`; a group listener for an event in `settlement.api` would make group depend on settlement, a cycle `ModularityTests` refuses. A survey of all diagram events found these two as the only ones that flow upstream.
 - **Alternatives rejected:** allow `group → settlement` (a cycle, and it blocks the P3 service split); a `canLeave` port in settlement (group would call settlement, the same cycle); settlement keeping its own copy of group data (the biggest change for the least gain).
 - **Order:** the events are asynchronous and may arrive out of order, so a `Membership` stores when its flag was last set (`balance_status_at`) and ignores an older event.
 - **Checked by** `ConventionTests.sharedEventsAreExactlyTheTwoBalanceEvents`: every class in `shared.events` is a record, and the names are exactly these two. Adding a third is a design decision, not a convenience.
@@ -154,7 +154,7 @@ Events live in the `api` of the module that publishes them, **except** `MemberBa
 
 ## 6. Persistence and database
 
-- One Flyway folder per module: `db/migration/<module>/V<n>__<what>.sql`. Version ranges: shared `V0xx`, account `V1xx`, group `V2xx`, expense `V3xx`, settlement `V4xx`; `V5xx` belonged to notification and stays unused, because existing databases have run it. **Never edit a migration that is on `main`; add a new one.** Check the open branches for a version you are about to use (two branches with the same version make Flyway refuse to start after the merge).
+- One Flyway folder per module: `db/migration/<module>/V<n>__<what>.sql`. Version ranges: shared `V0xx`, group `V2xx`, expense `V3xx`, settlement `V4xx`; `V1xx` belonged to account (now in `sharewise-account`) and stays in the modulith untouched until the modulith is deleted, and `V5xx` belonged to notification and stays unused, because existing databases have run them. **Never edit a migration that is on `main`; add a new one.** Check the open branches for a version you are about to use (two branches with the same version make Flyway refuse to start after the merge).
 - Because every module numbers its own migrations, Flyway runs with `out-of-order: true` (`application.yml`). Without it a new `V104` is refused by any database that already has `V401`. Found when the first refactoring ran on a real database; fresh test databases hide it.
 - Tables `snake_case`, plural (`accounts`, `groups`, `memberships`, `expenses`, `expense_shares`, `settlement_ledgers`); columns `snake_case`; ids `UUID`; money `NUMERIC(19,2)` named `<name>` (not `_cents`); instants `TIMESTAMPTZ` named `<what>_at`; enumerations stored as `VARCHAR` of the constant name.
 - Every migration starts with a `--` comment saying why it exists; every non-obvious column, index and constraint gets a one-line `--` why.
