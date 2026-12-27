@@ -434,8 +434,8 @@ export interface paths {
         get: operations["listSettlementPayments"];
         put?: never;
         /**
-         * The caller (the debtor) reports a payment to a creditor. Status starts PENDING until the creditor confirms.
-         * @description The amount reserves that much of the debtor's debt and of the creditor's credit, so it may not exceed the open debt: the smaller of what the debtor still owes and what the creditor is still owed, after what other payments reserve (422 PAYMENT_EXCEEDS_OPEN_DEBT). The pair does not have to be an edge of the plan; the plan only limits what the screen offers (payableAmount). A group that is archived answers 422 GROUP_NOT_OPEN.
+         * The caller (the debtor) reports a payment to a creditor. Accepted as CHECKING; PENDING once the group agrees, until the creditor confirms.
+         * @description The amount reserves that much of the debtor's debt and of the creditor's credit, so it may not exceed the open debt: the smaller of what the debtor still owes and what the creditor is still owed, after what other payments reserve (422 PAYMENT_EXCEEDS_OPEN_DEBT). The pair does not have to be an edge of the plan; the plan only limits what the screen offers (payableAmount). The group is asked afterwards (settlement is a service of its own): the answer is 202 with the payment in status CHECKING. About a second later it is PENDING, or, when the group does not exist, is archived, or one of the two people is not an active member, it is gone and the caller's inbox says why (GROUP_NOT_FOUND, GROUP_NOT_OPEN, NOT_A_MEMBER, PARTICIPANT_NOT_IN_GROUP, or CHECK_TIMED_OUT after 60 s).
          */
         post: operations["recordSettlementPayment"];
         delete?: never;
@@ -494,8 +494,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The caller (the creditor) waives part of a debtor's debt. Recorded as a settlement payment with status WAIVED.
-         * @description Takes effect at once, no confirmation needed. The amount may not exceed the open debt (422 PAYMENT_EXCEEDS_OPEN_DEBT). A reason (note) is optional.
+         * The caller (the creditor) waives part of a debtor's debt. Accepted as CHECKING; WAIVED once the group agrees.
+         * @description No confirmation of the debtor is needed. The amount may not exceed the open debt (422 PAYMENT_EXCEEDS_OPEN_DEBT). A reason (note) is optional. The group is asked afterwards, as for a reported payment: the answer is 202 with status CHECKING; about a second later it is WAIVED and booked, or it is gone and the caller's inbox says why.
          */
         post: operations["waiveDebt"];
         delete?: never;
@@ -744,13 +744,16 @@ export interface components {
             toCreditor: string;
             /** @description What the plan asks fromDebtor to pay toCreditor. */
             amount: components["schemas"]["Amount"];
-            /** @description Part of amount reserved on this pair by payments that are PENDING or confirmed but not yet booked. */
+            /** @description Part of amount reserved on this pair by payments that are CHECKING, PENDING, or confirmed but not yet booked. */
             pendingAmount: components["schemas"]["Amount"];
             /** @description What the screen offers as a new payment or waiver on this pair right now (amount minus pendingAmount, never more than the open debt the server accepts). Show the "I paid" action only when it is above zero. */
             payableAmount: components["schemas"]["Amount"];
         };
-        /** @enum {string} */
-        SettlementPaymentStatus: "PENDING" | "CONFIRMED" | "REJECTED" | "WAIVED";
+        /**
+         * @description CHECKING while the group is asked (a reported payment or a waiver, about a second); then PENDING (a payment waiting for the creditor) or WAIVED. CONFIRMED, REJECTED and WAIVED are final. CHECKING and PENDING reserve their amount on the pair.
+         * @enum {string}
+         */
+        SettlementPaymentStatus: "CHECKING" | "PENDING" | "CONFIRMED" | "REJECTED" | "WAIVED";
         SettlementPayment: {
             /** Format: uuid */
             id: string;
@@ -768,7 +771,7 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description Null while PENDING.
+             * @description Null while CHECKING or PENDING.
              */
             resolvedAt: string | null;
         };
@@ -2467,8 +2470,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, status PENDING */
-            201: {
+            /** @description Accepted, status CHECKING while the group is asked */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2480,7 +2483,7 @@ export interface operations {
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000003",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
                      *       "amount": "270.00",
-                     *       "status": "PENDING",
+                     *       "status": "CHECKING",
                      *       "note": "Bank transfer",
                      *       "createdAt": "2027-06-10T10:00:00Z",
                      *       "resolvedAt": null
@@ -2491,8 +2494,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAMember"];
-            404: components["responses"]["GroupNotFound"];
             422: components["responses"]["PaymentExceedsOpenDebt"];
         };
     };
@@ -2607,8 +2608,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Waived, status WAIVED */
-            201: {
+            /** @description Accepted, status CHECKING while the group is asked */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2620,10 +2621,10 @@ export interface operations {
                      *       "fromDebtor": "aaaaaaaa-0000-0000-0000-000000000002",
                      *       "toCreditor": "aaaaaaaa-0000-0000-0000-000000000001",
                      *       "amount": "90.00",
-                     *       "status": "WAIVED",
+                     *       "status": "CHECKING",
                      *       "note": "Bob gets it as a gift",
                      *       "createdAt": "2027-06-10T10:00:00Z",
-                     *       "resolvedAt": "2027-06-10T10:00:00Z"
+                     *       "resolvedAt": null
                      *     }
                      */
                     "application/json": components["schemas"]["SettlementPayment"];
@@ -2631,8 +2632,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAMember"];
-            404: components["responses"]["GroupNotFound"];
             422: components["responses"]["PaymentExceedsOpenDebt"];
         };
     };
