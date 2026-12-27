@@ -29,7 +29,7 @@
 |---|---|---|---|---|
 | D1 | group's balance flag after settlement leaves | **Transitional message** `settlement.member-balance-status-changed` (groupId, userId, hasZeroBalance), received by the modulith's group, **removed when group's saga ships** | The agreed saga lives in group, which has not moved. Without the flag, R11/L4/L5 break. Building the whole saga now (LEAVING, approvals, three 202 answers, new inbox types) is group's move and three times this one. Waiting blocks the move. A temporary seam is the strangler pattern's "transitional architecture" (Fowler) | One small message to delete later. It keeps today's known gap (section 5 of the architecture), a little wider: relay ~1 s instead of milliseconds |
 | D2 | Who answers `group.check-payment` while group is in the modulith | **This move**, in the modulith's group module, as agreed in messages.md; the group mover takes it along. `group.created` is **not needed**: the creator also gets `group.member-joined`, which carries the group name, so the read copy is complete without it | It is settlement's dependency and the message is already agreed; no contract change | Little: code in group's module that its owner must know about |
-| D3 | How a command to `group` reaches the modulith | **The modulith binds its command queue to the routing key `group` as well**: one `Binding` bean in the group module (`GroupCommandsBinding`), declared by RabbitMQ's admin next to the library's topology. No library change: the modulith takes the library from JitPack (`messaging-v0.1.0`), and a transitional need does not justify a release | Senders name the real owner (`group`) and never learn where it runs today; when group moves, the bean is deleted with the group module and nothing in settlement changes (location transparency) | A key left on the modulith after group moves would deliver commands twice (direct exchange): the bean lives in the group module, so deleting the module deletes it; the move guide says so |
+| D3 | How a command to `group` reaches the modulith | **The modulith binds its command queue to the routing key `group` as well**: one `Binding` bean in the group module (`GroupCommandsConfig`), declared by RabbitMQ's admin next to the library's topology. No library change: the modulith takes the library from JitPack (`messaging-v0.1.0`), and a transitional need does not justify a release | Senders name the real owner (`group`) and never learn where it runs today; when group moves, the bean is deleted with the group module and nothing in settlement changes (location transparency) | A key left on the modulith after group moves would deliver commands twice (direct exchange): the bean lives in the group module, so deleting the module deletes it; the move guide says so |
 | D4 | Booking a confirmed payment or a waiver | **In the same transaction** as the confirmation or waiver (no event round trip inside the service) | Nothing can be lost between the two; simplest way to satisfy architecture section 6. The booked-once constraint (R14) stays as the guard | None known |
 
 D1 is a change to messages.md: a separate pull request in `sharewise`, needing a yes from the group mover (the receiver) before it merges. Everything else uses messages exactly as written.
@@ -80,7 +80,7 @@ Smaller calls (my call):
 - **group answers `group.check-payment`** (D2): a `MessageHandler` in group's `application` that reads the group and replies `settlement.group-facts` with `Outbox.command("settlement", …)`. It reports facts only.
 - **group receives the balance flag** (D1): a `ModuleEventHandler` for `settlement.member-balance-status-changed` that publishes `shared.events.MemberBalanceStatusChanged`; `BalanceStatusListener` stays unchanged.
 - **`application.yml`**: `consumes: [settlement.member-balance-status-changed]`.
-- **`GroupCommandsBinding`** (D3): binds `modulith.commands` to the key `group` on `sharewise.commands`.
+- **`GroupCommandsConfig`** (D3): binds `modulith.commands` to the key `group` on `sharewise.commands`.
 - **Compose/CI/deploy**: settlement block in `deploy/services/compose.yml` and `docker-compose.ci.yml`, `SETTLEMENT_URL=http://10.20.1.6:8084` in `deploy/app/compose.yml`, `SETTLEMENT_TAG` in `deploy/services/services.env`, CI e2e with the settlement image.
 
 ## 7. HTTP contract (contract-first, own commit)
@@ -97,12 +97,12 @@ In `docs/api/openapi.yaml`, before any code:
 
 ## 9. Diagram and docs
 
-Diagram deltas: `PaymentStatus.CHECKING`; `SettlementPayment.applyGroupFacts(...)` (name to be fixed with the code); `MemberBalanceStatusChanged` marked "transitional, until group's saga". Update `docs/moving/README.md` (group's move deletes `GroupCommandsBinding` with the module), `RUNNING.md` (`SETTLEMENT_URL`), `sharewise-settlement/docs/MOVING.md`.
+Diagram deltas: `PaymentStatus.CHECKING`; `SettlementPayment.applyGroupFacts(...)` (name to be fixed with the code); `MemberBalanceStatusChanged` marked "transitional, until group's saga". Update `docs/moving/README.md` (group's move deletes `GroupCommandsConfig` with the module), `RUNNING.md` (`SETTLEMENT_URL`), `sharewise-settlement/docs/MOVING.md`.
 
 ## 10. How we know nothing broke
 
 1. `sharewise-settlement`: copied tests green; new tests first for the read copy (out of order), CHECKING → PENDING / not recorded, deadline vs late reply, booked once, outbox in the transaction.
-2. `sharewise` backend: group's check-payment handler, the balance-flag handler, `GroupCommandsBinding`; all modulith tests green.
+2. `sharewise` backend: group's check-payment handler, the balance-flag handler, `GroupCommandsConfig`; all modulith tests green.
 3. Frontend: routing test, Settle up after 202.
 4. e2e in CI with the settlement image: the Mallorca journey (expenses → balances → pay → confirm → leave at 0; leave refused while owing).
 
@@ -111,14 +111,14 @@ Diagram deltas: `PaymentStatus.CHECKING`; `SettlementPayment.applyGroupFacts(...
 1. `sharewise` PR: messages.md adds `settlement.member-balance-status-changed` (transitional). **Needs the group mover's yes.**
 2. `sharewise` commit: openapi.yaml (section 7), types regenerated.
 3. `sharewise-settlement` PR: the service, tests first.
-4. `sharewise` PR: `GroupCommandsBinding`, group's check-payment answer, balance-flag handler, settlement shell, frontend, compose/CI/services.env, docs.
+4. `sharewise` PR: `GroupCommandsConfig`, group's check-payment answer, balance-flag handler, settlement shell, frontend, compose/CI/services.env, docs.
 5. Ask before each merge. After the `sharewise` merge: Actions → production-reset → type `reset`.
 
 ## 12. Failure modes
 
 | Case | What happens | Mark |
 |---|---|---|
-| Command sent to `group` with no queue bound | lost | handled: `GroupCommandsBinding` in the modulith (D3) |
+| Command sent to `group` with no queue bound | lost | handled: `GroupCommandsConfig` in the modulith (D3) |
 | group's service starts while the modulith still binds `group` | each command handled twice | handled: the binding is deleted with the group module |
 | Member leaves between an expense and the flag update | leaves owing money | accepted, as today (architecture section 5), until the saga |
 | Group events arrive out of order (left before joined) | read copy wrong | handled: newest `changedAt` wins |

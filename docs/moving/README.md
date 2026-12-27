@@ -9,8 +9,10 @@ The guide for each team member who moves one module into its service. Read it on
 | account | `Ar000sh/sharewise-account` | 8081 | moved on 23.12 |
 | group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
 | expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
-| settlement | `Ar000sh/sharewise-settlement` | 8084 | `backend/.../settlement` |
+| settlement | `Ar000sh/sharewise-settlement` | 8084 | moved on 27.12 (a shell with one handler) |
 | notification | `Ar000sh/sharewise-notification` | 8085 | moved on 22.12 |
+
+**Left for whoever moves group** (design `docs/specs/2026-12-27-move-settlement/design.md`): settlement asks `group.check-payment` and the modulith's group answers it (`CheckPaymentHandler`); `GroupCommandsConfig` binds the routing key `group` to `modulith.commands`. Both go with the group module, and `sharewise-group` answers instead; a binding left behind would deliver every command twice. The settlement shell (`MemberBalanceStatusChangedHandler`) and the transitional `settlement.member-balance-status-changed` go too, once group asks the ledger before a leave.
 
 Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
 
