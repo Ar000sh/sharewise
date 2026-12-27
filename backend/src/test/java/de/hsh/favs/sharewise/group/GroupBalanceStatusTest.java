@@ -3,51 +3,51 @@ package de.hsh.favs.sharewise.group;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.AccountFixture;
-import de.hsh.favs.sharewise.group.api.GroupStatus;
+import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.group.domain.Membership;
 import de.hsh.favs.sharewise.group.persistence.GroupRepository;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
-import de.hsh.favs.sharewise.settlement.ExpenseRecordedFixture;
-import de.hsh.favs.sharewise.settlement.application.GroupLedgerService;
-import de.hsh.favs.sharewise.settlement.application.RecordSettlementPaymentCommand;
-import de.hsh.favs.sharewise.settlement.application.SettlementPaymentService;
-import de.hsh.favs.sharewise.settlement.domain.SettlementPayment;
-import de.hsh.favs.sharewise.shared.GroupId;
-import de.hsh.favs.sharewise.shared.Money;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * {@code Membership.hasZeroBalance} follows the ledger across the module boundary (D12),
- * and a closed group stays closed on {@code AllBalancesSettled} (L5 changed 02.12.26):
- * the ledger publishes both events in {@code shared.events}, the group reacts
- * asynchronously after the commit, so every assertion waits for it. Real accounts and a
- * real group; the flag is read through the repository because no public API exposes it
- * yet.
+ * {@code Membership.hasZeroBalance} follows the settlement service's ledger (R11, D12):
+ * the service sends the transitional {@code settlement.member-balance-status-changed}
+ * (design 2026-12-27-move-settlement, D1), the settlement shell hands it to the group as
+ * {@code MemberBalanceStatusChanged}, and the group reacts asynchronously, so every
+ * assertion waits. The messages go through the real broker; the flag is read through the
+ * repository because no public API exposes it.
  */
 @ModuleIntegrationTest
 class GroupBalanceStatusTest {
 
-	@Autowired
-	GroupLedgerService ledgerService;
-
-	@Autowired
-	SettlementPaymentService payments;
+	private static final Instant TEN = Instant.parse("2027-06-01T10:00:00Z");
 
 	@Autowired
 	GroupRepository groups;
 
 	@Autowired
 	PlatformTransactionManager transactions;
+
+	@Autowired
+	RabbitTemplate rabbit;
+
+	@Autowired
+	JdbcTemplate jdbc;
 
 	@Autowired
 	MockMvc mvc;
@@ -59,103 +59,73 @@ class GroupBalanceStatusTest {
 
 	AccountFixture bob;
 
-	AccountFixture carol;
-
-	GroupId trip;
+	UUID trip;
 
 	@BeforeEach
 	void setUp() throws Exception {
 		alice = AccountFixture.signUp(mvc, json, "Alice");
 		bob = AccountFixture.signUp(mvc, json, "Bob");
-		carol = AccountFixture.signUp(mvc, json, "Carol");
-		trip = new GroupId(new GroupRequests(mvc, json).groupWith(alice, "Trip " + UUID.randomUUID(), bob, carol));
+		trip = new GroupRequests(mvc, json).groupWith(alice, "Trip " + UUID.randomUUID(), bob);
 	}
 
 	@Test
-	void anExpenseMakesTheFlagFalse() {
-		// when Alice pays 20.00 for herself and Bob
-		bookExpenseByAliceForAliceAndBob();
+	void aBalanceThatIsNoLongerZeroClearsTheFlag() {
+		// when settlement says Bob's balance is not zero any more
+		deliver(bob, false, TEN);
 
-		// then Alice and Bob are non-zero; Carol, who is not in the expense, stays zero
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-			assertThat(hasZeroBalance(alice)).isFalse();
-			assertThat(hasZeroBalance(bob)).isFalse();
-		});
-		assertThat(hasZeroBalance(carol)).isTrue();
+		// then
+		assertThat(hasZeroBalance(bob)).isFalse();
+		assertThat(hasZeroBalance(alice)).isTrue();
 	}
 
 	@Test
-	void confirmingTheLastPaymentSetsHasZeroBalanceOnTheGroupMembers() {
-		// given Bob owes Alice 10.00 and the group knows it
-		bookExpenseByAliceForAliceAndBob();
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-			assertThat(hasZeroBalance(alice)).isFalse();
-			assertThat(hasZeroBalance(bob)).isFalse();
-		});
+	void aBalanceBackAtZeroSetsTheFlagAgain() {
+		// given
+		deliver(bob, false, TEN);
 
-		// when Bob pays the 10.00 and Alice confirms
-		SettlementPayment payment = payments
-			.record(new RecordSettlementPaymentCommand(trip, bob.userId(), alice.userId(), Money.eur("10.00"), null));
-		payments.confirm(alice.userId(), payment.paymentId());
+		// when Bob's payment is confirmed a minute later
+		deliver(bob, true, TEN.plusSeconds(60));
 
-		// then both are back at zero
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-			assertThat(hasZeroBalance(alice)).isTrue();
-			assertThat(hasZeroBalance(bob)).isTrue();
-		});
-		assertThat(hasZeroBalance(carol)).isTrue();
+		// then
+		assertThat(hasZeroBalance(bob)).isTrue();
 	}
 
 	@Test
-	void aClosedGroupStaysClosedWhenTheLastPaymentSettlesEverybody() throws Exception {
-		// given Bob owes Alice 10.00, and Alice closed the group for settlement (L4:
-		// balances need not be 0)
-		bookExpenseByAliceForAliceAndBob();
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isFalse());
-		new GroupRequests(mvc, json).close(trip.value(), alice);
+	void anOlderMessageArrivingLateDoesNotUndoANewerOne() {
+		// given Bob is back at zero at 10:01
+		deliver(bob, true, TEN.plusSeconds(60));
 
-		// when Bob pays and Alice confirms, so every balance is 0 (AllBalancesSettled)
-		SettlementPayment payment = payments
-			.record(new RecordSettlementPaymentCommand(trip, bob.userId(), alice.userId(), Money.eur("10.00"), null));
-		payments.confirm(alice.userId(), payment.paymentId());
+		// when the message from 10:00 arrives afterwards
+		deliver(bob, false, TEN);
 
-		// then the balances are 0, but only an admin archives (L5 changed 02.12.26)
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isTrue());
-		assertThat(status()).isEqualTo(GroupStatus.CLOSED_FOR_SETTLEMENT);
+		// then the newer state stays
+		assertThat(hasZeroBalance(bob)).isTrue();
 	}
 
-	@Test
-	void settlingEveryBalanceOfAnOpenGroupLeavesItOpen() {
-		// given Bob owes Alice 10.00 in an open group
-		bookExpenseByAliceForAliceAndBob();
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isFalse());
-
-		// when Bob pays and Alice confirms
-		SettlementPayment payment = payments
-			.record(new RecordSettlementPaymentCommand(trip, bob.userId(), alice.userId(), Money.eur("10.00"), null));
-		payments.confirm(alice.userId(), payment.paymentId());
-
-		// then the balances are 0, but the group stays open (design
-		// 2026-11-28-group-lifecycle G2)
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(hasZeroBalance(bob)).isTrue());
-		assertThat(status()).isEqualTo(GroupStatus.OPEN);
-	}
-
-	private GroupStatus status() {
-		return new TransactionTemplate(transactions)
-			.execute(status -> groups.findById(trip.value()).orElseThrow().status());
-	}
-
-	private void bookExpenseByAliceForAliceAndBob() {
-		ledgerService.bookExpense(new ExpenseRecordedFixture().inGroup(trip)
-			.paidBy(alice.userId())
-			.withTotalAmount("20.00")
-			.splitBetween(alice.userId(), bob.userId())
-			.build());
+	/**
+	 * Sends the message as the settlement service does and waits until it is processed.
+	 */
+	private void deliver(AccountFixture user, boolean hasZeroBalance, Instant occurredAt) {
+		UUID id = UUID.randomUUID();
+		String body = """
+				{"groupId":"%s","userId":"%s","hasZeroBalance":%s}""".formatted(trip, user.idString(), hasZeroBalance);
+		rabbit.send("sharewise.events", "settlement.member-balance-status-changed",
+				MessageBuilder.withBody(body.getBytes(StandardCharsets.UTF_8))
+					.setContentType(MessageProperties.CONTENT_TYPE_JSON)
+					.setHeader("message-id", id.toString())
+					.setHeader("message-type", "settlement.member-balance-status-changed")
+					.setHeader("message-version", 1)
+					.setHeader("occurred-at", occurredAt.toString())
+					.build());
+		// the group's listener runs after the library's claim, so wait for its own claim
+		await().atMost(Duration.ofSeconds(15))
+			.untilAsserted(() -> assertThat(jdbc.queryForObject(
+					"SELECT count(*) FROM group_processed_messages WHERE message_id = ?", Integer.class, id))
+				.isEqualTo(1));
 	}
 
 	private boolean hasZeroBalance(AccountFixture user) {
-		return new TransactionTemplate(transactions).execute(status -> groups.findById(trip.value())
+		return new TransactionTemplate(transactions).execute(status -> groups.findById(trip)
 			.orElseThrow()
 			.memberships()
 			.stream()
