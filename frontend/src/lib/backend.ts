@@ -26,6 +26,11 @@ export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string }
 export const SERVICE_ROUTES: readonly ServiceRoute[] = [
   { pattern: /^\/(?:me(?=[?]|$)|users(?=[/?]|$))/, envVar: "ACCOUNT_URL" },
   { pattern: /^\/notifications(?=[/?]|$)/, envVar: "NOTIFICATION_URL" },
+  {
+    pattern:
+      /^\/(?:groups\/[^/?]+\/(?:balances|settlement-plan|settlement-payments|debt-waivers)|settlement-payments\/[^/?]+\/(?:confirm|reject)|me\/settlement-payments)(?=[/?]|$)/,
+    envVar: "SETTLEMENT_URL",
+  },
 ];
 
 /** How long a page waits for a part it can be shown without, before that part counts as failed. */

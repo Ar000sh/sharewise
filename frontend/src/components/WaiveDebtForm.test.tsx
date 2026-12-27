@@ -98,7 +98,7 @@ describe("WaiveDebtForm", () => {
     // then
     expect(JSON.parse(String(waiveCalls()[0][1]?.body))).toEqual({ fromDebtor: BOB, amount: "90.00" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await screen.findByRole("status")).toHaveTextContent("Debt waived.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Waiver sent. It counts once the group has checked it.");
   });
 
   it("aGivenReasonAndAPartialAmountAreSent", async () => {
