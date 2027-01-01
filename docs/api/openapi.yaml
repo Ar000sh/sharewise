@@ -893,13 +893,16 @@ paths:
     post:
       tags: [settlement]
       operationId: recordSettlementPayment
-      summary: The caller (the debtor) reports a payment to a creditor. Status starts PENDING until the creditor confirms.
+      summary: The caller (the debtor) reports a payment to a creditor. Accepted as CHECKING; PENDING once the group agrees, until the creditor confirms.
       description: >
         The amount reserves that much of the debtor's debt and of the creditor's credit, so it may not exceed
         the open debt: the smaller of what the debtor still owes and what the creditor is still owed, after
         what other payments reserve (422 PAYMENT_EXCEEDS_OPEN_DEBT). The pair does not have to be an edge of
-        the plan; the plan only limits what the screen offers (payableAmount). A group that is archived
-        answers 422 GROUP_NOT_OPEN.
+        the plan; the plan only limits what the screen offers (payableAmount).
+        The group is asked afterwards (settlement is a service of its own): the answer is 202 with the payment
+        in status CHECKING. About a second later it is PENDING, or, when the group does not exist, is archived,
+        or one of the two people is not an active member, it is gone and the caller's inbox says why
+        (GROUP_NOT_FOUND, GROUP_NOT_OPEN, NOT_A_MEMBER, PARTICIPANT_NOT_IN_GROUP, or CHECK_TIMED_OUT after 60 s).
       requestBody:
         required: true
         content:
@@ -907,8 +910,8 @@ paths:
             schema: { $ref: "#/components/schemas/RecordSettlementPaymentRequest" }
             example: { toCreditor: "aaaaaaaa-0000-0000-0000-000000000001", amount: "270.00", note: "Bank transfer" }
       responses:
-        "201":
-          description: Recorded, status PENDING
+        "202":
+          description: Accepted, status CHECKING while the group is asked
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SettlementPayment" }
@@ -918,14 +921,12 @@ paths:
                 fromDebtor: "aaaaaaaa-0000-0000-0000-000000000003"
                 toCreditor: "aaaaaaaa-0000-0000-0000-000000000001"
                 amount: "270.00"
-                status: PENDING
+                status: CHECKING
                 note: "Bank transfer"
                 createdAt: "2027-06-10T10:00:00Z"
                 resolvedAt: null
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/NotAMember" }
-        "404": { $ref: "#/components/responses/GroupNotFound" }
         "422": { $ref: "#/components/responses/PaymentExceedsOpenDebt" }
 
   /settlement-payments/{paymentId}/confirm:
@@ -998,10 +999,12 @@ paths:
     post:
       tags: [settlement]
       operationId: waiveDebt
-      summary: The caller (the creditor) waives part of a debtor's debt. Recorded as a settlement payment with status WAIVED.
+      summary: The caller (the creditor) waives part of a debtor's debt. Accepted as CHECKING; WAIVED once the group agrees.
       description: >
-        Takes effect at once, no confirmation needed. The amount may not exceed the open debt
+        No confirmation of the debtor is needed. The amount may not exceed the open debt
         (422 PAYMENT_EXCEEDS_OPEN_DEBT). A reason (note) is optional.
+        The group is asked afterwards, as for a reported payment: the answer is 202 with status CHECKING;
+        about a second later it is WAIVED and booked, or it is gone and the caller's inbox says why.
       requestBody:
         required: true
         content:
@@ -1009,8 +1012,8 @@ paths:
             schema: { $ref: "#/components/schemas/WaiveDebtRequest" }
             example: { fromDebtor: "aaaaaaaa-0000-0000-0000-000000000002", amount: "90.00", note: "Bob gets it as a gift" }
       responses:
-        "201":
-          description: Waived, status WAIVED
+        "202":
+          description: Accepted, status CHECKING while the group is asked
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SettlementPayment" }
@@ -1020,14 +1023,12 @@ paths:
                 fromDebtor: "aaaaaaaa-0000-0000-0000-000000000002"
                 toCreditor: "aaaaaaaa-0000-0000-0000-000000000001"
                 amount: "90.00"
-                status: WAIVED
+                status: CHECKING
                 note: "Bob gets it as a gift"
                 createdAt: "2027-06-10T10:00:00Z"
-                resolvedAt: "2027-06-10T10:00:00Z"
+                resolvedAt: null
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/NotAMember" }
-        "404": { $ref: "#/components/responses/GroupNotFound" }
         "422": { $ref: "#/components/responses/PaymentExceedsOpenDebt" }
 
   /me/settlement-payments:
@@ -1575,14 +1576,18 @@ components:
           description: What the plan asks fromDebtor to pay toCreditor.
         pendingAmount:
           allOf: [{ $ref: "#/components/schemas/Amount" }]
-          description: Part of amount reserved on this pair by payments that are PENDING or confirmed but not yet booked.
+          description: Part of amount reserved on this pair by payments that are CHECKING, PENDING, or confirmed but not yet booked.
         payableAmount:
           allOf: [{ $ref: "#/components/schemas/Amount" }]
           description: What the screen offers as a new payment or waiver on this pair right now (amount minus pendingAmount, never more than the open debt the server accepts). Show the "I paid" action only when it is above zero.
 
     SettlementPaymentStatus:
       type: string
-      enum: [PENDING, CONFIRMED, REJECTED, WAIVED]
+      description: >
+        CHECKING while the group is asked (a reported payment or a waiver, about a second); then PENDING (a
+        payment waiting for the creditor) or WAIVED. CONFIRMED, REJECTED and WAIVED are final. CHECKING and
+        PENDING reserve their amount on the pair.
+      enum: [CHECKING, PENDING, CONFIRMED, REJECTED, WAIVED]
 
     SettlementPayment:
       type: object
@@ -1601,7 +1606,7 @@ components:
         resolvedAt:
           type: [string, "null"]
           format: date-time
-          description: Null while PENDING.
+          description: Null while CHECKING or PENDING.
 
     RecordSettlementPaymentRequest:
       type: object

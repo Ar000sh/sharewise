@@ -156,10 +156,13 @@ test("three friends sign up, share a group, see who owes what and settle up", as
   await expect(report).toHaveCount(0);
   await expect(carolOwes).toContainText("360,00 € awaiting confirmation");
 
-  // Alice finds the payment waiting for her answer in the bell (state, not an event: a reload shows it) and confirms it.
-  await alice.reload();
-  await alice.getByRole("link", { name: /^Inbox/ }).click();
-  await expect(alice.getByText("Carol Tester marked 360,00 € as paid to you")).toBeVisible();
+  // Alice finds the payment waiting for her answer in the bell and confirms it. It waits for her only once the group
+  // has checked it (CHECKING, then PENDING, through the broker), so she reloads until it is there.
+  await expect(async () => {
+    await alice.reload();
+    await alice.getByRole("link", { name: /^Inbox/ }).click();
+    await expect(alice.getByText("Carol Tester marked 360,00 € as paid to you")).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await alice.getByRole("button", { name: "Confirm payment from Carol Tester" }).click();
   await expect(alice.getByText("Carol Tester marked 360,00 € as paid to you")).toHaveCount(0);
 

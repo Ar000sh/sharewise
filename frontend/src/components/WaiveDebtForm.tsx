@@ -17,7 +17,7 @@ export function payableCents(edge: PlanEdge): number {
  * The creditor forgives (part of) one person's debt (R17, board B-12). The form is about that one person only: `edge`
  * is their current entry in the polled plan, or `undefined` once their debt is gone, and then the form says so instead
  * of offering anybody else (design 2026-11-23, F1). The amount starts at what can be waived now; the reason is
- * optional. A waiver takes effect at once, so there is no confirmation step.
+ * optional. A waiver needs no answer from the debtor; it takes effect once the group has checked it (202, CHECKING).
  */
 export function WaiveDebtForm({
   groupId,
@@ -83,7 +83,7 @@ export function WaiveDebtForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <p>You give up part of what {debtorName} owes you. It takes effect at once and cannot be undone.</p>
+      <p>You give up part of what {debtorName} owes you. It cannot be undone and counts once the group has checked it.</p>
       <p className="rounded-2xl bg-surface-2 px-4 py-3">
         <span className="font-bold">{debtorName}</span> owes you <span className="font-bold">{formatEuro(open)}</span>
       </p>

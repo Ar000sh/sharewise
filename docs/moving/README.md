@@ -9,8 +9,10 @@ The guide for each team member who moves one module into its service. Read it on
 | account | `Ar000sh/sharewise-account` | 8081 | moved on 23.12 |
 | group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
 | expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
-| settlement | `Ar000sh/sharewise-settlement` | 8084 | `backend/.../settlement` |
+| settlement | `Ar000sh/sharewise-settlement` | 8084 | moved on 27.12 (a shell with one handler) |
 | notification | `Ar000sh/sharewise-notification` | 8085 | moved on 22.12 |
+
+**Left for whoever moves group** (design `docs/specs/2026-12-27-move-settlement/design.md`): settlement asks `group.check-payment` and the modulith's group answers it (`CheckPaymentHandler`); `GroupCommandsConfig` binds the routing key `group` to `modulith.commands`. Both go with the group module, and `sharewise-group` answers instead. Deleting the bean does not remove the binding in RabbitMQ: `reset.sh` deletes the modulith's queues during group's move; a binding left behind would deliver every command twice. The settlement shell (`MemberBalanceStatusChangedHandler`) and the transitional `settlement.member-balance-status-changed` go too, once group asks the ledger before a leave.
 
 Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
 
@@ -67,10 +69,6 @@ What one service needs from another. **If your service is named here, do its ite
 - **Nobody answers `group.check-expense` in the modulith yet.** Your pull request here needs a `CheckExpenseHandler` in the modulith's group module that replies `expense.group-facts`, and `group.created` in its `GroupOutboxListener`. Otherwise every expense ends in `CHECK_TIMED_OUT`. `CheckExpenseHandler` in `sharewise-group` can serve as the model; settlement's branch `feature/move-settlement` already adds the `GroupCommandsConfig` you need, so share it.
 
 **settlement** (from group, 01.01; the reasons: `docs/specs/2027-01-01-move-group/design.md`, section 7):
-- Now: the transitional `settlement.member-balance-status-changed` has group's yes, with one correction in `messages.md`: group receives it "until the saga ships", not "while group is in the modulith".
-- Now: deleting `GroupCommandsConfig` does not remove its binding in RabbitMQ, as your design says. group's move takes care of it (`reset.sh`); nothing to do but correct the sentence.
-- Before group's stage 2: a handler for `settlement.confirm-zero-balance`. Check under the ledger lock. Answer `group.zero-balance-confirmed` or `group.balance-not-zero` only when every listed reference is booked; otherwise answer `group.not-yet` at once, with all missing references and open payments. Never wait inside the handler: the library has one thread for both queues, so it would block the booking it waits for.
-- Before group's stage 2: remember every processed booking reference. A correction of only the title or the date writes no ledger entry, so `isBooked` stays false and leaving or archiving would be refused for ever.
 - Together with group's stage 2: stop sending `settlement.member-balance-status-changed`.
 
 ## When something goes wrong

@@ -1,13 +1,11 @@
 package de.hsh.favs.sharewise;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,10 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Mallorca slice with every real bean and no stubs: sign up, create a group, invite,
- * accept, record equal-split expenses, read balances, then settle up with a confirmed
- * payment, a rejected one and a waiver, and a confirm after a later expense moved the
- * debts. Balances arrive through the {@code ExpenseRecorded},
- * {@code SettlementPaymentConfirmed} and {@code DebtWaived} events, so they are awaited.
+ * accept, record expenses and read their shares. Balances and settling up live in the
+ * settlement service since its move (27.12); its own tests and the e2e run cover them.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -56,101 +52,6 @@ class MallorcaSliceTest {
 		bob = signUp("Bob");
 		carol = signUp("Carol");
 		david = signUp("David");
-	}
-
-	@Test
-	void mallorcaBalancesAfterHotelAndDinner() throws Exception {
-		// given Alice's group with Bob, Carol and David as members
-		UUID group = groupWith(alice, bob, carol, david);
-		List<String> everyone = List.of(alice, bob, carol, david);
-
-		// when Alice pays the hotel and Bob the dinner, both split between all four
-		recordExpense(group, alice, "Hotel", 90000, alice, everyone).andExpect(status().isCreated());
-		recordExpense(group, bob, "Dinner", 18000, bob, everyone).andExpect(status().isCreated());
-
-		// then the balances settle to the documented Mallorca figures and add up to zero
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice)).containsExactlyInAnyOrderEntriesOf(
-					Map.of(alice, 63000L, bob, -9000L, carol, -27000L, david, -27000L)));
-		assertThat(balances(group, alice).values().stream().mapToLong(Long::longValue).sum()).isZero();
-	}
-
-	@Test
-	void carolPaysAliceAndAliceWaivesBobsDebtSoOnlyDavidStillOwes() throws Exception {
-		// given the Mallorca balances after hotel and dinner
-		UUID group = mallorcaAfterHotelAndDinner();
-
-		// when Carol reports 270.00 to Alice and Alice confirms it (R16)
-		UUID payment = recordPayment(group, carol, alice, "270.00");
-		mvc.perform(post("/settlement-payments/" + payment + "/confirm").header("Authorization", auth(alice)))
-			.andExpect(status().isOk());
-
-		// then the confirmed payment is booked: Carol is settled, Alice is owed less
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 36000L, bob, -9000L, carol, 0L, david, -27000L)));
-
-		// when Alice waives Bob's 90.00 (R17)
-		waive(group, alice, bob, "90.00").andExpect(status().isCreated());
-
-		// then Bob is settled too and the sum is still zero
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 27000L, bob, 0L, carol, 0L, david, -27000L)));
-		assertThat(balances(group, alice).values().stream().mapToLong(Long::longValue).sum()).isZero();
-	}
-
-	@Test
-	void aRejectedPaymentBooksNothingAndReleasesItsReservation() throws Exception {
-		// given the Mallorca balances and a PENDING payment of 270.00 from David to Alice
-		UUID group = mallorcaAfterHotelAndDinner();
-		UUID payment = recordPayment(group, david, alice, "270.00");
-
-		// when Alice rejects it
-		JsonNode rejected = read(mvc
-			.perform(post("/settlement-payments/" + payment + "/reject").header("Authorization", auth(alice))
-				.contentType(APPLICATION_JSON)
-				.content("{\"note\":\"Money has not arrived\"}"))
-			.andExpect(status().isOk()));
-
-		// then it is REJECTED, no balance moved, and David may report the full 270.00
-		// again
-		assertThat(rejected.get("status").asString()).isEqualTo("REJECTED");
-		assertThat(balances(group, alice))
-			.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 63000L, bob, -9000L, carol, -27000L, david, -27000L));
-		recordPayment(group, david, alice, "270.00");
-		assertThat(balances(group, alice))
-			.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 63000L, bob, -9000L, carol, -27000L, david, -27000L));
-	}
-
-	@Test
-	void aConfirmAfterALaterExpenseBooksTheFactAndNobodyIsRefused() throws Exception {
-		// given (money flow, sections 8 and 9) Alice pays 100.00 for Alice and Bob
-		UUID group = groupWith(alice, bob, carol);
-		recordExpense(group, alice, "Hotel", 10000, alice, List.of(alice, bob)).andExpect(status().isCreated());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 5000L, bob, -5000L, carol, 0L)));
-
-		// and Bob reports 50.00 to Alice, which is PENDING and moves no balance (R16)
-		UUID payment = recordPayment(group, bob, alice, "50.00");
-
-		// and Carol then pays 50.00 that only Alice owes (Alice records it: the recorder
-		// takes part, R18)
-		recordExpense(group, alice, "Taxi", 5000, carol, List.of(alice)).andExpect(status().isCreated());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 0L, bob, -5000L, carol, 5000L)));
-
-		// when Alice confirms that Bob's money arrived
-		mvc.perform(post("/settlement-payments/" + payment + "/confirm").header("Authorization", auth(alice)))
-			.andExpect(status().isOk());
-
-		// then the fact is booked: Alice now owes Carol, Bob is settled, the sum is zero
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, -5000L, bob, 0L, carol, 5000L)));
-		assertThat(balances(group, alice).values().stream().mapToLong(Long::longValue).sum()).isZero();
 	}
 
 	@Test
@@ -180,29 +81,10 @@ class MallorcaSliceTest {
 		assertThat(fields(pending.get(0))).containsExactly("expiresAt", "group", "invitationId", "invitedBy", "role");
 		assertThat(fields(pending.get(0).get("group"))).containsExactly("id", "name");
 		assertThat(pending.get(0).get("invitedBy").asString()).isEqualTo(alice);
-		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-			JsonNode balances = read(get("/groups/" + group + "/balances").header("Authorization", auth(alice)));
-			assertThat(fields(balances.get(0))).containsExactly("netBalance", "userId");
-		});
 	}
 
 	@Test
-	void lateJoinerIsListedAtZeroAndDoesNotShareEarlierExpenses() throws Exception {
-		// given an expense between Alice and Bob before Carol joins
-		UUID group = groupWith(alice, bob);
-		recordExpense(group, alice, "Hotel", 10000, alice, List.of(alice, bob)).andExpect(status().isCreated());
-
-		// when Carol joins afterwards
-		join(group, alice, carol);
-
-		// then she is listed with balance 0 and the sum is still 0
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, carol))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 5000L, bob, -5000L, carol, 0L)));
-	}
-
-	@Test
-	void remainderCentsGoToTheFirstParticipantsAndTheSumStaysZero() throws Exception {
+	void remainderCentsGoToTheFirstParticipants() throws Exception {
 		// given three members and an amount that does not divide by three
 		UUID group = groupWith(alice, bob, carol);
 
@@ -210,35 +92,32 @@ class MallorcaSliceTest {
 		recordExpense(group, alice, "Tapas", 10000, alice, List.of(alice, bob, carol)).andExpect(status().isCreated());
 
 		// then the first participant carries the extra cent
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 6666L, bob, -3333L, carol, -3333L)));
+		JsonNode expense = read(get("/groups/" + group + "/expenses").header("Authorization", auth(alice))).get(0);
+		assertThat(owedShares(expense))
+			.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 3334L, bob, 3333L, carol, 3333L));
 	}
 
 	@Test
-	void exactFarewellDinnerBooksTheTypedAmounts() throws Exception {
+	void exactFarewellDinnerSplitsTheTypedAmounts() throws Exception {
 		// given three members
 		UUID group = groupWith(alice, bob, carol);
 
 		// when Alice pays 250.00 and types 100.00, 100.00 and 50.00
-		recordExpense(group, alice, "Farewell dinner", 25000, alice, List.of(alice, bob, carol), "EXACT",
-				List.of("100.00", "100.00", "50.00"))
-			.andExpect(status().isCreated());
+		JsonNode expense = read(recordExpense(group, alice, "Farewell dinner", 25000, alice, List.of(alice, bob, carol),
+				"EXACT", List.of("100.00", "100.00", "50.00"))
+			.andExpect(status().isCreated()));
 
-		// then the balances follow the typed amounts
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 15000L, bob, -10000L, carol, -5000L)));
+		// then the shares are the typed amounts
+		assertThat(owedShares(expense))
+			.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 10000L, bob, 10000L, carol, 5000L));
 	}
 
 	@Test
-	void outsidersAndStrangersAreRefusedAndNothingIsBooked() throws Exception {
+	void outsidersAndStrangersAreRefusedAndNothingIsRecorded() throws Exception {
 		// given a group of Alice and Bob; Carol is no member
 		UUID group = groupWith(alice, bob);
 
 		// then a non-member can neither read nor write
-		mvc.perform(get("/groups/" + group + "/balances").header("Authorization", auth(carol)))
-			.andExpect(status().isForbidden());
 		mvc.perform(get("/groups/" + group + "/expenses").header("Authorization", auth(carol)))
 			.andExpect(status().isForbidden());
 		recordExpense(group, carol, "Sneaky", 100, carol, List.of(carol)).andExpect(status().isForbidden());
@@ -251,12 +130,10 @@ class MallorcaSliceTest {
 		mvc.perform(get("/groups/" + group).header("Authorization", "Bearer unknown"))
 			.andExpect(status().isUnauthorized());
 
-		// then no refused call left a booking behind: one valid expense afterwards is the
-		// only thing booked
+		// then no refused call left an expense behind: one valid expense afterwards is
+		// the
+		// only one
 		recordExpense(group, alice, "Valid", 200, alice, List.of(alice, bob)).andExpect(status().isCreated());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice))
-				.containsExactlyInAnyOrderEntriesOf(Map.of(alice, 100L, bob, -100L)));
 		assertThat(read(get("/groups/" + group + "/expenses").header("Authorization", auth(alice)))).hasSize(1);
 	}
 
@@ -339,51 +216,12 @@ class MallorcaSliceTest {
 			.content(json.writeValueAsString(body)));
 	}
 
-	/**
-	 * Alice's group of four after the hotel (Alice, 900.00) and the dinner (Bob, 180.00),
-	 * once the balances have arrived, so the settlement plan has its three edges to
-	 * Alice.
-	 */
-	private UUID mallorcaAfterHotelAndDinner() throws Exception {
-		UUID group = groupWith(alice, bob, carol, david);
-		List<String> everyone = List.of(alice, bob, carol, david);
-		recordExpense(group, alice, "Hotel", 90000, alice, everyone).andExpect(status().isCreated());
-		recordExpense(group, bob, "Dinner", 18000, bob, everyone).andExpect(status().isCreated());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(balances(group, alice)).containsExactlyInAnyOrderEntriesOf(
-					Map.of(alice, 63000L, bob, -9000L, carol, -27000L, david, -27000L)));
-		return group;
-	}
-
-	/** The debtor reports a payment to the creditor (expects 201) and returns its id. */
-	private UUID recordPayment(UUID group, String debtor, String creditor, String amount) throws Exception {
-		Map<String, Object> body = new LinkedHashMap<>();
-		body.put("toCreditor", creditor);
-		body.put("amount", amount);
-		body.put("note", "Bank transfer");
-		JsonNode payment = read(mvc
-			.perform(post("/groups/" + group + "/settlement-payments").header("Authorization", auth(debtor))
-				.contentType(APPLICATION_JSON)
-				.content(json.writeValueAsString(body)))
-			.andExpect(status().isCreated()));
-		return UUID.fromString(payment.get("id").asString());
-	}
-
-	private ResultActions waive(UUID group, String creditor, String debtor, String amount) throws Exception {
-		Map<String, Object> body = new LinkedHashMap<>();
-		body.put("fromDebtor", debtor);
-		body.put("amount", amount);
-		body.put("note", "A gift");
-		return mvc.perform(post("/groups/" + group + "/debt-waivers").header("Authorization", auth(creditor))
-			.contentType(APPLICATION_JSON)
-			.content(json.writeValueAsString(body)));
-	}
-
-	private Map<String, Long> balances(UUID group, String caller) throws Exception {
+	/** Each participant's owed share of an expense, in cents. */
+	private static Map<String, Long> owedShares(JsonNode expense) {
 		Map<String, Long> result = new LinkedHashMap<>();
-		for (JsonNode b : read(get("/groups/" + group + "/balances").header("Authorization", auth(caller)))) {
-			result.put(b.get("userId").asString(),
-					new java.math.BigDecimal(b.get("netBalance").asString()).movePointRight(2).longValueExact());
+		for (JsonNode share : expense.get("shares")) {
+			result.put(share.get("participantId").asString(),
+					new java.math.BigDecimal(share.get("owedShare").asString()).movePointRight(2).longValueExact());
 		}
 		return result;
 	}

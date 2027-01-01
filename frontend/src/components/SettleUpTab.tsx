@@ -499,7 +499,7 @@ export function SettleUpTab({ groupId, groupStatus = "OPEN" }: { groupId: string
             groupId={groupId}
             debtorName={dialog.debtorName}
             edge={owedToMe.find((edge) => edge.fromDebtor === dialog.debtor)}
-            onWaived={() => afterWrite("Debt waived.")}
+            onWaived={() => afterWrite("Waiver sent. It counts once the group has checked it.")}
             onCancel={closeDialog}
           />
         </Dialog>

@@ -18,7 +18,9 @@ const FILTERS: { label: string; status?: Status }[] = [
   { label: "Waived", status: "WAIVED" },
 ];
 
+/** CHECKING: settlement waits for the group's answer, usually a second; a refusal removes the payment again. */
 const STATUS_LABEL: Record<Status, string> = {
+  CHECKING: "Being checked",
   PENDING: "Pending",
   CONFIRMED: "Confirmed",
   REJECTED: "Rejected",

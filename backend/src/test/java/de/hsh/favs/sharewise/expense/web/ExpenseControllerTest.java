@@ -1,7 +1,6 @@
 package de.hsh.favs.sharewise.expense.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,6 +12,7 @@ import de.hsh.favs.sharewise.ModuleIntegrationTest;
 import de.hsh.favs.sharewise.MutableClock;
 import de.hsh.favs.sharewise.AccountFixture;
 import de.hsh.favs.sharewise.expense.api.ExpenseCorrected;
+import de.hsh.favs.sharewise.expense.api.ExpenseRemoved;
 import de.hsh.favs.sharewise.expense.api.ExpenseRecorded;
 import de.hsh.favs.sharewise.group.web.GroupRequests;
 import java.time.Duration;
@@ -305,7 +305,7 @@ class ExpenseControllerTest {
 	}
 
 	@Test
-	void putCorrectsTheExpenseAnswersWithItsRevisionAndTheBalancesFollow() throws Exception {
+	void putCorrectsTheExpenseAnswersWithItsRevisionAndAnnouncesIt() throws Exception {
 		// given alice paid 90.00 for the three of them (alice +60.00)
 		UUID dinner = expenses.withTitle("Dinner")
 			.withTotalAmount("90.00")
@@ -324,11 +324,9 @@ class ExpenseControllerTest {
 			.andExpect(jsonPath("$.revisions[0].correctedBy").value(alice.idString()))
 			.andExpect(jsonPath("$.revisions[0].reason").value("Receipt said 120"));
 
-		// then the event went out and alice's balance becomes +80.00 a moment later (R7,
-		// R14)
+		// then the event went out; the settlement service books it (R7, R14)
 		assertThat(events.stream(ExpenseCorrected.class).filter(e -> e.expenseId().value().equals(dinner)))
 			.singleElement();
-		awaitBalanceOf(alice, "80.00");
 	}
 
 	@Test
@@ -359,17 +357,17 @@ class ExpenseControllerTest {
 	}
 
 	@Test
-	void deleteRemovesTheExpenseItStaysInTheListAndTheBalancesGoBack() throws Exception {
+	void deleteRemovesTheExpenseItStaysInTheListAndItIsAnnounced() throws Exception {
 		// given alice paid 90.00 for the three of them
 		UUID dinner = expenses.withTotalAmount("90.00").paidBy(alice).splitBetween(alice, bob, carol).recorded(alice);
-		awaitBalanceOf(alice, "60.00");
 
 		// when alice, who paid and recorded it, removes it
 		expenses.remove(dinner, alice).andExpect(status().isNoContent());
 
 		// then (R8)
 		expenses.list(alice).andExpect(jsonPath("$[0].status").value("REMOVED"));
-		awaitBalanceOf(alice, "0.00");
+		assertThat(events.stream(ExpenseRemoved.class).filter(e -> e.expenseId().value().equals(dinner)))
+			.singleElement();
 		expenses.remove(dinner, alice)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("EXPENSE_REMOVED"));
@@ -393,13 +391,6 @@ class ExpenseControllerTest {
 		expenses.remove(museum, alice)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("FORMER_MEMBER_INVOLVED"));
-	}
-
-	private void awaitBalanceOf(AccountFixture person, String amount) {
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(
-					() -> mvc.perform(get("/groups/{id}/balances", group).header("Authorization", alice.bearer()))
-						.andExpect(jsonPath("$[?(@.userId=='" + person.idString() + "')].netBalance").value(amount)));
 	}
 
 	@Test

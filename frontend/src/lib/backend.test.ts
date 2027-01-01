@@ -148,6 +148,7 @@ describe("SERVICE_ROUTES", () => {
     BACKEND_URL: "http://backend:8080",
     ACCOUNT_URL: "http://account:8081",
     NOTIFICATION_URL: "http://notification:8085",
+    SETTLEMENT_URL: "http://settlement:8084",
   };
 
   it.each(["/me", "/me?x=1", "/users", "/users?ids=u1,u2", "/users/lookup?q=bob"])(
@@ -166,7 +167,31 @@ describe("SERVICE_ROUTES", () => {
     },
   );
 
-  it.each(["/notificationsx", "/me-other", "/me/settlement-payments", "/usersx", "/invitations", "/groups"])("%sStaysWithTheModulith", (path) => {
+  it.each([
+    "/groups/g1/balances",
+    "/groups/g1/settlement-plan",
+    "/groups/g1/settlement-payments",
+    "/groups/g1/debt-waivers",
+    "/settlement-payments/p1/confirm",
+    "/settlement-payments/p1/reject",
+    "/me/settlement-payments",
+    "/me/settlement-payments?status=PENDING",
+  ])("%sGoesToTheSettlementService", (path) => {
+    expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://settlement:8084");
+    expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
+  });
+
+  it.each([
+    "/notificationsx",
+    "/me-other",
+    "/usersx",
+    "/invitations",
+    "/groups",
+    "/groups/g1",
+    "/groups/g1/expenses",
+    "/groups/g1/balancesx",
+    "/settlement-payments/p1",
+  ])("%sStaysWithTheModulith", (path) => {
     expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://backend:8080");
   });
 });
