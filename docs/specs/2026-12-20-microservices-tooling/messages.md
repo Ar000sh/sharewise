@@ -46,7 +46,7 @@ Only confirmed changes are published as recorded, corrected or removed (architec
 | `settlement.payment-rejected` | SettlementPaymentRejected | paymentId, groupId, groupName (added), fromDebtor, toCreditor, amount | notification |
 | `settlement.debt-waived` | DebtWaived | paymentId, groupId, groupName (added), fromDebtor, toCreditor, amount | notification |
 | `settlement.payment-not-recorded` (new) | — | paymentId, groupId, groupName, change (`PAYMENT`, `WAIVER`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | notification |
-| `settlement.member-balance-status-changed` (**transitional**, 27.12) | MemberBalanceStatusChanged | groupId, userId, hasZeroBalance | group (its balance flag, while group is in the modulith) |
+| `settlement.member-balance-status-changed` (**transitional**, 27.12) | MemberBalanceStatusChanged | groupId, userId, hasZeroBalance | group (its balance flag, until the saga ships) |
 
 Not sent: `SettlementPaymentRecorded` and `AllBalancesSettled` (no receiver).
 
