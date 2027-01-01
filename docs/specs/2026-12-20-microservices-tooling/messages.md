@@ -46,8 +46,11 @@ Only confirmed changes are published as recorded, corrected or removed (architec
 | `settlement.payment-rejected` | SettlementPaymentRejected | paymentId, groupId, groupName (added), fromDebtor, toCreditor, amount | notification |
 | `settlement.debt-waived` | DebtWaived | paymentId, groupId, groupName (added), fromDebtor, toCreditor, amount | notification |
 | `settlement.payment-not-recorded` (new) | — | paymentId, groupId, groupName, change (`PAYMENT`, `WAIVER`), actor, reason (an ErrorCode name, or `CHECK_TIMED_OUT`) | notification |
+| `settlement.member-balance-status-changed` (**transitional**, 27.12) | MemberBalanceStatusChanged | groupId, userId, hasZeroBalance | group (its balance flag, until the saga ships) |
 
-Not sent: `SettlementPaymentRecorded` and `AllBalancesSettled` (no receiver), `MemberBalanceStatusChanged` (dropped with the balance flag, replaced by the saga).
+Not sent: `SettlementPaymentRecorded` and `AllBalancesSettled` (no receiver).
+
+**Transitional message (27.12).** settlement moves out before group has built the saga of the architecture design (section 5), and group still decides leave, remove and archive with its balance flag. So settlement keeps telling group when a member's balance becomes or stops being zero, as `MemberBalanceStatusChanged` did in the modulith; group keeps the newest per member (by `occurred-at`). The message is **removed together with the balance flag** when group's saga ships: then settlement stops sending it and group stops receiving it, in the same change. Until then the known gap of the flag stays (architecture design, section 5), a little wider because of the relay (about a second). Design: `docs/specs/2026-12-27-move-settlement/design.md`, decision D1.
 
 ## Commands and replies (exchange `sharewise.commands`, routing key = receiving service)
 
