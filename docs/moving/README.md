@@ -61,6 +61,20 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 - **Your port is fixed** (table above), everywhere: locally, in CI, in production.
 - **The rules of `sharewise` apply in your repository too:** the conventions (`docs/conventions/`), branches and pull requests with merge commits, never `--no-verify`. Your `CLAUDE.md` points there.
 
+## Open requests between the services
+
+What one service needs from another. **If your service is named here, do its item or answer it before your next pull request**, and delete the line in the pull request that settles it.
+
+**expense** (from group, 01.01), before expense goes live:
+- **Nobody answers `group.check-expense` in the modulith yet.** Your pull request here needs a `CheckExpenseHandler` in the modulith's group module that replies `expense.group-facts`, and `group.created` in its `GroupOutboxListener`. Otherwise every expense ends in `CHECK_TIMED_OUT`. `CheckExpenseHandler` in `sharewise-group` can serve as the model; settlement's branch `feature/move-settlement` already adds the `GroupCommandsConfig` you need, so share it.
+
+**settlement** (from group, 01.01; the reasons: `docs/specs/2027-01-01-move-group/design.md`, section 7):
+- Now: the transitional `settlement.member-balance-status-changed` has group's yes, with one correction in `messages.md`: group receives it "until the saga ships", not "while group is in the modulith".
+- Now: deleting `GroupCommandsConfig` does not remove its binding in RabbitMQ, as your design says. group's move takes care of it (`reset.sh`); nothing to do but correct the sentence.
+- Before group's stage 2: a handler for `settlement.confirm-zero-balance`. Check under the ledger lock. Answer `group.zero-balance-confirmed` or `group.balance-not-zero` only when every listed reference is booked; otherwise answer `group.not-yet` at once, with all missing references and open payments. Never wait inside the handler: the library has one thread for both queues, so it would block the booking it waits for.
+- Before group's stage 2: remember every processed booking reference. A correction of only the title or the date writes no ledger entry, so `isBooked` stays false and leaving or archiving would be refused for ever.
+- Together with group's stage 2: stop sending `settlement.member-balance-status-changed`.
+
 ## When something goes wrong
 
 - **A message ends in the dead-letter queue:** open the RabbitMQ management page (locally http://localhost:15672, guest/guest), look at `<service>.events.dlq` and the message's headers; fix the handler, then move the message back to its queue there.
