@@ -8,11 +8,11 @@ The guide for each team member who moves one module into its service. Read it on
 |---|---|---|---|
 | account | `Ar000sh/sharewise-account` | 8081 | moved on 23.12 |
 | group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
-| expense | `Ar000sh/sharewise-expense` | 8083 | `backend/.../expense` |
+| expense | `Ar000sh/sharewise-expense` | 8083 | moved (no shell needed once settlement moved) |
 | settlement | `Ar000sh/sharewise-settlement` | 8084 | moved on 27.12 (a shell with one handler) |
 | notification | `Ar000sh/sharewise-notification` | 8085 | moved on 22.12 |
 
-**Left for whoever moves group** (design `docs/specs/2026-12-27-move-settlement/design.md`): settlement asks `group.check-payment` and the modulith's group answers it (`CheckPaymentHandler`); `GroupCommandsConfig` binds the routing key `group` to `modulith.commands`. Both go with the group module, and `sharewise-group` answers instead. Deleting the bean does not remove the binding in RabbitMQ: `reset.sh` deletes the modulith's queues during group's move; a binding left behind would deliver every command twice. The settlement shell (`MemberBalanceStatusChangedHandler`) and the transitional `settlement.member-balance-status-changed` go too, once group asks the ledger before a leave.
+**Left for whoever moves group** (designs `docs/specs/2026-12-27-move-settlement/design.md` and `docs/specs/2026-12-28-move-expense/design.md`): settlement asks `group.check-payment` and expense asks `group.check-expense`; the modulith's group answers both (`CheckPaymentHandler`, `CheckExpenseHandler`), and `GroupCommandsConfig` binds the routing key `group` to `modulith.commands`. All three go with the group module, and `sharewise-group` answers instead. Deleting the bean does not remove the binding in RabbitMQ: `reset.sh` deletes the modulith's queues during group's move; a binding left behind would deliver every command twice. The settlement shell (`MemberBalanceStatusChangedHandler`) and the transitional `settlement.member-balance-status-changed` go too, once group asks the ledger before a leave.
 
 Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
 
@@ -27,7 +27,7 @@ cd ../sharewise && docker compose up -d db keycloak rabbitmq       # Postgres (w
 ```
 On a Postgres volume from before 20.12 the service databases are missing: `RUNNING.md`, "Service databases". Docker Desktop must run for every test.
 
-**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-account` and `sharewise-notification`. Without `sharewise-account`, sign-in profile loading and name lookup fail; without `sharewise-notification`, the inbox says "Entries could not be loaded".
+**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-account`, `sharewise-expense`, `sharewise-settlement` and `sharewise-notification`. Without `sharewise-account`, sign-in profile loading and name lookup fail; without `sharewise-expense`, expenses fail to load or save; without `sharewise-settlement`, balances and settle-up fail; without `sharewise-notification`, the inbox says "Entries could not be loaded".
 
 ## The move, step by step
 
@@ -64,9 +64,6 @@ On a Postgres volume from before 20.12 the service databases are missing: `RUNNI
 ## Open requests between the services
 
 What one service needs from another. **If your service is named here, do its item or answer it before your next pull request**, and delete the line in the pull request that settles it.
-
-**expense** (from group, 01.01), before expense goes live:
-- **Nobody answers `group.check-expense` in the modulith yet.** Your pull request here needs a `CheckExpenseHandler` in the modulith's group module that replies `expense.group-facts`, and `group.created` in its `GroupOutboxListener`. Otherwise every expense ends in `CHECK_TIMED_OUT`. `CheckExpenseHandler` in `sharewise-group` can serve as the model; settlement's branch `feature/move-settlement` already adds the `GroupCommandsConfig` you need, so share it.
 
 **settlement** (from group, 01.01; the reasons: `docs/specs/2027-01-01-move-group/design.md`, section 7):
 - Together with group's stage 2: stop sending `settlement.member-balance-status-changed`.

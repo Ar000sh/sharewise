@@ -81,10 +81,11 @@ Use these names verbatim, in code, tests, JSON, SQL and docs. English, `UpperCam
 - Read model `GroupMembershipView`.
 
 ### 3.2 Expense context
-- Aggregate root `Expense`: `id: ExpenseId`, `groupId`, `paidBy: UserId`, `recordedBy: UserId`, `title: ExpenseTitle`, `totalAmount: Money`, `splitStrategy: SplitStrategy`, `status: ExpenseStatus`, `shares: List<ExpenseShare>`.
+Moved into its own service `Ar000sh/sharewise-expense` (design `docs/specs/2026-12-28-move-expense/design.md`), with no shell in the modulith once settlement moved out. Writes (`record`, `correct`, `remove`) answer `202 Accepted` and wait for `group.check-expense` → `expense.group-facts` (`CheckExpenseHandler` in the modulith's group module until group moves); reads authorize against a local membership read copy fed by `group.created` and `group.member-*`. Its migrations (`V301`–`V304`) stay in `backend/src/main/resources/db/migration/expense/` until the modulith is deleted.
+- Aggregate root `Expense`: `id: ExpenseId`, `groupId`, `paidBy: UserId`, `recordedBy: UserId`, `title: ExpenseTitle`, `totalAmount: Money`, `splitStrategy: SplitStrategy`, `status: ExpenseStatus`, `shares: List<ExpenseShare>`, `revisions: List<ExpenseRevision>`, optional `PendingExpenseChange`.
 - `ExpenseShare(participantId: UserId, owedShare: Money)`.
-- Operations: `record`, `correct`, `remove`. Enumerations `SplitStrategy {EQUAL, EXACT, PERCENTAGE}`, `ExpenseStatus {ACTIVE, CORRECTED, REMOVED}`.
-- Events: `ExpenseRecorded`, `ExpenseCorrected`, `ExpenseRemoved`.
+- Operations: `stageNew`, `applyGroupFactsForRecord`, `stageCorrection`, `stageRemoval`, `applyGroupFactsForPendingChange`, `expirePendingRecord`, `expirePendingChange`. Enumerations `SplitStrategy {EQUAL, EXACT, PERCENTAGE}`, `ExpenseStatus {PENDING, ACTIVE, CORRECTED, REMOVED, REJECTED}` (`PENDING` and `REJECTED` stay internal).
+- Events: `ExpenseRecorded`, `ExpenseCorrected`, `ExpenseRemoved`, `expense.rejected`.
 - Rule R18: the person who records an expense (`recordedBy`) is always one of its participants (`RECORDER_NOT_PARTICIPANT`, 422). It overrides R3's "the payer may or may not be a participant" for the recorder only: Alice cannot record "I paid for Bob and Carol" for herself; Bob records it with Alice as `paidBy`.
 
 ### 3.3 Settlement context
@@ -155,7 +156,7 @@ Events live in the `api` of the module that publishes them, **except** `MemberBa
 
 ## 6. Persistence and database
 
-- One Flyway folder per module: `db/migration/<module>/V<n>__<what>.sql`. Version ranges: shared `V0xx`, group `V2xx`, expense `V3xx`, settlement `V4xx`; `V1xx` belonged to account (now in `sharewise-account`) and stays in the modulith untouched until the modulith is deleted, and `V5xx` belonged to notification and stays unused, because existing databases have run them. **Never edit a migration that is on `main`; add a new one.** Check the open branches for a version you are about to use (two branches with the same version make Flyway refuse to start after the merge).
+- One Flyway folder per module: `db/migration/<module>/V<n>__<what>.sql`. Version ranges: shared `V0xx`, group `V2xx`, expense `V3xx`, settlement `V4xx`; `V1xx` (account), `V3xx` (expense), and `V4xx` (settlement) now live in their own services and stay in the modulith untouched until the modulith is deleted, and `V5xx` belonged to notification and stays unused, because existing databases have run them. **Never edit a migration that is on `main`; add a new one.** Check the open branches for a version you are about to use (two branches with the same version make Flyway refuse to start after the merge).
 - Because every module numbers its own migrations, Flyway runs with `out-of-order: true` (`application.yml`). Without it a new `V104` is refused by any database that already has `V401`. Found when the first refactoring ran on a real database; fresh test databases hide it.
 - Tables `snake_case`, plural (`accounts`, `groups`, `memberships`, `expenses`, `expense_shares`, `settlement_ledgers`); columns `snake_case`; ids `UUID`; money `NUMERIC(19,2)` named `<name>` (not `_cents`); instants `TIMESTAMPTZ` named `<what>_at`; enumerations stored as `VARCHAR` of the constant name.
 - Every migration starts with a `--` comment saying why it exists; every non-obvious column, index and constraint gets a one-line `--` why.

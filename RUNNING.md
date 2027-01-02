@@ -28,6 +28,8 @@ cd backend
 # 3. The services moved out of the modulith, each in its own repository next to this one (one terminal each)
 cd ../sharewise-account         # :8081, accounts and display names
 ./mvnw spring-boot:run
+cd ../sharewise-expense         # :8083, expenses, splits and revisions
+./mvnw spring-boot:run
 cd ../sharewise-settlement      # :8084, balances, the settlement plan and settlement payments
 ./mvnw spring-boot:run
 cd ../sharewise-notification    # :8085, the inbox; without it the inbox says "Entries could not be loaded"
@@ -149,6 +151,7 @@ wrong password, sign-out and the redirect to sign-in.
 docker compose up -d db keycloak rabbitmq       # the realm allows http://localhost:3100, the port of the e2e frontend
 (cd backend && ./mvnw spring-boot:run)          # leave running
 (cd ../sharewise-account && ./mvnw spring-boot:run)        # leave running, another terminal
+(cd ../sharewise-expense && ./mvnw spring-boot:run)        # leave running, another terminal
 (cd ../sharewise-settlement && ./mvnw spring-boot:run)     # leave running, another terminal
 (cd ../sharewise-notification && ./mvnw spring-boot:run)   # leave running, another terminal
 cd frontend
@@ -180,10 +183,11 @@ docker compose up -d db keycloak rabbitmq
 docker run --rm -d --network host sharewise-backend              # :8080, defaults of application.yml
 . deploy/services/services.env
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-account:$ACCOUNT_TAG             # :8081
+docker run --rm -d --network host ghcr.io/ar000sh/sharewise-expense:$EXPENSE_TAG             # :8083
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-settlement:$SETTLEMENT_TAG       # :8084
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-notification:$NOTIFICATION_TAG   # :8085
 docker run --rm -d --network host -e PORT=3100 -e APP_URL=http://localhost:3100 -e BACKEND_URL=http://localhost:8080 \
-  -e ACCOUNT_URL=http://localhost:8081 -e SETTLEMENT_URL=http://localhost:8084 -e NOTIFICATION_URL=http://localhost:8085 \
+  -e ACCOUNT_URL=http://localhost:8081 -e EXPENSE_URL=http://localhost:8083 -e SETTLEMENT_URL=http://localhost:8084 -e NOTIFICATION_URL=http://localhost:8085 \
   -e KEYCLOAK_ISSUER=http://localhost:8180/realms/sharewise -e KEYCLOAK_CLIENT_ID=sharewise-web sharewise-frontend
 ```
 `--network host` makes `localhost` mean the same to browser, frontend and backend (the Keycloak issuer URL must be the
@@ -293,4 +297,4 @@ volumes.
 - `docs/moving/README.md` the guide for moving a module into its service repository (`Ar000sh/sharewise-<service>`)
 - `docs/specs/2026-12-06-microservices-architecture/design.md` the services we move to; `docs/specs/2026-12-20-microservices-tooling/design.md` the shared tools and the way there, `messages.md` there the messages between services
 - `docs/diagram-deltas.md` where the code differs from the domain diagram, and why
-- `backend/src/main/java/de/hsh/favs/sharewise/{group,expense,shared}` the remaining modules (`account` moved to `sharewise-account`, `notification` to `sharewise-notification`, `settlement` to `sharewise-settlement`, whose shell hands its balance message to group)
+- `backend/src/main/java/de/hsh/favs/sharewise/{group,shared}` the remaining modules (`account` moved to `sharewise-account`, `expense` to `sharewise-expense`, `notification` to `sharewise-notification`, `settlement` to `sharewise-settlement`, whose shell hands its balance message to group)
