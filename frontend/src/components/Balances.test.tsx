@@ -5,6 +5,7 @@ import { BalancesTab } from "@/components/BalancesTab";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { renderWithQueryClient, testQueryClient } from "@/lib/renderWithQueryClient";
 import { lastChangedKey } from "@/lib/useGroupChange";
+import { LOOK_AGAIN_AFTER_MS } from "@/lib/useLookAgain";
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
 
@@ -116,7 +117,7 @@ describe("BalancesTab", () => {
 
       // then the new numbers appear without a manual reload, and the hint disappears when the window is over
       expect(await screen.findByText("+90,00 €")).toBeInTheDocument();
-      await act(() => vi.advanceTimersByTimeAsync(4000));
+      await act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_AFTER_MS.at(-1)!));
       expect(screen.queryByText(/updating/i)).not.toBeInTheDocument();
     });
 
@@ -128,14 +129,14 @@ describe("BalancesTab", () => {
 
       renderAfterAnExpense();
       await screen.findByText("Alice");
-      // the last look is at 4 s; stay below the 10 s poll, which is a separate rule (GroupDetail.test.tsx)
-      await act(() => vi.advanceTimersByTimeAsync(5000));
+      // advance just past the last look-again (10 s) and stay well below the next 10 s poll (at 20 s)
+      await act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_AFTER_MS.at(-1)! + 500));
       const balanceCalls = () => apiMock.mock.calls.filter(([path]) => path === "/groups/g1/balances").length;
       const calls = balanceCalls();
       await act(() => vi.advanceTimersByTimeAsync(4000));
 
       expect(balanceCalls()).toBe(calls);
-      expect(calls).toBeLessThanOrEqual(5);
+      expect(calls).toBeLessThanOrEqual(LOOK_AGAIN_AFTER_MS.length + 2);
     });
 
     it("doesNotLookAgainWhenNothingWasRecordedRecently", async () => {

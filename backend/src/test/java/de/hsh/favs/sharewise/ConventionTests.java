@@ -34,10 +34,10 @@ class ConventionTests {
 	private static final String ROOT = "de.hsh.favs.sharewise";
 
 	/**
-	 * Modules that follow the conventions; a moved module's shell (settlement since
-	 * 27.12) has only its handlers.
+	 * Modules that follow the conventions; moved modules live in their own services
+	 * (settlement keeps a 1-handler shell until group moves).
 	 */
-	private static final Set<String> CHECKED = Set.of("group", "expense");
+	private static final Set<String> CHECKED = Set.of("group");
 
 	private static final JavaClasses MAIN = new ClassFileImporter()
 		.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -179,7 +179,7 @@ class ConventionTests {
 			.filter(c -> Arrays.stream(c.getRecordComponents()).anyMatch(rc -> rc.getName().equals("occurredAt")))
 			.toList();
 
-		assertThat(events).hasSize(15);
+		assertThat(events).hasSize(12);
 		assertThat(events).allSatisfy(
 				c -> assertThat(c.getRecordComponents()[0].getName()).as(c.getSimpleName()).isEqualTo("messageId"));
 	}
@@ -215,7 +215,7 @@ class ConventionTests {
 			.filter(m -> m.isAnnotatedWith(EventListener.class))
 			.toList();
 
-		assertThat(plain).hasSize(11);
+		assertThat(plain).hasSize(9);
 		assertThat(plain)
 			.allSatisfy(m -> assertThat(m.getOwner().getSimpleName()).as(m.getFullName()).endsWith("OutboxListener"));
 	}

@@ -22,6 +22,7 @@ const MESSAGES: Record<string, string> = {
   NOT_ALLOWED_TO_CHANGE_EXPENSE: "Only the person who recorded or paid this expense, or an admin, can change it.",
   EXPENSE_REMOVED: "This expense was removed and can no longer change.",
   FORMER_MEMBER_INVOLVED: "Somebody in this expense has left the group, so it can no longer change.",
+  CHANGE_PENDING: "A change to this expense is still being checked. Try again in a moment.",
   NOTIFICATION_NOT_FOUND: "This entry no longer exists.",
   AMOUNT_NOT_POSITIVE: "Amounts and percentages must be greater than zero.",
   PAYER_NOT_IN_GROUP: "The payer is not a member of this group.",

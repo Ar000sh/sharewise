@@ -345,10 +345,16 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Expenses of the group, newest first */
+        /**
+         * Confirmed expenses of the group, newest first
+         * @description Returns confirmed expenses (ACTIVE, CORRECTED, REMOVED); pending and rejected expenses are internal and never listed. Membership is checked against expense's local read copy (eventually consistent with group).
+         */
         get: operations["listExpenses"];
         put?: never;
-        /** Record an expense. */
+        /**
+         * Submit an expense to be checked with the group and recorded.
+         * @description Validates local rules (title, amounts, split, recorder is a participant: R1, R4, R18) immediately, stages the expense as PENDING and asks group for current membership and open status (CheckExpense). Once group confirms, the expense appears in GET /expenses and balances follow asynchronously. Group-level rejections (GROUP_NOT_FOUND, NOT_A_MEMBER, GROUP_NOT_OPEN, PAYER_NOT_IN_GROUP, PARTICIPANT_NOT_IN_GROUP, or CHECK_TIMED_OUT after 60 s) arrive in the inbox as EXPENSE_REJECTED.
+         */
         post: operations["recordExpense"];
         delete?: never;
         options?: never;
@@ -367,10 +373,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Correct an expense (J5): the recorder, the payer or an admin (R6) replaces it with a new version while the group is OPEN (R5, L3). The old version is kept as a revision and the status becomes CORRECTED (R7); the balances follow a moment later. The new version follows the rules of recording, so a member who joined later can be added (R10). An expense that involves a former member cannot be changed. Everybody involved in the old or new version, except the caller, gets an inbox entry EXPENSE_CORRECTED. */
+        /** Submit a correction of an expense (J5) to be checked with the group. Local version rules, existence, not-removed status and at-most-one pending change (CHANGE_PENDING) are checked immediately. Until group confirms, the current version stays visible and counts in balances; once confirmed, the old version becomes a revision (R7) and EXPENSE_CORRECTED is published. Group-level rejections (NOT_A_MEMBER, GROUP_NOT_OPEN, NOT_ALLOWED_TO_CHANGE_EXPENSE, FORMER_MEMBER_INVOLVED, PAYER_NOT_IN_GROUP, PARTICIPANT_NOT_IN_GROUP, CHECK_TIMED_OUT) drop the pending change and arrive as EXPENSE_REJECTED. */
         put: operations["correctExpense"];
         post?: never;
-        /** Remove an expense (J6): a soft delete by the recorder, the payer or an admin (R6) while the group is OPEN (R5). The status becomes REMOVED, it no longer counts for balances, and it stays in the list (R8). Everybody involved, except the caller, gets an inbox entry EXPENSE_REMOVED. */
+        /** Submit a soft removal of an expense (J6, R8) to be checked with the group. Existence, not-removed status and at-most-one pending change (CHANGE_PENDING) are checked immediately. Until group confirms, the expense stays visible and counts; once confirmed, its status becomes REMOVED and EXPENSE_REMOVED is published. Group-level rejections arrive in the inbox as EXPENSE_REJECTED. */
         delete: operations["removeExpense"];
         options?: never;
         head?: never;
@@ -533,7 +539,7 @@ export interface components {
             title?: string;
             status: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "NOT_A_MEMBER" | "GROUP_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "INVITATION_EXPIRED" | "AMOUNT_NOT_POSITIVE" | "PAYER_NOT_IN_GROUP" | "PARTICIPANT_NOT_IN_GROUP" | "NO_PARTICIPANTS" | "RECORDER_NOT_PARTICIPANT" | "GROUP_NOT_OPEN" | "SHARES_NOT_TOTAL" | "PERCENTAGES_NOT_100" | "PAYMENT_EXCEEDS_OPEN_DEBT" | "SETTLEMENT_PAYMENT_NOT_FOUND" | "PAYMENT_NOT_PENDING" | "NOT_THE_CREDITOR" | "ACCOUNT_NOT_FOUND" | "ALREADY_INVITED" | "NOTIFICATION_NOT_FOUND" | "NOT_AN_ADMIN" | "MEMBER_NOT_FOUND" | "ALREADY_ADMIN" | "BALANCE_NOT_ZERO" | "LAST_ADMIN" | "CANNOT_REMOVE_YOURSELF" | "CANNOT_REMOVE_ADMIN" | "GROUP_NOT_CLOSED" | "GROUP_ARCHIVED" | "EXPENSE_NOT_FOUND" | "NOT_ALLOWED_TO_CHANGE_EXPENSE" | "EXPENSE_REMOVED" | "FORMER_MEMBER_INVOLVED" | "CHANGE_PENDING";
             detail?: string;
         };
         User: {
@@ -713,6 +719,11 @@ export interface components {
             participantId: string;
             owedShare: components["schemas"]["Amount"];
         };
+        /** @description Id of the expense whose recording, correction or removal was accepted for group verification (202). */
+        AcceptedExpense: {
+            /** Format: uuid */
+            id: string;
+        };
         Expense: {
             /** Format: uuid */
             id: string;
@@ -876,16 +887,25 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Unknown group, or no such expense in this group */
+        /** @description No confirmed expense with this id exists in this group */
         ExpenseNotFound: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Not Found",
+                 *       "status": 404,
+                 *       "code": "EXPENSE_NOT_FOUND",
+                 *       "detail": "Expense not found"
+                 *     }
+                 */
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description The expense was removed, or it involves somebody who left the group (their balance must stay 0, R11) */
+        /** @description The expense was already removed, or another correction/removal of it is currently being checked */
         ExpenseCannotChange: {
             headers: {
                 [name: string]: unknown;
@@ -2038,55 +2058,23 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded */
-            201: {
+            /** @description Accepted for group check; appears in GET /expenses once confirmed */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     /**
                      * @example {
-                     *       "id": "cccccccc-0000-0000-0000-000000000001",
-                     *       "title": "Farewell dinner",
-                     *       "totalAmount": "250.00",
-                     *       "date": "2027-06-05",
-                     *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "recordedBy": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *       "splitStrategy": "EXACT",
-                     *       "status": "ACTIVE",
-                     *       "shares": [
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *           "owedShare": "40.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "owedShare": "60.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000005",
-                     *           "owedShare": "50.00"
-                     *         }
-                     *       ],
-                     *       "revisions": []
+                     *       "id": "cccccccc-0000-0000-0000-000000000001"
                      *     }
                      */
-                    "application/json": components["schemas"]["Expense"];
+                    "application/json": components["schemas"]["AcceptedExpense"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["NotAMember"];
-            404: components["responses"]["GroupNotFound"];
-            /** @description A domain rule was violated (see the DomainRule response for the codes). RECORDER_NOT_PARTICIPANT: the member who records the expense must be one of its participants (R18). SHARES_NOT_TOTAL: with EXACT the amounts do not add up to the total (R4). PERCENTAGES_NOT_100: with PERCENTAGE the percentages do not add up to 100 (R4). AMOUNT_NOT_POSITIVE also covers a zero or negative value per participant. */
+            /** @description A local domain rule was violated: NO_PARTICIPANTS (empty or duplicate participants), RECORDER_NOT_PARTICIPANT (R18), AMOUNT_NOT_POSITIVE (R1, also zero or negative per participant), SHARES_NOT_TOTAL (EXACT, R4), or PERCENTAGES_NOT_100 (PERCENTAGE, R4). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2126,16 +2114,16 @@ export interface operations {
                  *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
                  *       "participants": [
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000001"
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000002"
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000003"
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003"
                  *         },
                  *         {
-                 *           "userId": "aaaaaaaa-0000-0000-0000-000000000004"
+                 *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004"
                  *         }
                  *       ],
                  *       "splitStrategy": "EQUAL",
@@ -2146,91 +2134,25 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The corrected expense with its revisions */
-            200: {
+            /** @description Correction accepted for group check; current version stays visible until confirmed */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     /**
                      * @example {
-                     *       "id": "cccccccc-0000-0000-0000-000000000002",
-                     *       "title": "Dinner",
-                     *       "totalAmount": "200.00",
-                     *       "date": "2027-06-02",
-                     *       "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "recordedBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *       "splitStrategy": "EQUAL",
-                     *       "status": "CORRECTED",
-                     *       "shares": [
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *           "owedShare": "50.00"
-                     *         },
-                     *         {
-                     *           "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *           "owedShare": "50.00"
-                     *         }
-                     *       ],
-                     *       "revisions": [
-                     *         {
-                     *           "correctedBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *           "correctedAt": "2027-06-03T09:00:00Z",
-                     *           "reason": "The receipt said 200",
-                     *           "previous": {
-                     *             "title": "Dinner",
-                     *             "totalAmount": "180.00",
-                     *             "date": "2027-06-02",
-                     *             "paidBy": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *             "splitStrategy": "EQUAL",
-                     *             "shares": [
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000001",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000002",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000003",
-                     *                 "owedShare": "45.00"
-                     *               },
-                     *               {
-                     *                 "participantId": "aaaaaaaa-0000-0000-0000-000000000004",
-                     *                 "owedShare": "45.00"
-                     *               }
-                     *             ]
-                     *           }
-                     *         }
-                     *       ]
+                     *       "id": "cccccccc-0000-0000-0000-000000000002"
                      *     }
                      */
-                    "application/json": components["schemas"]["Expense"];
+                    "application/json": components["schemas"]["AcceptedExpense"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            /** @description The caller is not a member, or not the recorder, the payer or an admin (R6) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
             404: components["responses"]["ExpenseNotFound"];
             409: components["responses"]["ExpenseCannotChange"];
-            /** @description The group is not OPEN (GROUP_NOT_OPEN), or the new version breaks a rule of recording (see the DomainRule response for the codes). */
+            /** @description A local domain rule was violated on the new version: NO_PARTICIPANTS, RECORDER_NOT_PARTICIPANT (against the original recorder, R18), AMOUNT_NOT_POSITIVE, SHARES_NOT_TOTAL, or PERCENTAGES_NOT_100. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2241,8 +2163,8 @@ export interface operations {
                      *       "type": "about:blank",
                      *       "title": "Unprocessable Entity",
                      *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Expenses can only be changed while the group is open"
+                     *       "code": "SHARES_NOT_TOTAL",
+                     *       "detail": "The shares do not add up to the total"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -2262,52 +2184,24 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthenticated"];
-            /** @description The caller is not a member, or not the recorder, the payer or an admin (R6) */
-            403: {
+            /** @description Removal accepted for group check; expense stays unchanged until confirmed */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     /**
                      * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Forbidden",
-                     *       "status": 403,
-                     *       "code": "NOT_ALLOWED_TO_CHANGE_EXPENSE",
-                     *       "detail": "Only the recorder, the payer or an admin can change this expense"
+                     *       "id": "cccccccc-0000-0000-0000-000000000002"
                      *     }
                      */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["AcceptedExpense"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["ExpenseNotFound"];
             409: components["responses"]["ExpenseCannotChange"];
-            /** @description The group is not OPEN */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Unprocessable Entity",
-                     *       "status": 422,
-                     *       "code": "GROUP_NOT_OPEN",
-                     *       "detail": "Expenses can only be changed while the group is open"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
         };
     };
     getBalances: {

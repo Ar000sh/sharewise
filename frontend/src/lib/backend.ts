@@ -25,6 +25,7 @@ export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string }
  */
 export const SERVICE_ROUTES: readonly ServiceRoute[] = [
   { pattern: /^\/(?:me(?=[?]|$)|users(?=[/?]|$))/, envVar: "ACCOUNT_URL" },
+  { pattern: /^\/groups\/[^/]+\/expenses(?=[/?]|$)/, envVar: "EXPENSE_URL" },
   { pattern: /^\/notifications(?=[/?]|$)/, envVar: "NOTIFICATION_URL" },
   {
     pattern:

@@ -282,4 +282,41 @@ describe("GroupDetail", () => {
     // then the plan is asked for again, because the ledger may not have booked the expense yet
     await vi.waitFor(() => expect(planCalls()).toBeGreaterThan(first), { timeout: 3000 });
   });
+
+  it("afterAnExpenseTheExpensesTabLooksAgainSoTheConfirmedExpenseShowsUp", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    serve({ userId: "u2", displayName: "Bob" });
+
+    renderPage(clientAfterAChange());
+    expect(await screen.findByText("Checking recent changes…")).toBeInTheDocument();
+    const initial = callsTo("/groups/g1/expenses");
+
+    await act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_AFTER_MS[0]));
+    expect(callsTo("/groups/g1/expenses")).toBeGreaterThan(initial);
+  });
+
+  it("retriesTransientExpenseReadCopyLagWhenGroupAlreadyConfirmsMembership", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let expenseAttempts = 0;
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/me") return { userId: "u2", displayName: "Bob" };
+      if (path === "/groups/g1") return group;
+      if (path.startsWith("/users?")) return users;
+      if (path === "/groups/g1/expenses") {
+        expenseAttempts++;
+        if (expenseAttempts === 1) throw new ApiError(403, "NOT_A_MEMBER", "read copy lagging");
+        return [];
+      }
+      if (path === "/groups/g1/balances") return [];
+      if (path === "/inbox") return { invitations: [], notifications: { unreadCount: 0, items: [] }, payments: [] };
+      throw new Error(`unexpected call ${path}`);
+    });
+
+    renderPage();
+    await vi.waitFor(() => expect(expenseAttempts).toBe(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(await screen.findByText("No expenses yet")).toBeInTheDocument();
+  });
 });

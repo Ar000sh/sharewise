@@ -22,7 +22,7 @@ class ModularityTests {
 			.map(m -> m.getIdentifier().toString())
 			.toList();
 
-		assertThat(names).containsExactlyInAnyOrder("group", "expense", "settlement", "shared", "messaging");
+		assertThat(names).containsExactlyInAnyOrder("group", "settlement", "shared", "messaging");
 	}
 
 	@Test

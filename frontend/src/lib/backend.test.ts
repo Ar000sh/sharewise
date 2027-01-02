@@ -147,6 +147,7 @@ describe("SERVICE_ROUTES", () => {
   const env = {
     BACKEND_URL: "http://backend:8080",
     ACCOUNT_URL: "http://account:8081",
+    EXPENSE_URL: "http://expense:8083",
     NOTIFICATION_URL: "http://notification:8085",
     SETTLEMENT_URL: "http://settlement:8084",
   };
@@ -155,6 +156,14 @@ describe("SERVICE_ROUTES", () => {
     "%sGoesToTheAccountService",
     (path) => {
       expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://account:8081");
+      expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
+    },
+  );
+
+  it.each(["/groups/g1/expenses", "/groups/g1/expenses?x=1", "/groups/g1/expenses/e1"])(
+    "%sGoesToTheExpenseService",
+    (path) => {
+      expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://expense:8083");
       expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
     },
   );
@@ -188,7 +197,7 @@ describe("SERVICE_ROUTES", () => {
     "/invitations",
     "/groups",
     "/groups/g1",
-    "/groups/g1/expenses",
+    "/groups/g1/expensesx",
     "/groups/g1/balancesx",
     "/settlement-payments/p1",
   ])("%sStaysWithTheModulith", (path) => {
