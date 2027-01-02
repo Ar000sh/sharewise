@@ -25,6 +25,12 @@ export type ServiceRoute = { readonly pattern: RegExp; readonly envVar: string }
  */
 export const SERVICE_ROUTES: readonly ServiceRoute[] = [
   { pattern: /^\/(?:me(?=[?]|$)|users(?=[/?]|$))/, envVar: "ACCOUNT_URL" },
+  {
+    // named one by one: the other paths under /groups/{id} belong to expense and settlement
+    pattern:
+      /^\/(?:groups(?:\/[^/?]+(?:\/(?:invitations|members\/[^/?]+(?:\/promote)?|leave|close|reopen|archive))?)?|invitations(?:\/[^/?]+\/(?:accept|decline))?)(?=[?]|$)/,
+    envVar: "GROUP_URL",
+  },
   { pattern: /^\/groups\/[^/]+\/expenses(?=[/?]|$)/, envVar: "EXPENSE_URL" },
   { pattern: /^\/notifications(?=[/?]|$)/, envVar: "NOTIFICATION_URL" },
   {

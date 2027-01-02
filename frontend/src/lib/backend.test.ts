@@ -147,6 +147,7 @@ describe("SERVICE_ROUTES", () => {
   const env = {
     BACKEND_URL: "http://backend:8080",
     ACCOUNT_URL: "http://account:8081",
+    GROUP_URL: "http://group:8082",
     EXPENSE_URL: "http://expense:8083",
     NOTIFICATION_URL: "http://notification:8085",
     SETTLEMENT_URL: "http://settlement:8084",
@@ -159,6 +160,26 @@ describe("SERVICE_ROUTES", () => {
       expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
     },
   );
+
+  it.each([
+    "/groups",
+    "/groups?x=1",
+    "/groups/g1",
+    "/groups/g1?x=1",
+    "/groups/g1/invitations",
+    "/groups/g1/members/u1",
+    "/groups/g1/members/u1/promote",
+    "/groups/g1/leave",
+    "/groups/g1/close",
+    "/groups/g1/reopen",
+    "/groups/g1/archive",
+    "/invitations",
+    "/invitations/i1/accept",
+    "/invitations/i1/decline",
+  ])("%sGoesToTheGroupService", (path) => {
+    expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://group:8082");
+    expect(backendBase(path, SERVICE_ROUTES, { BACKEND_URL: env.BACKEND_URL })).toBe("http://backend:8080");
+  });
 
   it.each(["/groups/g1/expenses", "/groups/g1/expenses?x=1", "/groups/g1/expenses/e1"])(
     "%sGoesToTheExpenseService",
@@ -194,13 +215,14 @@ describe("SERVICE_ROUTES", () => {
     "/notificationsx",
     "/me-other",
     "/usersx",
-    "/invitations",
-    "/groups",
-    "/groups/g1",
+    "/groupsx",
+    "/invitationsx",
+    "/invitations/i1",
+    "/groups/g1/membersx",
     "/groups/g1/expensesx",
     "/groups/g1/balancesx",
     "/settlement-payments/p1",
-  ])("%sStaysWithTheModulith", (path) => {
+  ])("%sBelongsToNoService", (path) => {
     expect(backendBase(path, SERVICE_ROUTES, env)).toBe("http://backend:8080");
   });
 });
