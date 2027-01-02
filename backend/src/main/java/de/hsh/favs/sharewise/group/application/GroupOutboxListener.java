@@ -2,6 +2,7 @@ package de.hsh.favs.sharewise.group.application;
 
 import de.hsh.favs.sharewise.group.api.GroupArchived;
 import de.hsh.favs.sharewise.group.api.GroupClosedForSettlement;
+import de.hsh.favs.sharewise.group.api.GroupCreated;
 import de.hsh.favs.sharewise.group.api.GroupDirectory;
 import de.hsh.favs.sharewise.group.api.GroupMembership;
 import de.hsh.favs.sharewise.group.api.GroupReopened;
@@ -37,6 +38,12 @@ class GroupOutboxListener {
 		this.outbox = outbox;
 		this.directory = directory;
 		this.membership = membership;
+	}
+
+	@EventListener
+	void on(GroupCreated event) {
+		outbox.event("group.created", 1,
+				new GroupCreatedBody(event.groupId().value(), name(event.groupId()), event.creator().value()));
 	}
 
 	@EventListener
@@ -98,6 +105,9 @@ class GroupOutboxListener {
 
 	private static UUID valueOrNull(UserId user) {
 		return user == null ? null : user.value();
+	}
+
+	private record GroupCreatedBody(UUID groupId, String groupName, UUID creator) {
 	}
 
 	private record MemberJoinedBody(UUID groupId, String groupName, UUID userId, String role, UUID invitedBy) {

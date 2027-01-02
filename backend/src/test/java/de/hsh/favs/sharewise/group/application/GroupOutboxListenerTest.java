@@ -55,6 +55,10 @@ class GroupOutboxListenerTest {
 		UUID group = groups.groupWith(alice, "Mallorca 2027", bob);
 
 		// then
+		JsonNode created = outbox.only("group.created", group, "groupId", "groupName", "creator");
+		assertThat(created.get("groupName").asString()).isEqualTo("Mallorca 2027");
+		assertThat(created.get("creator").asString()).isEqualTo(alice.idString());
+
 		List<JsonNode> joins = outbox.of("group.member-joined", group);
 		assertThat(joins).hasSize(2).allSatisfy(join -> {
 			assertThat(join.propertyNames()).containsExactlyInAnyOrder("groupId", "groupName", "userId", "role",
