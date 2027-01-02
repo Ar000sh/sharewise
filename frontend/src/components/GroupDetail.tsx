@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { BalancesTab } from "@/components/BalancesTab";
 import { ErrorBanner } from "@/components/ErrorBanner";
@@ -11,10 +11,12 @@ import { GroupLifecycle } from "@/components/GroupLifecycle";
 import { LeaveGroup } from "@/components/LeaveGroup";
 import { MemberList } from "@/components/MemberList";
 import { SettleUpTab } from "@/components/SettleUpTab";
+import { ApiError } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/currentUser";
 import { useApi } from "@/lib/useApi";
 import { useGroupChange } from "@/lib/useGroupChange";
 import { useInbox } from "@/lib/useInbox";
+import { useLookAgain } from "@/lib/useLookAgain";
 import { useUserNames } from "@/lib/useUserNames";
 
 type GroupDetailData = components["schemas"]["GroupDetail"];
@@ -38,10 +40,34 @@ export function GroupDetail({ groupId }: { groupId: string }) {
   // The open page asks again every few seconds: other members change the group while it is open (design 2026-11-11, L2).
   const { data: group, error, reload } = useApi<GroupDetailData>(`/groups/${groupId}`, { poll: true });
   const { user: me, error: userError, reload: reloadUser } = useCurrentUserState();
-  const { data: expenses, error: expensesError } = useApi<Expense[]>(`/groups/${groupId}/expenses`, {
+  const {
+    data: expenses,
+    error: expensesError,
+    reload: reloadExpenses,
+  } = useApi<Expense[]>(`/groups/${groupId}/expenses`, {
     poll: tab === "Expenses",
   });
-  const { markChanged } = useGroupChange(groupId);
+  const { lastChangedAt, markChanged } = useGroupChange(groupId);
+  // Expenses are confirmed asynchronously via group.check-expense -> expense.group-facts (202), so look again too.
+  const { updating: expensesUpdating } = useLookAgain(lastChangedAt, reloadExpenses);
+  // Right after group creation or accepting an invitation, expense's read copy may lag group by ~1 s. While group
+  // already confirms membership, retry briefly before showing a transient 403/404 error.
+  const isConfirmedMember = Boolean(group && me && group.members.some((m) => m.userId === me.userId));
+  const transientReadCopyLag =
+    isConfirmedMember &&
+    !expenses &&
+    expensesError instanceof ApiError &&
+    (expensesError.code === "GROUP_NOT_FOUND" || expensesError.code === "NOT_A_MEMBER");
+  const [readCopyRetriesLeft, setReadCopyRetriesLeft] = useState(4);
+  useEffect(() => {
+    if (!transientReadCopyLag || readCopyRetriesLeft <= 0) return;
+    const timer = setTimeout(() => {
+      setReadCopyRetriesLeft((n) => n - 1);
+      void reloadExpenses();
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [transientReadCopyLag, readCopyRetriesLeft, reloadExpenses]);
+  const waitingForReadCopy = transientReadCopyLag && readCopyRetriesLeft > 0;
   // The same cached query as the hero and the Balances tab: no second request.
   const { data: balances } = useApi<Balance[]>(`/groups/${groupId}/balances`, { poll: true });
   const { inbox } = useInbox();
@@ -109,7 +135,12 @@ export function GroupDetail({ groupId }: { groupId: string }) {
       <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)}>
         {tab === "Expenses" && (
           <div className="flex flex-col gap-4">
-            <ErrorBanner error={expensesError} />
+            {!waitingForReadCopy && <ErrorBanner error={expensesError} />}
+            {expensesUpdating && (
+              <p role="status" className="px-1 text-sm text-muted">
+                Checking recent changes…
+              </p>
+            )}
             {expenses && me ? (
               <ExpenseList
                 expenses={expenses}

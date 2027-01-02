@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 
 /**
- * Milliseconds after a change was made at which the data is fetched again. The ledger is updated by an event after
- * the change is saved, so the first answer may still be the old one. The window is bounded: after the last look
- * nothing is asked again.
+ * Milliseconds after a change was made at which the data is fetched again. Covers both the group check on expense
+ * writes (command + reply) and the downstream ledger booking across relay hops (architecture design §4). The window
+ * is bounded: after the last look nothing is asked again.
  */
-export const LOOK_AGAIN_AFTER_MS = [500, 1000, 2000, 4000];
+export const LOOK_AGAIN_AFTER_MS = [500, 1000, 2000, 4000, 7000, 10000];
 
 /**
  * Calls `reload` at each of the delays above, counted from `lastChangedAt` (ms since 1970, `undefined` when nothing

@@ -292,8 +292,8 @@ export function ExpenseForm({ groupId, members, names, currentUserId, onRecorded
         </Link>
       </div>
       <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm">
-        <span className="font-bold">After you save,</span> it shows in the list at once. Balances show “Updating…” for a
-        moment, then catch up.
+        <span className="font-bold">After you save,</span> it is checked with the group and appears in the list a moment
+        later. Balances catch up right after.
       </p>
     </form>
   );
