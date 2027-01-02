@@ -11,7 +11,7 @@ import org.springframework.context.ApplicationEventPublisher;
  * message id once for the whole modulith and runs {@link #handle} in that claim's
  * transaction; the event published there is saved by Spring Modulith's registry in the
  * same transaction, and every module's listener then claims it in its own
- * {@code ProcessedMessages} as today. So one message can reach several modules
+ * processed-messages table. So one message can reach several modules
  * ({@code expense.recorded} for settlement and another module) and each does its work
  * once.
  * <p>

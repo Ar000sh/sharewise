@@ -28,6 +28,8 @@ cd backend
 # 3. The services moved out of the modulith, each in its own repository next to this one (one terminal each)
 cd ../sharewise-account         # :8081, accounts and display names
 ./mvnw spring-boot:run
+cd ../sharewise-group           # :8082, groups, memberships and invitations
+./mvnw spring-boot:run
 cd ../sharewise-expense         # :8083, expenses, splits and revisions
 ./mvnw spring-boot:run
 cd ../sharewise-settlement      # :8084, balances, the settlement plan and settlement payments
@@ -130,8 +132,7 @@ cd service-template && ./mvnw verify -Dsharewise-messaging.version=0.1.0-SNAPSHO
 ```
 
 `ModularityTests` fails the build if a module reaches into another module's internals.
-`MallorcaSliceTest` runs the whole slice (all modules, real Postgres, real Keycloak) as one scenario: the expenses,
-then a confirmed payment, a rejected one and a waiver. The Keycloak test container takes about 75 s to start, once per
+The business rules are tested in the services; the scenario across all of them is the end-to-end test below. The Keycloak test container takes about 75 s to start, once per
 test run.
 
 ### Messaging (the library and the service template)
@@ -143,6 +144,13 @@ and RabbitMQ containers; the push gate and CI run them as the group `messaging`.
 To look at the broker locally: `docker compose up -d rabbitmq`, then the management page http://localhost:15672
 (guest/guest, local only). Queues, their dead-letter queues (`<queue>.dlq`) and requeueing by hand are there.
 
+**After group's move, once per local RabbitMQ:** the old bindings of the modulith's queues outlive the move. Stop the
+modulith, then delete its queues; it declares them again at its start:
+```sh
+docker compose exec rabbitmq rabbitmqctl delete_queue modulith.commands
+docker compose exec rabbitmq rabbitmqctl delete_queue modulith.events
+```
+
 ### End-to-end test in a real browser (Playwright)
 Three people register on Keycloak's registration page in three browsers, share a group, check the balances and settle
 up (Carol reports a payment, Alice confirms it in her inbox, the plan shrinks to Bob's debt); a second test covers a
@@ -151,6 +159,7 @@ wrong password, sign-out and the redirect to sign-in.
 docker compose up -d db keycloak rabbitmq       # the realm allows http://localhost:3100, the port of the e2e frontend
 (cd backend && ./mvnw spring-boot:run)          # leave running
 (cd ../sharewise-account && ./mvnw spring-boot:run)        # leave running, another terminal
+(cd ../sharewise-group && ./mvnw spring-boot:run)          # leave running, another terminal
 (cd ../sharewise-expense && ./mvnw spring-boot:run)        # leave running, another terminal
 (cd ../sharewise-settlement && ./mvnw spring-boot:run)     # leave running, another terminal
 (cd ../sharewise-notification && ./mvnw spring-boot:run)   # leave running, another terminal
@@ -183,11 +192,12 @@ docker compose up -d db keycloak rabbitmq
 docker run --rm -d --network host sharewise-backend              # :8080, defaults of application.yml
 . deploy/services/services.env
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-account:$ACCOUNT_TAG             # :8081
+docker run --rm -d --network host ghcr.io/ar000sh/sharewise-group:$GROUP_TAG                 # :8082
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-expense:$EXPENSE_TAG             # :8083
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-settlement:$SETTLEMENT_TAG       # :8084
 docker run --rm -d --network host ghcr.io/ar000sh/sharewise-notification:$NOTIFICATION_TAG   # :8085
 docker run --rm -d --network host -e PORT=3100 -e APP_URL=http://localhost:3100 -e BACKEND_URL=http://localhost:8080 \
-  -e ACCOUNT_URL=http://localhost:8081 -e EXPENSE_URL=http://localhost:8083 -e SETTLEMENT_URL=http://localhost:8084 -e NOTIFICATION_URL=http://localhost:8085 \
+  -e ACCOUNT_URL=http://localhost:8081 -e GROUP_URL=http://localhost:8082 -e EXPENSE_URL=http://localhost:8083 -e SETTLEMENT_URL=http://localhost:8084 -e NOTIFICATION_URL=http://localhost:8085 \
   -e KEYCLOAK_ISSUER=http://localhost:8180/realms/sharewise -e KEYCLOAK_CLIENT_ID=sharewise-web sharewise-frontend
 ```
 `--network host` makes `localhost` mean the same to browser, frontend and backend (the Keycloak issuer URL must be the
@@ -222,7 +232,8 @@ sets their passwords from `/opt/sharewise/.env` (Terraform made them). How a mod
 
 **After a module moved: `production-reset`.** Actions → production-reset → Run workflow on `main`, confirm with
 `reset`. It empties the modulith's and every service's database (all groups, expenses, payments, inbox entries),
-restarts the app containers so the tables are made again, and keeps `keycloak` (every login) and the certificate.
+restarts the app containers so the tables are made again, deletes the modulith's queues in RabbitMQ (their old
+bindings would otherwise outlive a move), and keeps `keycloak` (every login) and the certificate.
 
 **How a change gets there.** Every merge into `main`: the pipeline publishes the images, `infra` runs
 `terraform apply` (`infra/`; usually "no changes"), `deploy` sends `deploy/deploy.sh <role> <sha>` to the data VM,
@@ -297,4 +308,4 @@ volumes.
 - `docs/moving/README.md` the guide for moving a module into its service repository (`Ar000sh/sharewise-<service>`)
 - `docs/specs/2026-12-06-microservices-architecture/design.md` the services we move to; `docs/specs/2026-12-20-microservices-tooling/design.md` the shared tools and the way there, `messages.md` there the messages between services
 - `docs/diagram-deltas.md` where the code differs from the domain diagram, and why
-- `backend/src/main/java/de/hsh/favs/sharewise/{group,shared}` the remaining modules (`account` moved to `sharewise-account`, `expense` to `sharewise-expense`, `notification` to `sharewise-notification`, `settlement` to `sharewise-settlement`, whose shell hands its balance message to group)
+- `backend/` the modulith, empty of business modules since 02.01.27: each moved to its service `sharewise-<module>` (account, group, expense, settlement, notification)

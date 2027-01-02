@@ -7,7 +7,10 @@
 #             empty sharewise again. keycloak is never touched, so every login stays.
 #   services: db-init creates the service databases again, then every running service restarts, so Flyway creates
 #             its tables in the empty database.
-#   app:      the modulith restarts for the same reason. Caddy (the certificate), Keycloak and RabbitMQ keep running.
+#   app:      the modulith restarts for the same reason. While it is stopped its queues are deleted: RabbitMQ keeps a
+#             binding after the code that declared it is gone, so a moved service's messages would still be copied to
+#             the modulith (design docs/specs/2027-01-01-move-group/design.md, section 6). At its start the modulith
+#             declares them again with its current bindings. Caddy (the certificate), Keycloak and RabbitMQ keep running.
 set -euo pipefail
 
 role="${1:?usage: reset.sh <data|services|app>}"
@@ -41,9 +44,18 @@ case "$role" in
 	app)
 		# The compose file names the images by IMAGE_TAG; the running modulith's tag is the one deployed last.
 		image_tag="$(docker inspect --format '{{.Config.Image}}' sharewise-backend-1)"
-		IMAGE_TAG="${image_tag##*:}" docker compose --project-name sharewise --env-file /opt/sharewise/.env \
-			-f /opt/sharewise/app/compose.yml restart --no-deps backend
-		echo "reset app: restarted the modulith"
+		export IMAGE_TAG="${image_tag##*:}"
+		compose=(docker compose --project-name sharewise --env-file /opt/sharewise/.env -f /opt/sharewise/app/compose.yml)
+		existing="$("${compose[@]}" exec -T rabbitmq rabbitmqctl list_queues --quiet --no-table-headers name)"
+		"${compose[@]}" stop backend
+		# Whatever happens to the queues, the modulith comes back.
+		trap '"${compose[@]}" start backend' EXIT
+		for queue in modulith.events modulith.events.dlq modulith.commands modulith.commands.dlq; do
+			if grep -qx "$queue" <<< "$existing"; then
+				"${compose[@]}" exec -T rabbitmq rabbitmqctl delete_queue "$queue"
+			fi
+		done
+		echo "reset app: deleted the modulith's queues, restarting the modulith"
 		;;
 	*)
 		echo "unknown role '$role', expected data, services or app" >&2

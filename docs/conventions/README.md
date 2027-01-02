@@ -20,7 +20,7 @@ These rules exist because the parallel build produced four slightly different co
 | Check | Where | Fails the build when |
 |---|---|---|
 | `ModularityTests` (Spring Modulith) | `backend/src/test/.../ModularityTests` | a module uses another module's internals or an undeclared module |
-| `ConventionTests` (ArchUnit) | `backend/src/test/.../ConventionTests` | layering, package placement or class-suffix rules of document 01 are broken |
+| `LayerRulesTest` (ArchUnit) | `src/test/.../LayerRulesTest` in each service | layering, package placement or class-suffix rules of document 01 are broken |
 | `LayerRulesTest` (ArchUnit) | `service-template/src/test/.../LayerRulesTest` | the same rules inside one service (layers, suffixes including `*Handler` in `application`, forbidden words); every service copies it from the template |
 | Java formatter check | `./mvnw validate` (`spring-javaformat:validate`) | a file is not formatted; fix with `./mvnw spring-javaformat:apply` |
 | ESLint + `tsc` | `npm run lint`, `npm run typecheck` | frontend rules of document 04 are broken |

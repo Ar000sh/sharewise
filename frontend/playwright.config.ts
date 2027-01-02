@@ -34,6 +34,7 @@ export default defineConfig({
         env: {
           BACKEND_URL: process.env.BACKEND_URL ?? "http://localhost:8080",
           ACCOUNT_URL: process.env.ACCOUNT_URL ?? "http://localhost:8081",
+          GROUP_URL: process.env.GROUP_URL ?? "http://localhost:8082",
           EXPENSE_URL: process.env.EXPENSE_URL ?? "http://localhost:8083",
           SETTLEMENT_URL: process.env.SETTLEMENT_URL ?? "http://localhost:8084",
           NOTIFICATION_URL: process.env.NOTIFICATION_URL ?? "http://localhost:8085",

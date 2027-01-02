@@ -36,6 +36,15 @@ services:
     restart: on-failure
 
   # Its database and the broker are the local ones of its application.yml. RabbitMQ may still be starting.
+  group:
+    image: ghcr.io/ar000sh/sharewise-group:${GROUP_TAG:?set in services.env}
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+
+  # Its database and the broker are the local ones of its application.yml. RabbitMQ may still be starting.
   expense:
     image: ghcr.io/ar000sh/sharewise-expense:${EXPENSE_TAG:?set in services.env}
     network_mode: host
@@ -71,6 +80,7 @@ services:
       APP_URL: http://localhost:3100
       BACKEND_URL: http://localhost:8080
       ACCOUNT_URL: http://localhost:8081
+      GROUP_URL: http://localhost:8082
       EXPENSE_URL: http://localhost:8083
       SETTLEMENT_URL: http://localhost:8084
       NOTIFICATION_URL: http://localhost:8085

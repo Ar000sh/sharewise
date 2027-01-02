@@ -53,6 +53,31 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Groups, memberships and invitations (docs/specs/2027-01-01-move-group/design.md).
+  group:
+    image: ghcr.io/ar000sh/sharewise-group:${GROUP_TAG:?set in services.env}
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST}:5432/sharewise_group
+      SPRING_DATASOURCE_USERNAME: sharewise_group
+      SPRING_DATASOURCE_PASSWORD: ${SHAREWISE_GROUP_DB_PASSWORD}
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
+      SPRING_RABBITMQ_HOST: ${APP_HOST}
+      SPRING_RABBITMQ_USERNAME: sharewise
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: https://${PUBLIC_HOST}/realms/sharewise
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    mem_limit: 384m
+    # The public name points at Caddy on the app VM through the private network, so token checks stay inside.
+    extra_hosts:
+      - "${PUBLIC_HOST}:${APP_HOST}"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    logging: *logging
+
   # Expenses, splits and revisions (docs/specs/2026-12-28-move-expense/design.md).
   expense:
     image: ghcr.io/ar000sh/sharewise-expense:${EXPENSE_TAG:?set in services.env}

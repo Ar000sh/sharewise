@@ -40,7 +40,7 @@ public class TestcontainersConfiguration {
 	 * docker-compose (D7). No KC_HOSTNAME: the issuer follows the dynamic port of the
 	 * request. Readiness is the realm's discovery document, so the import has finished.
 	 * The container is static and NOT a Spring bean, because the run has several Spring
-	 * contexts ({@link ModuleIntegrationTest}, {@code MallorcaSliceTest},
+	 * contexts ({@link ModuleIntegrationTest}, {@code ModuleEventHandlerTest},
 	 * {@code SharewiseApplicationTests}) while {@link KeycloakUsers} holds one base URL:
 	 * a container per context would hand out tokens of the wrong issuer, and a bean would
 	 * be stopped when the first context closes. Ryuk removes it when the JVM ends.
