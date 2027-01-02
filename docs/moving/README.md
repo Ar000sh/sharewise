@@ -7,12 +7,12 @@ The guide for each team member who moves one module into its service. Read it on
 | Service | Repository | Port | Module in the modulith |
 |---|---|---|---|
 | account | `Ar000sh/sharewise-account` | 8081 | moved on 23.12 |
-| group | `Ar000sh/sharewise-group` | 8082 | `backend/.../group` |
+| group | `Ar000sh/sharewise-group` | 8082 | moved on 02.01.27 (no shell) |
 | expense | `Ar000sh/sharewise-expense` | 8083 | moved (no shell needed once settlement moved) |
 | settlement | `Ar000sh/sharewise-settlement` | 8084 | moved on 27.12 (a shell with one handler) |
 | notification | `Ar000sh/sharewise-notification` | 8085 | moved on 22.12 |
 
-**Left for whoever moves group** (designs `docs/specs/2026-12-27-move-settlement/design.md` and `docs/specs/2026-12-28-move-expense/design.md`): settlement asks `group.check-payment` and expense asks `group.check-expense`; the modulith's group answers both (`CheckPaymentHandler`, `CheckExpenseHandler`), and `GroupCommandsConfig` binds the routing key `group` to `modulith.commands`. All three go with the group module, and `sharewise-group` answers instead. Deleting the bean does not remove the binding in RabbitMQ: `reset.sh` deletes the modulith's queues during group's move; a binding left behind would deliver every command twice. The settlement shell (`MemberBalanceStatusChangedHandler`) and the transitional `settlement.member-balance-status-changed` go too, once group asks the ledger before a leave.
+**All five modules have moved.** The modulith holds no business module any more; deleting it is its own pull request (its migrations stay until then).
 
 Everybody moves at the same time. After every merge, in any repository, the whole app must still work (the e2e run here checks it).
 
@@ -27,7 +27,7 @@ cd ../sharewise && docker compose up -d db keycloak rabbitmq       # Postgres (w
 ```
 On a Postgres volume from before 20.12 the service databases are missing: `RUNNING.md`, "Service databases". Docker Desktop must run for every test.
 
-**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-account`, `sharewise-expense`, `sharewise-settlement` and `sharewise-notification`. Without `sharewise-account`, sign-in profile loading and name lookup fail; without `sharewise-expense`, expenses fail to load or save; without `sharewise-settlement`, balances and settle-up fail; without `sharewise-notification`, the inbox says "Entries could not be loaded".
+**To run the whole app locally** (`RUNNING.md`): copy `frontend/.env.example` to `frontend/.env.local` again after every move, because each move adds a new `<SERVICE>_URL`, and start every service that has already moved, today `sharewise-account`, `sharewise-group`, `sharewise-expense`, `sharewise-settlement` and `sharewise-notification`. Without `sharewise-account`, sign-in profile loading and name lookup fail; without `sharewise-group`, groups and invitations fail and new expenses and payments are "not recorded" after 60 s; without `sharewise-expense`, expenses fail to load or save; without `sharewise-settlement`, balances and settle-up fail; without `sharewise-notification`, the inbox says "Entries could not be loaded".
 
 ## The move, step by step
 

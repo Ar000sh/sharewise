@@ -188,11 +188,8 @@ Both tags change in the same pull request (7), so no service sends the transitio
 
 ## 12. Open
 
-- **Who builds settlement's part (4 and 6):** suggested is the person who moved settlement. Not asked yet.
 - **The date of the final presentation.** It decides whether stage 2 is ready for it.
-- **The other branches.** This design describes expense and settlement as they were pushed on 01.01. Neither is merged, and expense's side in `sharewise` is not pushed yet, so sections 4 and 6 are checked again before pull request 3.
-
-expense's side in `sharewise` has one more condition: **nothing on a pushed branch answers `group.check-expense` in the modulith.** Without that, every expense ends in `CHECK_TIMED_OUT` as soon as expense goes live. expense's pull request here must bring a `CheckExpenseHandler` and `group.created` into the modulith's group module, and share the `GroupCommandsConfig` settlement's branch already adds.
+- Settled on 02.01: settlement has built its part of stage 2 (the answer to `settlement.confirm-zero-balance`, the processed references); expense and settlement are live; expense brought the temporary `CheckExpenseHandler`, which goes with group's move.
 
 ## 13. Independent review (01.01)
 
